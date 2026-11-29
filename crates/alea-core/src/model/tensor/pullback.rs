@@ -43,7 +43,11 @@ impl BoundProgram {
     pub(crate) fn pullback_source(&self, name: &str) -> Result<PullbackSource, E> {
         self.pullback_with_activity(name, &vec![true; self.plan.inputs.len()])
     }
-    fn pullback_with_activity(&self, name: &str, inputs: &[bool]) -> Result<PullbackSource, E> {
+    pub(in crate::model) fn pullback_with_activity(
+        &self,
+        name: &str,
+        inputs: &[bool],
+    ) -> Result<PullbackSource, E> {
         let p = &self.plan;
         if let Some(node) = registration::missing_source(p) {
             return Err(E::MissingPrimal { node });

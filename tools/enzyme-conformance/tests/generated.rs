@@ -16,6 +16,153 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
 }
 
 #[test]
+fn whole_model_source_matches_native_and_closed_form_objective() {
+    use generated::tensor_whole_model as fixture;
+    let native = models::tensor_whole_model().unwrap();
+    let target = native.executable().clone().into_target().unwrap();
+    let objective = native.into_objective().unwrap();
+    let compiled = fixture::target();
+    let compiled_objective = fixture::composition::objective();
+    let mut g = [19.; 3];
+    for q in [[0.3_f64, -0.2, 0.1], [-0.5, 0.7, -0.3], [0., 0., 0.]] {
+        let sigma = q[2].exp();
+        let mut value = -sigma;
+        let mut grad = [0., 0., -sigma];
+        for (x, y) in [(-1., 0.5), (0., -0.6), (2., 0.125)] {
+            let residual = y - q[0] - x * q[1];
+            let z = residual / sigma;
+            value += -0.5 * (2. * std::f64::consts::PI).ln() - q[2] - 0.5 * z * z;
+            grad[0] += z / sigma;
+            grad[1] += x * z / sigma;
+            grad[2] += z * z - 1.;
+        }
+        close(fixture::value::log_density(&q), value + q[2], 1e-12);
+        for (actual, expected, score) in [
+            (target.logp_grad(&q, &mut g).unwrap(), value + q[2], g),
+            (compiled.logp_grad(&q, &mut g).unwrap(), value + q[2], g),
+            (objective.logp_grad(&q, &mut g).unwrap(), value, g),
+            (compiled_objective.logp_grad(&q, &mut g).unwrap(), value, g),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (actual, expected, score))| {
+            let mut reference = grad;
+            reference[2] += f64::from(i < 2);
+            (actual, expected, (score, reference))
+        }) {
+            close(actual, expected, 1e-12);
+            for (g, expected) in score.0.into_iter().zip(score.1) {
+                close(g, expected, 1e-12);
+            }
+        }
+        // This finite chart coordinate fails in the observation region after
+        // the predictor has already been evaluated.
+        let bad = [q[0], q[1], -400.];
+        assert!(!fixture::value::log_density(&bad).is_finite());
+        assert!(compiled.logp_grad(&bad, &mut g).is_err());
+        assert!(g.iter().all(|v| v.is_nan()));
+        close(compiled.logp_grad(&q, &mut g).unwrap(), value + q[2], 1e-12);
+    }
+}
+
+#[test]
+fn structural_model_reuses_one_artifact_and_admits_data_transactionally() {
+    use alea::model::assembly::AssemblyError;
+    use generated::structural_normal as artifact;
+    use models::{
+        STRUCTURAL_DESIGN as xa, STRUCTURAL_DESIGN_B as xb, STRUCTURAL_RESPONSE as ya,
+        STRUCTURAL_RESPONSE_B as yb,
+    };
+    let a = artifact::bind(&[("design", &[3, 2], &xa), ("response", &[3], &ya)]).unwrap();
+    let b = artifact::bind(&[("response", &[3], &yb), ("design", &[3, 2], &xb)]).unwrap();
+    assert_ne!(a.digest(), b.digest());
+    assert_eq!(
+        a.digest(),
+        artifact::bind(&[("response", &[3], &ya), ("design", &[3, 2], &xa)])
+            .unwrap()
+            .digest()
+    );
+    assert!(matches!(
+        artifact::bind(&[("design", &[2, 3], &xb), ("response", &[3], &yb)]),
+        Err(AssemblyError::Shape)
+    ));
+    assert!(matches!(
+        artifact::bind(&[
+            ("design", &[3, 2], &xb),
+            ("response", &[3], &[0., 1., f64::NAN])
+        ]),
+        Err(AssemblyError::Numerical)
+    ));
+    assert!(matches!(
+        artifact::composition::objective(&a),
+        Err(AssemblyError::ContextMismatch)
+    ));
+    assert!(matches!(
+        artifact::composition::value(&[0.; 3], &a),
+        Err(AssemblyError::ContextMismatch)
+    ));
+    let ao =
+        artifact::composition::bind(&[("design", &[3, 2], &xa), ("response", &[3], &ya)]).unwrap();
+    let objective = artifact::composition::objective(&ao).unwrap();
+    let ca = artifact::target(&a).unwrap();
+    let ca2 = artifact::target(&a).unwrap();
+    let cb = artifact::target(&b).unwrap();
+    for (x, y, data, target) in [(&xa, &ya, &a, &ca), (&xb, &yb, &b, &cb)] {
+        let native = models::structural_normal(x, y)
+            .unwrap()
+            .into_target()
+            .unwrap();
+        for q in [[0.3_f64, -0.2, 0.1], [-0.5, 0.7, -0.3]] {
+            let scale = q[2].exp();
+            let mut f = -scale;
+            let mut g = [0., 0., -scale];
+            for (row, &y) in x.chunks_exact(2).zip(y) {
+                let z = (y - row[0] * q[0] - row[1] * q[1]) / scale;
+                f += -0.5 * (2. * std::f64::consts::PI).ln() - q[2] - 0.5 * z * z;
+                g[0] += row[0] * z / scale;
+                g[1] += row[1] * z / scale;
+                g[2] += z * z - 1.;
+            }
+            let mut actual = [0.; 3];
+            if data.digest() == a.digest() {
+                close(objective.logp_grad(&q, &mut actual).unwrap(), f, 1e-12);
+                for (got, expected) in actual.into_iter().zip(g) {
+                    close(got, expected, 1e-12);
+                }
+            }
+            f += q[2];
+            g[2] += 1.;
+            close(artifact::log_density(&q, data).unwrap(), f, 1e-12);
+            assert!(target.logp_grad(&[q[0], q[1], -400.], &mut actual).is_err());
+            for actual_value in [
+                target
+                    .logp_grad(&q, &mut actual)
+                    .map(|value| (value, actual))
+                    .unwrap(),
+                native
+                    .logp_grad(&q, &mut actual)
+                    .map(|value| (value, actual))
+                    .unwrap(),
+            ] {
+                close(actual_value.0, f, 1e-12);
+                for (got, expected) in actual_value.1.into_iter().zip(g) {
+                    close(got, expected, 1e-12);
+                }
+            }
+        }
+    }
+    drop(a);
+    let q = [0.3, -0.2, 0.1];
+    let mut g1 = [0.; 3];
+    let mut g2 = [0.; 3];
+    assert_eq!(
+        ca.logp_grad(&q, &mut g1).unwrap(),
+        ca2.logp_grad(&q, &mut g2).unwrap()
+    );
+    assert_eq!(g1, g2);
+}
+
+#[test]
 fn mixed_trusted_and_replayed_factors_match_independent_first_and_hvp_answers() {
     use generated::tensor_checkpoint_mixed as fixture;
 

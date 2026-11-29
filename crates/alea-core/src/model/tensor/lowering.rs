@@ -229,7 +229,7 @@ pub(super) struct MatrixCalls {
 }
 
 impl MatrixCalls {
-    fn new((m, k, n): (usize, usize, usize), kernel: ResolvedMatrix) -> Self {
+    pub(super) fn new((m, k, n): (usize, usize, usize), kernel: ResolvedMatrix) -> Self {
         Self {
             request: kernel.requested(),
             kernel,

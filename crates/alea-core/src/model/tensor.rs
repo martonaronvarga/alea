@@ -17,14 +17,16 @@ mod kernels;
 mod lowering;
 mod pullback;
 mod registration;
+pub(super) use registration::LikelihoodOperation;
 mod source;
+mod sparse;
 mod storage;
 pub use alea_math::gemm::{
     MatrixArithmetic, MatrixCpu, MatrixPolicyError, MatrixProvider, MatrixRequest, MatrixThreads,
     ResolvedMatrix,
 };
 pub(super) use execute::RegionCurvature;
-pub use execute::{TensorJvp, TensorPotential, TensorWorkspace};
+pub use execute::{TensorBatch, TensorJvp, TensorPotential, TensorWorkspace};
 pub use registration::{
     BindingInputs, BlockInputs, BlockJvp, BlockPreparation, BlockRules, BlockTangents, BlockType,
     BlockVjp, BlockVjpJvp, ElementType,
@@ -68,6 +70,18 @@ impl Shape {
     /// Number of row-major stored elements.
     pub fn elements(&self) -> usize {
         self.elements
+    }
+
+    /// Shared real-data admission for native and generated bindings.
+    #[doc(hidden)]
+    pub fn validate_real_data(&self, values: &[f64]) -> Result<(), E> {
+        if values.len() != self.elements {
+            return Err(E::Shape);
+        }
+        if values.iter().any(|x| !x.is_finite()) {
+            return Err(E::Numerical);
+        }
+        Ok(())
     }
 }
 /// Elementwise elementary operation. Domain errors remain explicit; no clipping.
@@ -881,12 +895,7 @@ impl TensorProgram {
                 return Err(E::Name);
             }
             let values = matches[0].1;
-            if values.len() != input.shape.elements {
-                return Err(E::Shape);
-            }
-            if values.iter().any(|x| !x.is_finite()) {
-                return Err(E::Numerical);
-            }
+            input.shape.validate_real_data(values)?;
             data.push(Arc::from(values));
         }
         registration::bind_snapshot(Arc::clone(&self.plan), data)
@@ -987,12 +996,7 @@ impl BoundProgram {
             .iter()
             .position(|i| i.name == name)
             .ok_or(E::Name)?;
-        if values.len() != self.plan.data[index].shape.elements {
-            return Err(E::Shape);
-        }
-        if values.iter().any(|x| !x.is_finite()) {
-            return Err(E::Numerical);
-        }
+        self.plan.data[index].shape.validate_real_data(values)?;
         let mut data = self.data.clone();
         data[index] = Arc::from(values);
         registration::bind_snapshot(Arc::clone(&self.plan), data)

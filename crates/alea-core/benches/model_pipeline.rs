@@ -212,7 +212,7 @@ fn pipeline(c: &mut Criterion) {
         }
     }
 }
-criterion_group! {name=benches; config=benchmark_support::criterion(); targets=pipeline, compositions}
+criterion_group! {name=benches; config=benchmark_support::criterion(); targets=pipeline, compositions, gaussian_composition, grouped_gaussian_composition}
 #[path = "../../benches/support.rs"]
 mod benchmark_support;
 criterion_main!(benches);
@@ -221,6 +221,254 @@ criterion_main!(benches);
 #[allow(dead_code, unexpected_cfgs)]
 #[path = "../../../tools/native-benchmark/src/conformance.rs"]
 mod composition_models;
+
+fn gaussian_composition(c: &mut Criterion) {
+    use alea_core::model::tensor::Shape;
+    use alea_distributions::{modeling::AffineRows, scalar::Normal};
+
+    for p in [2, 8] {
+        for n in [256, 2_048, 8_192] {
+            let shape = |axes: &[usize]| Shape::new(axes.to_vec()).unwrap();
+            let mut b = ModelBuilder::new();
+            let names: Vec<_> = (0..p).map(|j| format!("beta{j}")).collect();
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            let beta = b.real_vector("beta", &names).unwrap();
+            let beta = b.vector_value(&beta, shape(&[p, 1])).unwrap();
+            let x = b
+                .constant_block(
+                    shape(&[n, p]),
+                    (0..n)
+                        .flat_map(|i| {
+                            (0..p).map(move |j| (((i + 1) * (j + 1)) as f64 * 0.13).sin())
+                        })
+                        .collect(),
+                )
+                .unwrap();
+            let eta = b.matmul(x, beta).unwrap();
+            let eta = b.reshape(eta, shape(&[n])).unwrap();
+            let sigma = b.positive("scale").unwrap().expr();
+            let mut law = b.region();
+            let location = law.input("location", shape(&[n])).unwrap();
+            let scale = law.input("scale", Shape::scalar()).unwrap();
+            let y = (0..n).map(|i| (i as f64 * 0.17).cos()).collect();
+            let rows = alea_distributions::modeling::normal_region_observations(
+                &mut law, y, location, scale,
+            )
+            .unwrap();
+            let law = law.compile(rows).unwrap().bind(&[]).unwrap();
+            let rows = b.call_region(&[eta, sigma], law).unwrap();
+            let factor = b.sum_value(rows).unwrap();
+            b.likelihood("Normal likelihood", factor).unwrap();
+            let model = b.finish().unwrap().bind().compile().unwrap();
+            let layout = model.layout();
+            let bank = benchmark_support::fixed_work::states(p + 1);
+            let budget = vec![[1e-8, 1e-8]; p + 2];
+            let authored = || model.clone().into_target().unwrap();
+            let compressed = || model.clone().into_target_with_reuse(128, &budget).unwrap();
+            let reference = authored();
+            let candidate = compressed();
+            let one_call = model.clone().into_target_with_reuse(1, &budget).unwrap();
+            let strict = model
+                .clone()
+                .into_target_with_reuse(128, &vec![[0., 0.]; p + 2])
+                .unwrap();
+            let qualification =
+                AffineRows::<Normal>::prepare_square_root_candidate(&model, factor).unwrap();
+
+            let mut point = vec![0.; p + 1];
+            let mut scores = vec![0.; p + 1];
+            let mut errors = vec![0.; p + 1];
+            let mut expected = vec![0.; p + 1];
+            let mut actual = vec![0.; p + 1];
+            let mut reference_scores = vec![0.; p + 1];
+            let mut scratch = vec![0.; layout.scratch_dimension()];
+            for (state, q) in bank.iter().enumerate() {
+                let jac = layout.constrain(q, &mut point, &mut scratch).unwrap();
+                let (local, _) = qualification
+                    .evaluate(&point, &mut scores, &mut errors, &budget)
+                    .expect("constrained square-root candidate must pass the declared budget");
+                layout
+                    .pullback(q, &scores, &mut expected, &mut scratch)
+                    .unwrap();
+                let value = candidate.logp_grad(q, &mut actual).unwrap();
+                let authored_value = reference.logp_grad(q, &mut reference_scores).unwrap();
+                assert_eq!(
+                    value.to_bits(),
+                    (local + jac).to_bits(),
+                    "p={p} n={n} state={state}"
+                );
+                assert!(
+                    actual
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| a.to_bits() == b.to_bits())
+                );
+                assert!(
+                    value.to_bits() != authored_value.to_bits()
+                        || actual
+                            .iter()
+                            .zip(&reference_scores)
+                            .any(|(a, b)| a.to_bits() != b.to_bits()),
+                    "compressed route cannot be distinguished from fallback at p={p} n={n} state={state}"
+                );
+                for declined in [&one_call, &strict] {
+                    let value = declined.logp_grad(q, &mut scores).unwrap();
+                    assert_eq!(value.to_bits(), authored_value.to_bits());
+                    assert!(
+                        scores
+                            .iter()
+                            .zip(&reference_scores)
+                            .all(|(a, b)| a.to_bits() == b.to_bits())
+                    );
+                }
+                for ((got, reference), [absolute, relative]) in std::iter::once(value)
+                    .chain(actual.iter().copied())
+                    .zip(std::iter::once(authored_value).chain(reference_scores.iter().copied()))
+                    .zip(budget.iter().copied())
+                {
+                    assert!((got - reference).abs() <= absolute + relative * reference.abs());
+                }
+            }
+            eprintln!(
+                "ALEA_GAUSSIAN_CROSSOVER_V1\t{p}\t{n}\t{}\t1e-8\t1e-8",
+                bank.len()
+            );
+            let mut group = c.benchmark_group(format!("gaussian_composition/{p}/{n}"));
+            group.bench_function("authored/setup", |b| b.iter(|| black_box(authored())));
+            group.bench_function("compressed/setup", |b| b.iter(|| black_box(compressed())));
+            for (name, target) in [("authored", reference), ("compressed", candidate)] {
+                group.bench_function(format!("{name}/steady"), |b| {
+                    b.iter(|| {
+                        for q in &bank {
+                            black_box(
+                                target
+                                    .logp_grad(black_box(q), black_box(&mut actual))
+                                    .unwrap(),
+                            );
+                        }
+                    })
+                });
+            }
+            group.finish();
+        }
+    }
+}
+
+fn grouped_gaussian_composition(c: &mut Criterion) {
+    use alea_core::model::tensor::{BinaryOp, Shape};
+    use alea_distributions::modeling::normal_region_observations;
+
+    let n = 8_192;
+    let shape = |axes: &[usize]| Shape::new(axes.to_vec()).unwrap();
+    let mut b = ModelBuilder::new();
+    let beta = b.real_vector("beta", &["a", "b"]).unwrap();
+    let effects = b.real_vector("effects", &["a", "b", "c", "d"]).unwrap();
+    let sigma = b.positive("scale").unwrap().expr();
+    let coefficients = b.vector_value(&beta, shape(&[2, 1])).unwrap();
+    let packed = b.vector_value(&effects, shape(&[4])).unwrap();
+    let design = b
+        .constant_block(
+            shape(&[n, 2]),
+            (0..n).flat_map(|i| [1., (0.13 * i as f64).sin()]).collect(),
+        )
+        .unwrap();
+    let product = b.matmul(design, coefficients).unwrap();
+    let product = b.reshape(product, shape(&[n])).unwrap();
+    let mut gather = b.region();
+    let input = gather.input("effects", shape(&[4])).unwrap();
+    let groups = [0, 1, 1, 2, 2, 2, 3, 3, 3, 3];
+    let rows = gather
+        .gather(input, shape(&[n]), (0..n).map(|i| groups[i % 10]).collect())
+        .unwrap();
+    let rows = gather.compile(rows).unwrap().bind(&[]).unwrap();
+    let rows = b.call_region(&[packed], rows).unwrap();
+    let mut add = b.region();
+    let linear = add.input("linear", shape(&[n])).unwrap();
+    let grouped = add.input("grouped", shape(&[n])).unwrap();
+    let location = add.binary(BinaryOp::Add, linear, grouped).unwrap();
+    let location = b
+        .call_region(
+            &[product, rows],
+            add.compile(location).unwrap().bind(&[]).unwrap(),
+        )
+        .unwrap();
+    let mut law = b.region();
+    let mu = law.input("location", shape(&[n])).unwrap();
+    let sd = law.input("scale", Shape::scalar()).unwrap();
+    let events = (0..n).map(|i| (0.17 * i as f64).cos()).collect::<Vec<_>>();
+    let rows = normal_region_observations(&mut law, events, mu, sd).unwrap();
+    let rows = b
+        .call_region(
+            &[location, sigma],
+            law.compile(rows).unwrap().bind(&[]).unwrap(),
+        )
+        .unwrap();
+    let factor = b.sum_value(rows).unwrap();
+    b.likelihood("conditional Normal", factor).unwrap();
+    for (group, &effect) in effects.expressions().iter().enumerate() {
+        let prior = normal(&mut b, effect, 0., 2.).unwrap();
+        b.prior(&format!("effect {group}"), prior).unwrap();
+    }
+    let model = b.finish().unwrap().bind().compile().unwrap();
+    let budget = [[1e-8; 2]; 8];
+    let bank = benchmark_support::fixed_work::states(7);
+    let authored = || model.clone().into_target().unwrap();
+    let grouped = || {
+        model
+            .clone()
+            .into_target_with_reuse(1_024, &budget)
+            .unwrap()
+    };
+    let short = model
+        .clone()
+        .into_target_with_reuse(1_023, &budget)
+        .unwrap();
+    let reference = authored();
+    let candidate = grouped();
+    let mut actual = [0.; 7];
+    let mut expected = [0.; 7];
+    for q in &bank {
+        let value = candidate.logp_grad(q, &mut actual).unwrap();
+        let baseline = reference.logp_grad(q, &mut expected).unwrap();
+        assert!(
+            value.to_bits() != baseline.to_bits()
+                || actual.map(f64::to_bits) != expected.map(f64::to_bits),
+            "each timing point must distinguish the grouped route from fallback"
+        );
+        for (got, want) in std::iter::once(value)
+            .chain(actual)
+            .zip(std::iter::once(baseline).chain(expected))
+        {
+            assert!((got - want).abs() <= 1e-8 + 1e-8 * want.abs());
+        }
+        assert_eq!(
+            short.logp_grad(q, &mut actual).unwrap().to_bits(),
+            baseline.to_bits()
+        );
+        assert_eq!(actual.map(f64::to_bits), expected.map(f64::to_bits));
+    }
+    eprintln!(
+        "ALEA_GROUPED_GAUSSIAN_CROSSOVER_V1\t2\t4\t{n}\t{}\t1024",
+        bank.len()
+    );
+    let mut group = c.benchmark_group("grouped_gaussian_composition/2/4/8192");
+    group.bench_function("authored/setup", |b| b.iter(|| black_box(authored())));
+    group.bench_function("compressed/setup", |b| b.iter(|| black_box(grouped())));
+    for (name, target) in [("authored", reference), ("compressed", candidate)] {
+        group.bench_function(format!("{name}/steady"), |b| {
+            b.iter(|| {
+                for q in &bank {
+                    black_box(
+                        target
+                            .logp_grad(black_box(q), black_box(&mut actual))
+                            .unwrap(),
+                    );
+                }
+            })
+        });
+    }
+    group.finish();
+}
 
 fn compositions(c: &mut Criterion) {
     use alea::model::assembly::{

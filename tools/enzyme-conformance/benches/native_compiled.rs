@@ -367,6 +367,7 @@ fn compare_third<T: PotentialHessianDerivative>(
     });
 }
 fn native_compiled(c: &mut Criterion) {
+    structural_binding(c);
     // All existing definitions appear, even when this benchmark does not run
     // them. Export availability is NEVER a supported execution status.
     for (name, model) in models::all().unwrap() {
@@ -453,6 +454,55 @@ fn native_compiled(c: &mut Criterion) {
         flags!(tensor_matrix),
     );
     let mut all = models::all().unwrap();
+    let name = "tensor_whole_model";
+    let i = all.iter().position(|(n, _)| *n == name).unwrap();
+    let native = all.swap_remove(i).1;
+    let route = Route::inspect(&native);
+    let model = std::sync::Arc::new(native.into_executable());
+    let native = model.target().unwrap();
+    let compiled = generated::tensor_whole_model::target();
+    let mut group = c.benchmark_group(format!("native_compiled/{name}"));
+    group.throughput(Throughput::Elements(1));
+    let q = [0.3, -0.2, 0.1];
+    compare_first(&mut group, &native, &compiled, &q, route, name);
+    group.bench_function("native_build", |b| {
+        b.iter(|| black_box(models::tensor_whole_model().unwrap()))
+    });
+    group.bench_function("source_generation", |b| {
+        b.iter(|| {
+            black_box(
+                alea::autodiff::codegen::source(
+                    black_box(&*model),
+                    SourceRequest::first(alea::model::assembly::SourceMode::Density),
+                )
+                .unwrap(),
+            )
+        })
+    });
+    group.bench_function("native_first", |b| {
+        b.iter_batched_ref(
+            || model.target().unwrap(),
+            |target| {
+                let mut gradient = [0.; 3];
+                let value = target.logp_grad(black_box(&q), &mut gradient).unwrap();
+                black_box((value, gradient))
+            },
+            criterion::BatchSize::SmallInput,
+        )
+    });
+    group.bench_function("compiled_first", |b| {
+        b.iter_batched_ref(
+            generated::tensor_whole_model::target,
+            |target| {
+                let mut gradient = [0.; 3];
+                let value = target.logp_grad(black_box(&q), &mut gradient).unwrap();
+                black_box((value, gradient))
+            },
+            criterion::BatchSize::SmallInput,
+        )
+    });
+    group.finish();
+
     let name = "tensor_checkpoint_long";
     let i = all.iter().position(|(n, _)| *n == name).unwrap();
     compare(
@@ -473,6 +523,66 @@ fn native_compiled(c: &mut Criterion) {
         name,
         flags!(tensor_retained_long),
     );
+}
+
+fn structural_binding(c: &mut Criterion) {
+    use alea::model::assembly::SourceMode;
+    use generated::structural_normal as artifact;
+    let x = models::STRUCTURAL_DESIGN;
+    let y = models::STRUCTURAL_RESPONSE;
+    let bindings = [
+        ("design", &[3, 2][..], &x[..]),
+        ("response", &[3][..], &y[..]),
+    ];
+    let model = models::structural_normal(&x, &y).unwrap();
+    let route = Route::inspect(&model);
+    let request = SourceRequest::first(SourceMode::Density);
+    let build_identity = include_str!(concat!(env!("OUT_DIR"), "/structural_build_id.txt"));
+    let mut group = c.benchmark_group("native_compiled/structural_normal");
+    group.throughput(Throughput::Elements(1));
+    let q = [0.3, -0.2, 0.1];
+    let binding = artifact::bind(&bindings).unwrap();
+    let compiled = artifact::target(&binding).unwrap();
+    let frozen = artifact::frozen::target();
+    let mut g = [0.; 3];
+    let a = compiled.logp_grad(&q, &mut g).unwrap();
+    let mut expected = [0.; 3];
+    let b = frozen.logp_grad(&q, &mut expected).unwrap();
+    assert_eq!((a, g), (b, expected));
+    group.bench_function("structural_source", |b| {
+        b.iter(|| {
+            black_box(
+                alea::autodiff::codegen::structural_source(&model, request, build_identity)
+                    .unwrap(),
+            )
+        })
+    });
+    group.bench_function("frozen_source", |b| {
+        b.iter(|| black_box(alea::autodiff::codegen::source(&model, request).unwrap()))
+    });
+    group.bench_function("bind", |b| {
+        b.iter(|| black_box(artifact::bind(black_box(&bindings)).unwrap()))
+    });
+    group.bench_function("structural_first", |b| {
+        b.iter_batched_ref(
+            || artifact::target(&binding).unwrap(),
+            |target| black_box(target.logp_grad(black_box(&q), black_box(&mut g)).unwrap()),
+            criterion::BatchSize::SmallInput,
+        )
+    });
+    let native = model.into_target().unwrap();
+    compare_first(
+        &mut group,
+        &native,
+        &compiled,
+        &q,
+        route,
+        "structural_normal",
+    );
+    group.bench_function("frozen_reused", |b| {
+        b.iter(|| black_box(frozen.logp_grad(black_box(&q), black_box(&mut g)).unwrap()))
+    });
+    group.finish();
 }
 criterion_group! {name=benches; config=benchmark_support::criterion(); targets=native_compiled}
 #[path = "../../../crates/benches/support.rs"]

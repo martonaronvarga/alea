@@ -63,7 +63,7 @@ jobs:
         run: python tools/ci/run.py --log "$RUNNER_TEMP/workflow.log" -- python tools/release/fresh.py . --workflow --output "$RUNNER_TEMP/alea-workflow"
       - name: Retain downstream observations
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workflow-${{ matrix.runner }}-${{ matrix.toolchain }}-${{ github.run_id }}
           path: |
@@ -124,7 +124,7 @@ jobs:
           if [[ "$ALEA_INITIAL_RELEASE" == true ]]; then semver_args+=(--initial); fi
           nix develop .#release --command bash tools/release/semver.sh "${semver_args[@]}" "$RUNNER_TEMP/alea-baseline"
       - name: Preserve unsigned preparation artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-preparation-${{ github.run_id }}
           path: |

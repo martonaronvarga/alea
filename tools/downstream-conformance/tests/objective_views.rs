@@ -118,13 +118,21 @@ fn selected_registered_laws_have_native_curvature_across_model_calls_and_charts(
         Err(AssemblyError::MissingNativeHvp { source: None, .. })
     ));
     let model = model.select_likelihood().unwrap();
+    let capabilities = model.source_capabilities();
+    assert!(
+        capabilities
+            .resolve(SourceRequest::first(SourceMode::Objective))
+            .is_ok()
+    );
     assert!(matches!(
-        model.source_capabilities().resolve(SourceRequest {
+        capabilities.resolve(SourceRequest {
             mode: SourceMode::Objective,
             order: DerivativeOrder::Hvp,
-            curvature: CurvatureRoute::Unavailable,
+            curvature: CurvatureRoute::OriginalCompilerReverse,
         }),
-        Err(AssemblyError::MissingPrimal { .. })
+        Err(AssemblyError::UnqualifiedDerivative {
+            order: DerivativeOrder::Hvp,
+        })
     ));
     let ordinary = model
         .executable()

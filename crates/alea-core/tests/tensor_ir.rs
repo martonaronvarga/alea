@@ -245,7 +245,9 @@ fn matrix_block_vjp_matches_finite_differences_and_exact_product() {
 
 #[test]
 fn matrix_kernel_policies_preserve_products_vjps_aliases_and_error_recovery() {
-    use alea_core::model::tensor::{MatrixProvider, MatrixRequest};
+    #[cfg(any(feature = "faer", feature = "openblas"))]
+    use alea_core::model::tensor::MatrixProvider;
+    use alea_core::model::tensor::MatrixRequest;
     for kernel in [
         MatrixRequest::default(),
         #[cfg(any(feature = "faer", feature = "openblas"))]
@@ -307,7 +309,9 @@ fn matrix_kernel_policies_preserve_products_vjps_aliases_and_error_recovery() {
 
 #[test]
 fn matrix_kernel_rectangular_and_empty_products_match_reference() {
-    use alea_core::model::tensor::{MatrixProvider, MatrixRequest};
+    #[cfg(any(feature = "faer", feature = "openblas"))]
+    use alea_core::model::tensor::MatrixProvider;
+    use alea_core::model::tensor::MatrixRequest;
     for (m, k, n) in [
         (17, 33, 19),
         (65, 9, 1),
@@ -1418,12 +1422,13 @@ fn executable_broadcast_grid_matches_dense_coordinates_across_contexts_and_immut
                         assert!((x - y).abs() < 1e-12 * (1. + y.abs()));
                     }
                 }
-                // Whole model calls remain native-only; do not infer source AD
-                // from this successful native map/call path.
-                assert!(matches!(
-                    executable.rust_primal(),
-                    Err(E::MissingPrimal { .. })
-                ));
+                assert!(executable.rust_primal().is_ok());
+                assert!(
+                    !executable
+                        .source_capabilities()
+                        .unqualified_curvature
+                        .is_empty()
+                );
                 assert!(matches!(
                     binding.rebind_region(root, "r", &vec![1.; width + 1]),
                     Err(E::Shape)
@@ -1562,7 +1567,9 @@ fn executable_lazy_broadcast_admits_selected_intermediates_even_for_empty_or_zer
 #[allow(clippy::single_element_loop)] // Optional providers extend this matrix.
 fn matrix_source_capability_preserves_the_requested_provider_recursively() {
     use alea_core::model::ConstrainedModel;
-    use alea_core::model::tensor::{BoundProgram, MatrixProvider, MatrixRequest};
+    #[cfg(any(feature = "faer", feature = "openblas"))]
+    use alea_core::model::tensor::MatrixProvider;
+    use alea_core::model::tensor::{BoundProgram, MatrixRequest};
     for kernel in [
         MatrixRequest::default(),
         #[cfg(any(feature = "faer", feature = "openblas"))]

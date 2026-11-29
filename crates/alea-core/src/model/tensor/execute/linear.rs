@@ -213,7 +213,7 @@ impl DirectionRanges {
     }
 }
 
-struct Step<'a> {
+pub(super) struct Step<'a> {
     node: usize,
     primal: Range<usize>,
     tangent: Slot,
@@ -433,7 +433,21 @@ impl<'a> Program<'a> {
         Ok(())
     }
 
-    fn load_direction(&self, i: usize, direction: Option<&[f64]>, tangents: &mut [f64]) {
+    pub(super) fn steps(&self) -> &[Step<'_>] {
+        &self.steps
+    }
+
+    pub(super) fn apply_step(
+        &self,
+        step: &Step<'_>,
+        work: &mut TensorWorkspace,
+        tangents: &mut [f64],
+    ) -> Result<(), E> {
+        let (local, scratch) = tangents.split_at_mut(self.slots);
+        step.apply(self.plan, work, local, scratch, None)
+    }
+
+    pub(super) fn load_direction(&self, i: usize, direction: Option<&[f64]>, tangents: &mut [f64]) {
         if let Some(Slot(start)) = self.inputs[i].slot {
             let len = self.plan.inputs[i].shape.elements;
             let output = &mut tangents[start..start + len];
@@ -445,7 +459,7 @@ impl<'a> Program<'a> {
         }
     }
 
-    fn copy_result(&self, output: &mut [f64], tangents: &[f64]) {
+    pub(super) fn copy_result(&self, output: &mut [f64], tangents: &[f64]) {
         if let Some(Slot(start)) = self.output {
             output.copy_from_slice(&tangents[start..start + output.len()]);
         } else {

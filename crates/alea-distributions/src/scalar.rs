@@ -19,7 +19,14 @@ pub use discrete::*;
 pub use links::*;
 pub use ordinal::*;
 
-const LN_TAU: f64 = 1.8378770664093453;
+pub(crate) const LN_TAU: f64 = 1.8378770664093453;
+
+// The authored Normal score and the compressed qualifier use the same native
+// logarithm kernel. Keep this call outside their distinct arithmetic contexts.
+#[inline(never)]
+pub(crate) fn normal_scale_log(scale: f64) -> f64 {
+    scale.ln()
+}
 
 #[inline]
 fn normal_logp(z: f64, scale: f64) -> f64 {
@@ -456,7 +463,7 @@ impl Normal {
     /// Native assembly needs all three scores, not two independent evaluations
     /// of the same score kernel. Keep the existing law and its error ordering.
     pub(crate) fn log_prob_event_parameter_scores(&self, x: f64) -> Result<(f64, [f64; 3]), E> {
-        self.log_prob_event_parameter_scores_prepared(x, self.0.b.ln())
+        self.log_prob_event_parameter_scores_prepared(x, normal_scale_log(self.0.b))
     }
     pub(crate) fn log_prob_event_parameter_scores_prepared(
         &self,

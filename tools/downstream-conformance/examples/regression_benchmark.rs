@@ -6,7 +6,7 @@ use alea::{
     },
     model::{
         ComposedObjective,
-        assembly::{NativeModel, ModelBuilder},
+        assembly::{ModelBuilder, NativeModel},
     },
     optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize},
     target::LogDensityGradient,

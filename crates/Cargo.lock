@@ -62,6 +62,7 @@ dependencies = [
  "alea-math",
  "allocation-counter",
  "criterion",
+ "sha2",
  "thiserror 2.0.18",
  "tracing",
 ]

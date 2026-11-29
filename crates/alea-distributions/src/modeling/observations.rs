@@ -1,10 +1,19 @@
 //! Observed-law maps on the production whole-value registration path.
-use super::{E, error};
+use super::{
+    E, NormalFactor, error,
+    regression::{
+        PreparedGroupedNormal, RegressionData, normal_compression::PreparedReferenceNormal,
+    },
+};
 use crate::scalar::{BernoulliLogit, Normal, PoissonLog};
 use alea_core::{
     distribution::{DistributionError, ParameterScore},
     model::{
-        assembly::{ModelBuilder, Value},
+        assembly::{
+            AffineOffset, AffinePredictor, BoundedLikelihoodEvaluation, EvaluationContext,
+            Executable, LikelihoodSamplingPreparation, LikelihoodSamplingRequest, LikelihoodScalar,
+            ModelBuilder, PreparedLikelihoodSampling, Value,
+        },
         tensor::{
             BlockInputs, BlockRules, BlockTangents, BlockType, ElementType, RegionBuilder, Shape,
         },
@@ -12,7 +21,9 @@ use alea_core::{
 };
 use alea_math::numeric::CompensatedSum;
 use std::borrow::Borrow;
+use std::cell::RefCell;
 use std::fmt::Write;
+use std::sync::Arc;
 
 type RowScore<D, P> = fn(
     &D,
@@ -22,7 +33,7 @@ type RowScore<D, P> = fn(
 ) -> Result<f64, <D as alea_core::distribution::Distribution>::Error>;
 
 struct Observations<D: ParameterScore, F, O, P> {
-    events: Vec<O>,
+    events: Arc<[O]>,
     construct: F,
     lengths: Vec<usize>,
     scores: usize,
@@ -70,7 +81,9 @@ struct NormalScale {
     log: f64,
 }
 fn prepare_normal_scale(scale: f64) -> NormalScale {
-    NormalScale { log: scale.ln() }
+    NormalScale {
+        log: crate::scalar::normal_scale_log(scale),
+    }
 }
 
 /// Maps Normal observations to their full log probabilities, using the same
@@ -129,7 +142,7 @@ where
     R: Fn(f64) -> P + Copy + Send + Sync + 'static,
 {
     let (descriptor, rules) = observation_rules(
-        events,
+        events.into(),
         parameters.iter().map(|&value| builder.value_shape(value)),
         construct,
         preparation.as_ref().map(|p| p.score),
@@ -150,7 +163,7 @@ type ObservationRules<D, F, O, P> = (
 );
 
 fn observation_rules<D, F, O, P>(
-    events: Vec<O>,
+    events: Arc<[O]>,
     shapes: impl ExactSizeIterator<Item = Result<Shape, E>>,
     construct: F,
     score: Option<RowScore<D, P>>,
@@ -204,10 +217,15 @@ where
 }
 
 // Only these explicit law adapters supply qualified row curvature.
-trait DirectionalScore: ParameterScore {
+trait DirectionalScore: ParameterScore<Event: Sized> + Sized {
     const SOURCE_CONSTRUCTOR: &'static str;
     const PARAMETERS: &'static str;
+    const SAMPLING_PREPARATION: Option<LikelihoodSamplingPreparation<AffineRows<Self>>> = None;
+    #[cfg(alea_l42_joint)]
+    const ORDERED_ROWS: bool = false;
     fn source_event(event: &Self::Event) -> String;
+    fn affine_event(event: &Self::Event) -> bool;
+    fn affine_arguments(other: &[LikelihoodScalar]) -> bool;
 
     fn score_direction(
         event: &Self::Event,
@@ -221,8 +239,22 @@ trait DirectionalScore: ParameterScore {
 impl DirectionalScore for Normal {
     const SOURCE_CONSTRUCTOR: &'static str = "Normal";
     const PARAMETERS: &'static str = "p[0],p[1]";
+    const SAMPLING_PREPARATION: Option<LikelihoodSamplingPreparation<AffineRows<Self>>> =
+        Some(prepare_automatic_normal);
     fn source_event(event: &f64) -> String {
         format!("f64::from_bits({}_u64)", event.to_bits())
+    }
+    fn affine_event(event: &f64) -> bool {
+        event.is_finite()
+    }
+    fn affine_arguments(other: &[LikelihoodScalar]) -> bool {
+        match other {
+            [LikelihoodScalar::Fixed(scale)] => *scale > 0.,
+            [LikelihoodScalar::Parameter { chart, .. }] => {
+                *chart == alea_core::transform::Transform::positive(1).expect("valid scale chart")
+            }
+            _ => false,
+        }
     }
 
     fn score_direction(
@@ -239,8 +271,16 @@ impl DirectionalScore for Normal {
 impl DirectionalScore for BernoulliLogit {
     const SOURCE_CONSTRUCTOR: &'static str = "BernoulliLogit";
     const PARAMETERS: &'static str = "p[0]";
+    #[cfg(alea_l42_joint)]
+    const ORDERED_ROWS: bool = true;
     fn source_event(event: &bool) -> String {
         event.to_string()
+    }
+    fn affine_event(_: &bool) -> bool {
+        true
+    }
+    fn affine_arguments(other: &[LikelihoodScalar]) -> bool {
+        other.is_empty()
     }
 
     fn score_direction(_: &bool, point: [f64; 2], _: &[f64], direction: [f64; 2], _: usize) -> f64 {
@@ -251,8 +291,16 @@ impl DirectionalScore for BernoulliLogit {
 impl DirectionalScore for PoissonLog {
     const SOURCE_CONSTRUCTOR: &'static str = "PoissonLog";
     const PARAMETERS: &'static str = "p[0]";
+    #[cfg(alea_l42_joint)]
+    const ORDERED_ROWS: bool = true;
     fn source_event(event: &u64) -> String {
         format!("{event}_u64")
+    }
+    fn affine_event(event: &u64) -> bool {
+        *event <= 1 << 53
+    }
+    fn affine_arguments(other: &[LikelihoodScalar]) -> bool {
+        other.is_empty()
     }
 
     fn score_direction(_: &u64, point: [f64; 2], _: &[f64], direction: [f64; 2], _: usize) -> f64 {
@@ -310,6 +358,212 @@ where
     register_region(region, events, &[log_rates], |p| PoissonLog::new(p[0]))
 }
 
+/// Typed events retained by cold recognition of a normalized joint likelihood.
+/// The authored factor remains the sole reporting unit.
+#[doc(hidden)]
+pub struct AffineRows<D: ParameterScore>
+where
+    D::Event: Sized,
+{
+    pub events: Arc<[D::Event]>,
+    pub scale: Option<LikelihoodScalar>,
+    law: std::marker::PhantomData<fn() -> D>,
+}
+
+impl AffineRows<Normal> {
+    /// Opts an isolated Normal likelihood into square-root sampling-density
+    /// evaluation. Budget entries are absolute and relative tolerances for
+    /// the mapped density and each unconstrained score. Falls back to the
+    /// authored evaluator when the chart enclosure cannot meet the budget.
+    #[doc(hidden)]
+    pub fn square_root_target(
+        executable: &Executable,
+        factor: Value,
+        budget: &[[f64; 2]],
+    ) -> Option<alea_core::model::TransformedTarget<alea_core::model::assembly::NativeModel>> {
+        let dimension = executable.layout().constrained_dimension();
+        executable.target_with_isolated_likelihood::<Self>(factor, budget, |predictor, rows| {
+            let candidate =
+                PreparedReferenceNormal::new(predictor, &rows.events, rows.scale?, dimension)?;
+            Some(candidate.bind_bounded_evaluation())
+        })
+    }
+
+    /// Opts an isolated likelihood into budgeted square-root evaluation for
+    /// this constrained context. Budget entries are absolute and relative
+    /// tolerances for the density, each coefficient, and the local scale.
+    /// The existing executable falls back to its authored evaluator at points
+    /// where the candidate declines.
+    #[doc(hidden)]
+    pub fn square_root_context(
+        executable: &Executable,
+        factor: Value,
+        budget: &[[f64; 2]],
+    ) -> Option<EvaluationContext> {
+        let dimension = executable.layout().constrained_dimension();
+        executable.context_with_isolated_likelihood::<Self, _>(factor, |predictor, rows| {
+            let candidate =
+                PreparedReferenceNormal::new(predictor, &rows.events, rows.scale?, dimension)?;
+            candidate.bind_evaluation(budget)
+        })
+    }
+
+    /// Prepare a square-root candidate from an isolated constrained likelihood for
+    /// numerical qualification, with local bounds on the density and score
+    /// discrepancies. Model selection requires additional checks.
+    #[doc(hidden)]
+    pub fn prepare_square_root_candidate(
+        executable: &Executable,
+        factor: Value,
+    ) -> Option<PreparedReferenceNormal> {
+        let (predictor, rows) = executable.isolated_likelihood_lowering::<Self>(factor)?;
+        PreparedReferenceNormal::new(
+            predictor,
+            &rows.events,
+            rows.scale?,
+            executable.layout().constrained_dimension(),
+        )
+    }
+
+    /// Prepares the local grouped likelihood from a checked model candidate.
+    /// The evaluator accepts coefficients, group effects, then residual scale,
+    /// independent of the model's coordinate order and any retained priors.
+    #[doc(hidden)]
+    pub fn prepare_grouped_square_root_candidate(
+        executable: &Executable,
+        factor: Value,
+    ) -> Option<PreparedGroupedNormal> {
+        let (predictor, rows) = executable.grouped_likelihood_lowering::<Self>(factor)?;
+        rows.prepare_grouped(predictor)
+    }
+
+    /// Builds an explicit bounded grouped sampling target. Retained Normal
+    /// scalar priors use their authored rules. Declined points retry authored
+    /// evaluation without altering the sampling coordinate layout.
+    #[doc(hidden)]
+    pub fn grouped_square_root_target(
+        executable: &Executable,
+        factor: Value,
+        budget: &[[f64; 2]],
+    ) -> Option<alea_core::model::TransformedTarget<alea_core::model::assembly::NativeModel>> {
+        executable.target_with_grouped_likelihood::<Self>(
+            factor,
+            budget,
+            |metadata| metadata.descriptor::<NormalFactor>().is_some(),
+            Self::bind_grouped,
+        )
+    }
+
+    fn prepare_grouped(&self, predictor: &AffinePredictor) -> Option<PreparedGroupedNormal> {
+        let AffineOffset::Grouped { effects, indices } = &predictor.offset else {
+            return None;
+        };
+        if predictor.matrix.is_accelerated() {
+            return None;
+        }
+        let data = RegressionData::from_owned(
+            predictor.coefficients.len(),
+            Arc::clone(&predictor.design),
+            Arc::clone(&self.events),
+        )
+        .ok()?;
+        PreparedGroupedNormal::prepare_owned(data, Arc::clone(indices), effects.len()).ok()?
+    }
+
+    fn bind_grouped(
+        predictor: &AffinePredictor,
+        rows: &Self,
+    ) -> Option<Box<BoundedLikelihoodEvaluation>> {
+        let scale = rows.scale?;
+        let candidate = rows.prepare_grouped(predictor)?;
+        let AffineOffset::Grouped { effects, .. } = &predictor.offset else {
+            return None;
+        };
+        let coefficients = predictor.coefficients.clone();
+        let effects = effects.clone();
+        let mut slots: Vec<_> = coefficients.clone().chain(effects.clone()).collect();
+        if let LikelihoodScalar::Parameter { slot, .. } = scale {
+            slots.push(slot);
+        }
+        let len = coefficients.len() + effects.len() + 1;
+        let work = RefCell::new((
+            candidate.workspace(),
+            vec![0.; len],
+            vec![0.; len],
+            vec![0.; len],
+        ));
+        Some(Box::new(move |point, output, errors| {
+            let mut work = work.borrow_mut();
+            let (workspace, inputs, scores, bounds) = &mut *work;
+            for (local, &slot) in inputs.iter_mut().zip(&slots) {
+                *local = point[slot];
+            }
+            if let LikelihoodScalar::Fixed(value) = scale {
+                inputs[len - 1] = value;
+            }
+            let value = candidate.value_and_vjp(inputs, 1., scores, bounds, workspace)?;
+            for ((&slot, &score), &bound) in slots.iter().zip(scores.iter()).zip(bounds.iter()) {
+                output[slot] = score;
+                errors[slot] = bound;
+            }
+            Some(value)
+        }))
+    }
+}
+
+fn prepare_automatic_normal(
+    predictor: &AffinePredictor,
+    rows: &AffineRows<Normal>,
+    request: LikelihoodSamplingRequest<'_>,
+) -> Option<PreparedLikelihoodSampling> {
+    let p = predictor.coefficients.len();
+    if let AffineOffset::Grouped { effects, .. } = &predictor.offset {
+        if (p, effects.len(), predictor.rows) != (2, 4, 8_192)
+            || request.expected_evaluations < 1_024
+            || request.constrained_dimension != 7
+            || request.retained_nodes > 64
+            || request.retained_factors > 5
+            || !matches!(rows.scale?, LikelihoodScalar::Parameter { .. })
+            || request.budget.iter().flatten().any(|&entry| entry < 1e-8)
+        {
+            return None;
+        }
+        return Some(PreparedLikelihoodSampling::Grouped {
+            kernel: AffineRows::<Normal>::bind_grouped(predictor, rows)?,
+            replay_safe: |metadata| metadata.descriptor::<NormalFactor>().is_some(),
+        });
+    }
+    // ELTE 2784647: one call above the largest paired crossover at each
+    // measured shape. Do not interpolate to unmeasured shapes.
+    let minimum = match (p, predictor.rows) {
+        (2, 256) => 7,
+        (2, 2_048) => 6,
+        (2, 8_192) => 5,
+        (8, 256) => 24,
+        (8, 2_048) => 19,
+        (8, 8_192) => 16,
+        _ => return None,
+    };
+    let scale = rows.scale?;
+    if request.expected_evaluations < minimum
+        || request.constrained_dimension != p + 1
+        || !matches!(predictor.offset, AffineOffset::None)
+        || !matches!(scale, LikelihoodScalar::Parameter { .. })
+        || request.budget.iter().flatten().any(|&entry| entry < 1e-8)
+    {
+        return None;
+    }
+    let candidate = PreparedReferenceNormal::new(
+        predictor,
+        &rows.events,
+        scale,
+        request.constrained_dimension,
+    )?;
+    Some(PreparedLikelihoodSampling::Isolated(
+        candidate.bind_bounded_evaluation(),
+    ))
+}
+
 fn register_region<D, F, O>(
     region: &mut RegionBuilder,
     events: Vec<O>,
@@ -318,25 +572,89 @@ fn register_region<D, F, O>(
 ) -> Result<Value, E>
 where
     D: DirectionalScore + 'static,
+    D::Event: Copy + Send + Sync,
     O: Borrow<D::Event> + Send + Sync + 'static,
-    F: Fn(&[f64]) -> Result<D, D::Error> + Send + Sync + 'static,
+    F: Fn(&[f64]) -> Result<D, D::Error> + Copy + Send + Sync + 'static,
 {
+    let events: Arc<[O]> = events.into();
     let (descriptor, rules) = observation_rules::<D, F, O, ()>(
-        events,
+        Arc::clone(&events),
         parameters
             .iter()
             .map(|&value| region.value_shape(value).cloned()),
         construct,
         None,
     )?;
-    region.register_block_with_source(
+    #[cfg(alea_l42_joint)]
+    let tile_events = (D::ORDERED_ROWS && events.len() > 1 && descriptor.lengths == [events.len()])
+        .then(|| (&events as &dyn std::any::Any).downcast_ref::<Arc<[D::Event]>>())
+        .flatten()
+        .cloned();
+    let output = region.register_block_with_source(
         parameters,
         descriptor,
         rules,
         directional::<D, F, O>,
         reverse_direction::<D, F, O>,
         observation_source::<D, F, O>,
-    )
+    )?;
+    region.attach_likelihood_recipe(
+        output,
+        0,
+        move |inputs| {
+            if inputs.predictor.rows != events.len() || !D::affine_arguments(inputs.other) {
+                return None;
+            }
+            if let [LikelihoodScalar::Parameter { slot, .. }] = inputs.other
+                && (inputs.predictor.coefficients.contains(slot)
+                    || match &inputs.predictor.offset {
+                        AffineOffset::Scalar(LikelihoodScalar::Parameter {
+                            slot: offset, ..
+                        }) => offset == slot,
+                        AffineOffset::Grouped { effects, .. } => effects.contains(slot),
+                        _ => false,
+                    })
+            {
+                return None;
+            }
+            // Only owned primitive event arrays opt into cold inspection. Borrow
+            // implementations for user event containers are opaque at compile time.
+            let events = (&events as &dyn std::any::Any).downcast_ref::<Arc<[D::Event]>>()?;
+            if !events.iter().all(D::affine_event) {
+                return None;
+            }
+            Some(AffineRows::<D> {
+                events: Arc::clone(events),
+                scale: inputs.other.first().copied(),
+                law: std::marker::PhantomData,
+            })
+        },
+        D::SAMPLING_PREPARATION,
+    )?;
+    #[cfg(alea_l42_joint)]
+    if let Some(events) = tile_events {
+        region.attach_ordered_rows::<Workspace>(
+            output,
+            |work| &mut work.scores,
+            move |start, predictor, out, scores| {
+                for (i, (&value, (out, score))) in predictor
+                    .iter()
+                    .zip(out.iter_mut().zip(scores.iter_mut()))
+                    .enumerate()
+                {
+                    let law = construct(&[value]).map_err(error)?;
+                    *out = checked_row(
+                        &law,
+                        &events[start + i],
+                        std::slice::from_mut(score),
+                        None::<(RowScore<D, ()>, &())>,
+                    )?;
+                }
+                Ok(())
+            },
+        )?;
+    }
+    Ok(output)
 }
 
 fn observation_source<D, F, O>(d: &Observations<D, F, O, ()>) -> String
@@ -346,7 +664,7 @@ where
 {
     let parameters = d.lengths.len();
     let mut body = String::from("let events=[");
-    for event in &d.events {
+    for event in d.events.iter() {
         write!(body, "{},", D::source_event(event.borrow())).unwrap();
     }
     write!(
@@ -527,22 +845,32 @@ where
             *point = input[if d.lengths[j] == 1 { 0 } else { i }];
         }
         let law = (d.construct)(&work.point).map_err(error)?;
-        if law.parameter_count() != count {
-            return Err(error(DistributionError::Shape));
-        }
         let scores = &mut work.scores[i * count..(i + 1) * count];
-        scores.fill(f64::NAN);
-        let value = match prepared {
-            Some((score, prepared)) => score(&law, event.borrow(), scores, prepared),
-            None => law.log_prob_parameter_score(event.borrow(), scores),
-        }
-        .map_err(error)?;
-        if !value.is_finite() || scores.iter().any(|x| !x.is_finite()) {
-            return Err(E::Numerical);
-        }
-        out[i] = value;
+        out[i] = checked_row(&law, event.borrow(), scores, prepared)?;
     }
     Ok(())
+}
+
+#[inline]
+fn checked_row<D: ParameterScore, P>(
+    law: &D,
+    event: &D::Event,
+    scores: &mut [f64],
+    prepared: Option<(RowScore<D, P>, &P)>,
+) -> Result<f64, E> {
+    if law.parameter_count() != scores.len() {
+        return Err(error(DistributionError::Shape));
+    }
+    scores.fill(f64::NAN);
+    let value = match prepared {
+        Some((score, prepared)) => score(law, event, scores, prepared),
+        None => law.log_prob_parameter_score(event, scores),
+    }
+    .map_err(error)?;
+    if !value.is_finite() || scores.iter().any(|x| !x.is_finite()) {
+        return Err(E::Numerical);
+    }
+    Ok(value)
 }
 fn reverse<D: ParameterScore, F, O, P>(
     d: &Observations<D, F, O, P>,
@@ -591,7 +919,7 @@ mod tests {
         let mut region = ModelBuilder::new().region();
         let logit = region.input("logit", Shape::scalar()).unwrap();
         let (descriptor, rules) = observation_rules::<_, _, _, ()>(
-            vec![true],
+            Arc::from([true]),
             std::iter::once(Ok(Shape::scalar())),
             |p| BernoulliLogit::new(p[0]),
             None,

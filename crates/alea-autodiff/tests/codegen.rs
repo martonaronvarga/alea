@@ -6,6 +6,65 @@ use alea_core::{
 };
 
 #[test]
+fn structural_identity_depends_on_schema_and_build_but_not_bound_values() {
+    use alea_autodiff::codegen::{source, structural_source};
+    use alea_core::model::{assembly::SourceMode, tensor::Shape};
+    fn example(
+        input: &[f64],
+        axes: &[usize],
+        nested: bool,
+    ) -> alea_core::model::assembly::NativeModel {
+        let mut model = ModelBuilder::new();
+        let mut region = model.region();
+        let data = region
+            .data("observations", Shape::new(axes).unwrap())
+            .unwrap();
+        let result = if nested {
+            region.sum(data).unwrap()
+        } else {
+            data
+        };
+        let binding = region
+            .compile(result)
+            .unwrap()
+            .bind(&[("observations", input)])
+            .unwrap();
+        let data = model.call_region(&[], binding).unwrap();
+        let sum = model.sum_value(data).unwrap();
+        let p = model.real("p").unwrap().expr();
+        let potential = model.multiply(p, sum).unwrap();
+        model.factor(potential).unwrap();
+        model.compile().unwrap()
+    }
+    let request = SourceRequest::first(SourceMode::Density);
+    let a = example(&[2., 1.], &[2], false);
+    let b = example(&[3., 4.], &[2], false);
+    let alias = example(&[2., 1.], &[1, 2], false);
+    let emitted = structural_source(&a, request, "compiler and target A").unwrap();
+    assert_eq!(
+        emitted,
+        structural_source(&b, request, "compiler and target A").unwrap()
+    );
+    assert_ne!(
+        emitted,
+        structural_source(&a, request, "compiler and target B").unwrap()
+    );
+    assert_ne!(
+        emitted,
+        structural_source(&alias, request, "compiler and target A").unwrap()
+    );
+    assert_ne!(source(&a, request).unwrap(), source(&b, request).unwrap());
+    assert!(matches!(
+        structural_source(
+            &example(&[1., 2.], &[2], true),
+            request,
+            "compiler and target A"
+        ),
+        Err(AssemblyError::MissingPrimal { .. })
+    ));
+}
+
+#[test]
 fn a_zero_dimensional_chart_cannot_generate_a_sampler_target() {
     let mut b = ModelBuilder::new();
     let x = b

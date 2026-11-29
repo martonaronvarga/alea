@@ -11,9 +11,7 @@ use alea::{
     ensemble::Execution,
     model::{
         ModelError,
-        assembly::{
-            AssemblyError, NativeModel, ModelBuilder, PointwiseLikelihood, PredictiveUnit,
-        },
+        assembly::{AssemblyError, ModelBuilder, NativeModel, PointwiseLikelihood, PredictiveUnit},
     },
     output::{ChainId, Draw},
     sampling::{NutsOptions, adapt::MetricKind},

@@ -2,6 +2,8 @@
 use super::*;
 
 use super::analysis::{FrameInstance, ResidualGuard};
+mod batching;
+pub use batching::TensorBatch;
 pub(super) mod linear;
 use linear::curvature::{Frame, ReversePair, ScanPair};
 
@@ -527,15 +529,20 @@ struct AdjointPlan {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WorkspaceMode {
     Materialized,
-    #[cfg(any(alea_l42_joint, test))]
     Ordered,
     #[cfg(any(alea_l42_joint, test))]
     ForwardTiles,
     #[cfg(any(alea_l42_joint, test))]
     Joint(fusion::JointTile),
+    #[cfg(alea_l42_joint)]
+    AffineJoint,
 }
 impl WorkspaceMode {
     fn joint(self) -> bool {
+        #[cfg(alea_l42_joint)]
+        if self == Self::AffineJoint {
+            return true;
+        }
         #[cfg(any(alea_l42_joint, test))]
         {
             matches!(self, Self::Joint(_))
@@ -546,14 +553,7 @@ impl WorkspaceMode {
         }
     }
     fn scheduled(self) -> bool {
-        #[cfg(any(alea_l42_joint, test))]
-        {
-            self != Self::Ordered
-        }
-        #[cfg(not(any(alea_l42_joint, test)))]
-        {
-            true
-        }
+        self != Self::Ordered
     }
     fn tiled_reverse(self) -> bool {
         self == Self::Materialized
@@ -694,18 +694,35 @@ impl BoundProgram {
     ) -> impl Iterator<Item = (&'static str, TensorWorkspace)> + '_ {
         let schedule = self.plan.execution.as_ref();
         let reference = schedule.and_then(|s| s.joint(fusion::JointTile::Reference));
+        #[cfg(alea_l42_joint)]
+        let rows = schedule
+            .is_some_and(|s| matches!(s.materialized.last(), Some(fusion::Step::RowSum { .. })));
+        #[cfg(not(alea_l42_joint))]
+        let rows = false;
         let modes = [
-            ("ordered", reference.map(|_| WorkspaceMode::Ordered)),
+            (
+                "ordered",
+                (rows || reference.is_some()).then_some(WorkspaceMode::Ordered),
+            ),
             (
                 "forward_tiles",
                 reference.map(|_| WorkspaceMode::ForwardTiles),
             ),
-            ("materialized", Some(WorkspaceMode::Materialized)),
+            (
+                if rows { "row_tiles" } else { "materialized" },
+                Some(WorkspaceMode::Materialized),
+            ),
         ];
         let joint = fusion::JointTile::ALL.into_iter().filter_map(move |tile| {
             schedule?.joint(tile)?;
             Some((tile.label(), WorkspaceMode::Joint(tile)))
         });
+        #[cfg(alea_l42_joint)]
+        let joint = joint.chain(
+            schedule
+                .and_then(|schedule| schedule.affine_joint())
+                .map(|_| ("affine_joint", WorkspaceMode::AffineJoint)),
+        );
         modes
             .into_iter()
             .filter_map(|(name, mode)| Some((name, mode?)))
@@ -722,6 +739,9 @@ impl BoundProgram {
     #[cfg(alea_l42_joint)]
     #[doc(hidden)]
     pub fn qualification_work(&self, w: &TensorWorkspace) -> Option<QualificationWork> {
+        if w.mode == WorkspaceMode::AffineJoint {
+            return None;
+        }
         let p = &self.plan;
         let schedule = p.execution.as_ref().filter(|_| w.owner == p.owner)?;
         let tile = match w.mode {
@@ -883,6 +903,24 @@ impl BoundProgram {
             .expect("compiled tensor adjoint placement is addressable")
         };
         let (value_slots, placement) = match mode {
+            #[cfg(alea_l42_joint)]
+            WorkspaceMode::AffineJoint => {
+                let (values, scores) = schedule
+                    .and_then(|schedule| schedule.affine_joint())
+                    .expect("checked affine joint step")
+                    .1
+                    .spans();
+                (
+                    values,
+                    storage::AdjointPlacement {
+                        starts: Vec::new(),
+                        slots: scores,
+                        seed_slots: None,
+                        clear: Vec::new(),
+                        planned: false,
+                    },
+                )
+            }
             #[cfg(any(alea_l42_joint, test))]
             WorkspaceMode::Joint(tile) => {
                 let step = schedule
@@ -954,17 +992,20 @@ impl BoundProgram {
             },
             snapshot: None,
             regions,
-            blocks: p.last_native_block().map_or_else(Vec::new, |last| {
-                p.nodes[..=last]
-                    .iter()
-                    .zip(&p.active)
-                    .map(|(node, &active)| {
-                        active
-                            .then(|| node.native_block().map(registration::Call::workspace))
-                            .flatten()
-                    })
-                    .collect()
-            }),
+            blocks: p
+                .last_native_block()
+                .filter(|_| !mode.joint())
+                .map_or_else(Vec::new, |last| {
+                    p.nodes[..=last]
+                        .iter()
+                        .zip(&p.active)
+                        .map(|(node, &active)| {
+                            active
+                                .then(|| node.native_block().map(registration::Call::workspace))
+                                .flatten()
+                        })
+                        .collect()
+                }),
         };
         if !mode.joint() {
             self.refresh_fixed(&mut work);
@@ -1129,6 +1170,26 @@ impl BoundProgram {
         let Some(schedule) = self.plan.execution.as_ref().filter(|_| w.mode.scheduled()) else {
             return self.forward(x, w, evaluation_prepared);
         };
+        #[cfg(alea_l42_joint)]
+        if w.mode == WorkspaceMode::AffineJoint {
+            let ForwardInputs::Flat(x) = x else {
+                return Err(E::Shape);
+            };
+            let (site, joint) = schedule.affine_joint().ok_or(E::Shape)?;
+            if joint
+                .run(
+                    self,
+                    site,
+                    x,
+                    _seed.map(|s| s[0]),
+                    (&mut w.values, &mut w.adjoints, &mut w.gradient),
+                )
+                .is_err()
+            {
+                return self.retry_affine_in_order(x, _seed, w);
+            }
+            return Ok(());
+        }
         let steps = schedule.materialized.as_slice();
         #[cfg(any(alea_l42_joint, test))]
         let steps = if let WorkspaceMode::Joint(tile) = w.mode {
@@ -1162,6 +1223,25 @@ impl BoundProgram {
                         self.forward_nodes::<false, false>(x, w, i..i + 1, None)?;
                     }
                     fusion::forward(&self.plan, group, &mut w.values)?;
+                }
+                #[cfg(alea_l42_joint)]
+                fusion::Step::RowSum { rows, sum, .. } => {
+                    let p = &self.plan;
+                    let row = &p.nodes[*rows];
+                    let value = row
+                        .native_block()
+                        .expect("checked row call")
+                        .ordered_row_sum(
+                            &p.nodes,
+                            row,
+                            &mut w.values,
+                            w.blocks[*rows].as_mut().expect("row workspace"),
+                            fusion::REFERENCE_TILE_WIDTH.get(),
+                        )?;
+                    if !value.is_finite() {
+                        return Err(E::Numerical);
+                    }
+                    w.values[p.nodes[*sum].primal_range().start] = value;
                 }
                 #[cfg(any(alea_l42_joint, test))]
                 fusion::Step::Joint(step) => {
@@ -1412,22 +1492,48 @@ impl BoundProgram {
                     fusion::Step::Nodes(range) => {
                         self.reverse_nodes::<false, true, false>(w, range.clone(), None)?
                     }
+                    #[cfg(alea_l42_joint)]
+                    fusion::Step::RowSum { rows, sum, .. } => {
+                        self.reverse_nodes::<false, true, false>(w, *rows..*sum + 1, None)?
+                    }
                     #[cfg(any(alea_l42_joint, test))]
                     fusion::Step::Joint(_) => unreachable!("joint step consumes the seed"),
                 }
             }
         } else {
-            if let Some(layout) = &w.adjoint_plan {
-                if layout.seed.is_some() {
-                    self.reverse_nodes::<true, true, false>(w, 0..p.nodes.len(), None)?;
-                } else {
-                    self.reverse_nodes::<false, true, false>(w, 0..p.nodes.len(), None)?;
-                }
-            } else {
-                self.reverse_nodes::<false, false, false>(w, 0..p.nodes.len(), None)?;
-            }
+            self.reverse_ordered(w, 0..p.nodes.len())?;
         }
         self.check_reverse(w)
+    }
+
+    #[inline]
+    fn reverse_ordered(&self, w: &mut TensorWorkspace, range: Range<usize>) -> Result<(), E> {
+        match &w.adjoint_plan {
+            Some(layout) if layout.seed.is_some() => {
+                self.reverse_nodes::<true, true, false>(w, range, None)
+            }
+            Some(_) => self.reverse_nodes::<false, true, false>(w, range, None),
+            None => self.reverse_nodes::<false, false, false>(w, range, None),
+        }
+    }
+
+    #[cfg(alea_l42_joint)]
+    #[cold]
+    #[inline(never)]
+    fn retry_affine_in_order(
+        &self,
+        x: &[f64],
+        seed: Option<&[f64]>,
+        work: &mut TensorWorkspace,
+    ) -> Result<(), E> {
+        // Tiles can encounter a law or reverse error before a later matrix
+        // error. Re-run the authoritative order before publishing anything.
+        let mut ordered = self.workspace_for(&[true], WorkspaceMode::Ordered);
+        let out = &mut work.values[..1];
+        match seed {
+            Some(seed) => self.value_and_vjp(x, seed, out, &mut work.gradient, &mut ordered),
+            None => self.evaluate(x, out, &mut ordered),
+        }
     }
 
     fn reverse_directional(

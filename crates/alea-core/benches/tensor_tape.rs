@@ -458,7 +458,133 @@ fn broadcast_maps(c: &mut Criterion) {
         }
     }
 }
-criterion_group! {name=benches; config=benchmark_support::criterion().sample_size(30).warm_up_time(Duration::from_millis(500)).measurement_time(Duration::from_secs(2)); targets=benchmark,matrix_kernels,broadcast_maps,joint_tiles}
+criterion_group! {name=benches; config=benchmark_support::criterion().sample_size(30).warm_up_time(Duration::from_millis(500)).measurement_time(Duration::from_secs(2)); targets=benchmark,matrix_kernels,broadcast_maps,joint_tiles,affine_rows}
 #[path = "../../benches/support.rs"]
 mod benchmark_support;
 criterion_main!(benches);
+
+fn affine_rows(c: &mut Criterion) {
+    #[cfg(not(alea_l42_joint))]
+    let _ = c;
+    #[cfg(alea_l42_joint)]
+    {
+        use alea_core::target::LogDensityGradient;
+        use alea_distributions::modeling::{
+            bernoulli_logit_region_observations, poisson_log_region_observations,
+            regression::{RegressionData, bernoulli_logit_regression, poisson_log_regression},
+        };
+        use std::sync::Arc;
+        const K: usize = 8;
+        let q = [0.125; K];
+        for n in [257, 4097] {
+            let design: Vec<_> = (0..n * K).map(|i| (i as f64 / 13.).sin()).collect();
+            let binary: Vec<_> = (0..n).map(|i| i % 3 != 1).collect();
+            let counts: Vec<_> = (0..n).map(|i| (i % 5) as u64).collect();
+            for poisson in [false, true] {
+                let law = if poisson { "poisson" } else { "logit" };
+                let mut group = c.benchmark_group(format!("tensor_affine_rows/{law}/{n}"));
+                group.throughput(Throughput::Elements(n as u64));
+                let mut r = ModelBuilder::new().region();
+                let matrix = r.data("X", Shape::new([n, K]).unwrap()).unwrap();
+                let beta = r.input("beta", Shape::new([K, 1]).unwrap()).unwrap();
+                let product = r.matmul(matrix, beta).unwrap();
+                let predictor = r.reshape(product, Shape::new([n]).unwrap()).unwrap();
+                let rows = if poisson {
+                    poisson_log_region_observations(&mut r, counts.clone(), predictor).unwrap()
+                } else {
+                    bernoulli_logit_region_observations(&mut r, binary.clone(), predictor).unwrap()
+                };
+                let sum = r.sum(rows).unwrap();
+                let bound = r.compile(sum).unwrap().bind(&[("X", &design)]).unwrap();
+
+                let mut b = ModelBuilder::new();
+                let coords = b
+                    .real_vector("beta", &["a", "b", "c", "d", "e", "f", "g", "h"])
+                    .unwrap();
+                let factor = if poisson {
+                    poisson_log_regression(
+                        &mut b,
+                        coords.expressions(),
+                        RegressionData::new(K, design.clone(), counts.clone()).unwrap(),
+                    )
+                    .unwrap()
+                } else {
+                    bernoulli_logit_regression(
+                        &mut b,
+                        coords.expressions(),
+                        RegressionData::new(K, design.clone(), binary.clone()).unwrap(),
+                    )
+                    .unwrap()
+                };
+                b.likelihood("joint rows", factor).unwrap();
+                let model = Arc::new(b.compile().unwrap().into_executable());
+                let mut specialized = None;
+                let retained = allocation_counter::measure(|| {
+                    specialized = Some(model.target().unwrap());
+                });
+                eprintln!(
+                    "ALEA_AFFINE_WORKSPACE_V1\t{law}\t{n}\tspecialized\t{}",
+                    retained.bytes_current
+                );
+                let specialized = specialized.unwrap();
+                let mut direct_score = [0.; K];
+                let direct_value = specialized.logp_grad(&q, &mut direct_score).unwrap();
+                let mut expected = ([0.], [0.; K]);
+                for name in ["ordered", "row_tiles", "affine_joint"] {
+                    let mut workspace = None;
+                    let stats = allocation_counter::measure(|| {
+                        workspace = bound
+                            .qualification_workspaces()
+                            .find(|(label, _)| *label == name)
+                            .map(|(_, work)| work);
+                    });
+                    let mut workspace = workspace.unwrap();
+                    let (mut value, mut score) = ([0.], [0.; K]);
+                    bound
+                        .value_and_vjp(&q, &[1.], &mut value, &mut score, &mut workspace)
+                        .unwrap();
+                    if name == "ordered" {
+                        expected = (value, score);
+                        assert!(
+                            (value[0] - direct_value).abs() < 1e-10 * (1. + direct_value.abs())
+                        );
+                        for (a, b) in score.iter().zip(direct_score) {
+                            assert!((a - b).abs() < 1e-10 * (1. + b.abs()));
+                        }
+                    } else {
+                        assert_eq!(value.map(f64::to_bits), expected.0.map(f64::to_bits));
+                        assert_eq!(score.map(f64::to_bits), expected.1.map(f64::to_bits));
+                    }
+                    eprintln!(
+                        "ALEA_AFFINE_WORKSPACE_V1\t{law}\t{n}\t{name}\t{}",
+                        stats.bytes_current
+                    );
+                    group.bench_function(name, |b| {
+                        b.iter(|| {
+                            bound
+                                .value_and_vjp(
+                                    black_box(&q),
+                                    &[1.],
+                                    &mut value,
+                                    &mut score,
+                                    &mut workspace,
+                                )
+                                .unwrap();
+                            black_box((&value, &score));
+                        })
+                    });
+                }
+                group.bench_function("specialized", |b| {
+                    b.iter(|| {
+                        black_box(
+                            specialized
+                                .logp_grad(black_box(&q), &mut direct_score)
+                                .unwrap(),
+                        );
+                    })
+                });
+                group.finish();
+            }
+        }
+    }
+}

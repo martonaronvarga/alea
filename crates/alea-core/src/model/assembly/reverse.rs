@@ -15,6 +15,13 @@ enum Edge {
 #[derive(Clone)]
 pub(super) struct Plan(Vec<Edge>);
 impl Plan {
+    pub(super) fn regions(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().filter_map(|edge| match edge {
+            Edge::Region(node) => Some(*node),
+            _ => None,
+        })
+    }
+
     pub(super) fn new(nodes: &[Op]) -> (Self, Vec<bool>) {
         let mut dynamic = vec![false; nodes.len()];
         for (i, op) in nodes.iter().enumerate() {

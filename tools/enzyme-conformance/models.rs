@@ -453,6 +453,72 @@ pub fn tensor_matrix() -> Result<NativeModel, AssemblyError> {
     tensor_matrix_policy(false)
 }
 
+pub fn tensor_whole_model() -> Result<NativeModel, AssemblyError> {
+    use alea::distributions::modeling::normal_region_observations;
+    use alea::model::tensor::Shape;
+    let mut model = ModelBuilder::new();
+    let beta = model.real_vector("beta", &["intercept", "slope"])?;
+    let beta = model.vector_value(&beta, Shape::new(vec![2, 1])?)?;
+    let scale = model.positive("scale")?.expr();
+    let design = model.constant_block(Shape::new(vec![3, 2])?, vec![1., -1., 1., 0., 1., 2.])?;
+    let eta = model.matmul(design, beta)?;
+    let eta = model.reshape(eta, Shape::new(vec![3])?)?;
+    let mut rows = model.region();
+    let location = rows.input("location", Shape::new(vec![3])?)?;
+    let sigma = rows.input("sigma", Shape::scalar())?;
+    let terms = normal_region_observations(&mut rows, vec![0.5, -0.6, 0.125], location, sigma)?;
+    let terms = model.call_region(&[eta, scale], rows.compile(terms)?.bind(&[])?)?;
+    let likelihood = model.sum_value(terms)?;
+    model.likelihood("observations", likelihood)?;
+    let prior = model.multiply(-1., scale)?;
+    model.prior("scale prior", prior)?;
+    model.compile()
+}
+
+// Only the structural source tests, build script, and benchmark use these fixtures.
+#[allow(dead_code)]
+pub const STRUCTURAL_DESIGN: [f64; 6] = [1., -1., 1., 0., 1., 2.];
+#[allow(dead_code)]
+pub const STRUCTURAL_RESPONSE: [f64; 3] = [0.5, -0.6, 0.125];
+#[allow(dead_code)]
+pub const STRUCTURAL_DESIGN_B: [f64; 6] = [1., 3., 1., -2., 1., 1.];
+#[allow(dead_code)]
+pub const STRUCTURAL_RESPONSE_B: [f64; 3] = [-0.25, 0.75, 1.25];
+
+#[allow(dead_code)]
+pub fn structural_normal(
+    design: &[f64; 6],
+    response: &[f64; 3],
+) -> Result<NativeModel, AssemblyError> {
+    use alea::distributions::modeling::normal_region_observations;
+    use alea::model::tensor::{BinaryOp, Shape};
+    let mut model = ModelBuilder::new();
+    let mut data = |name, shape, values| {
+        let mut region = model.region();
+        let slot = region.data(name, shape)?;
+        model.call_region(&[], region.compile(slot)?.bind(&[(name, values)])?)
+    };
+    let design = data("design", Shape::new([3, 2])?, design.as_slice())?;
+    let response = data("response", Shape::new([3])?, response.as_slice())?;
+    let beta = model.real_vector("beta", &["intercept", "slope"])?;
+    let beta = model.vector_value(&beta, Shape::new([2, 1])?)?;
+    let scale = model.positive("scale")?.expr();
+    let eta = model.matmul(design, beta)?;
+    let eta = model.reshape(eta, Shape::new([3])?)?;
+    let mut rows = model.region();
+    let eta_input = rows.input("eta", Shape::new([3])?)?;
+    let response_input = rows.input("events", Shape::new([3])?)?;
+    let sigma = rows.input("sigma", Shape::scalar())?;
+    let location = rows.binary(BinaryOp::Subtract, eta_input, response_input)?;
+    let terms = normal_region_observations(&mut rows, vec![0.; 3], location, sigma)?;
+    let terms = model.call_region(&[eta, response, scale], rows.compile(terms)?.bind(&[])?)?;
+    let likelihood = model.sum_value(terms)?;
+    model.likelihood("observations", likelihood)?;
+    let prior = model.multiply(-1., scale)?;
+    model.prior("scale prior", prior)?;
+    model.compile()
+}
+
 pub fn tensor_registered_observations() -> Result<NativeModel, AssemblyError> {
     use alea::distributions::modeling::{
         bernoulli_logit_region_observations, normal_region_observations,
@@ -1221,6 +1287,7 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
             )?,
         ),
         ("tensor_broadcast", tensor_broadcast()?),
+        ("tensor_whole_model", tensor_whole_model()?),
         (
             "tensor_registered_observations",
             tensor_registered_observations()?,

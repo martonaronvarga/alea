@@ -517,11 +517,10 @@ The post-cutover admission inventory is below. Native integration names refer to
 | Zero seeds, lazy branches, selected intermediate errors | Repeated-gather seed linearity; selected overflow test; executable lazy-broadcast test covers empty and zero-weight results | `tensor_control`, `tensor_source`, and compiler tensor admission tests retain selected-branch failures and zero-seed behavior |
 | Failure/recovery, immutable rebind, independent contexts | Executable grid checks rejected shapes/nonfinite data, new binding identities, unchanged staged scores and old-binding recovery; checkpoint replay recovery tests | Generated tail/empty tests reject nonfinite inputs then recover; existing source rebinding/admission controls remain |
 
-Whole-value `call_region` executable edges in the new grid are native-only and
-explicitly reject source emission. Compiler fixtures exercise the existing
-scalar-result adapter, including ordinary and explicit checkpoint source routes;
-they do not establish generated derivatives for whole-value model edges. No
-writable buffer reuse or copy-elision behavior changes in this grid.
+The grid exercises native whole-value `call_region` edges. The broadcast
+compiler fixtures use the scalar-result adapter, including ordinary and
+explicit checkpoint source routes. A separate `tensor_whole_model` fixture
+covers connected whole-value source export for value and first order.
 
 `tensor_tape` retains `tensor_broadcast/{128,4096,65536}` width-eight cases and
 adds rows 1/3/64/1024/65536 crossed with widths 1/3/16. Each has an explicit
@@ -665,6 +664,53 @@ results and both source manifests. Existing `three_engine.py cargo-report --outp
 not its sequential feature-cell ratios as a paired uncertainty estimate.
 
 
+### Fixed-pattern CSR matrix-vector product
+
+`RegionBuilder::csr_matvec` accepts row offsets, column indices, stored
+weights and a rank-one coefficient value. For a two-row design with two
+stored entries in the first row, construct the region as follows.
+
+```rust,ignore
+let offsets = builder.indices(Shape::new(vec![3])?, vec![0, 2, 2], 3)?;
+let columns = builder.indices(Shape::new(vec![2])?, vec![0, 2], 3)?;
+let weights = builder.data("weights", Shape::new(vec![2])?)?;
+let beta = builder.input("beta", Shape::new(vec![3])?)?;
+let predictor = builder.csr_matvec(offsets, columns, weights, beta)?;
+```
+
+The pattern is fixed in the definition. The first offset must be zero,
+the terminal offset must equal the number of stored weights, and each
+row must have strictly increasing columns within the coefficient extent.
+Binding checks these relations before publishing the snapshot. Bind
+with finite weights and rebind them by name at the same shape.
+
+The native primal and directional rule traverse stored entries, including
+explicit zeros. Structural zeros contribute no terms. The native VJP
+accumulates into the coefficients in row order. Column indices and
+weights belong to the binding, and the derivative concerns the
+coefficient value. This operator has native first-order support. Source
+and higher-order capability checks decline it.
+
+### Deterministic region batches
+
+`BoundProgram::batch(lanes)` prepares a reusable native evaluator over an
+explicit independent lane axis. Each operation runs across lanes before
+its consumers run. A reduction or matrix product keeps its original
+tensor axes and arithmetic policy within each lane. Values, JVP directions
+and VJP seeds use flat lane-major buffers, with the region's usual layout
+inside each lane.
+
+Lanes share the checked plan and immutable binding. Each lane owns its
+mutable values, tangents, adjoints and callback workspace. Registered
+calls need both first-order rules and an explicit
+`RegionBuilder::allow_independent_lanes` declaration. Checked conditionals
+and scans require separate batching rules and currently decline.
+
+Batch value, JVP and VJP calls publish all output buffers only after every
+lane succeeds. For scalar regions, `TensorBatch::into_target` supports both
+layouts of the existing `evaluate_batch` protocol and reports errors per
+lane. Zero lanes perform no numerical work.
+
 ### Explicit Faer and BLAS matrix kernels
 
 Enable `alea/faer` or `alea/openblas` (direct core users: `alea-core/faer` or
@@ -730,8 +776,13 @@ let source = alea::autodiff::codegen::source(&model, SourceRequest {
 })?;
 ```
 
-These rules apply to the existing scalar-result region adapter, including nested
-branches and nonempty scans. Whole-value model edges remain native-only.
+These rules apply to the scalar-result region adapter, including nested
+branches and nonempty scans, and to eligible whole-value model edges. Whole-value
+source uses explicit region calls and existing tensor pullbacks for first order.
+Each pullback re-evaluates its admitted region. The connected fixture covers a
+checked matrix predictor, Normal observation terms, an ordered sum, and a scalar
+prior. Custom opaque and binding-prepared whole-value calls require native
+execution. Whole-value HVP and third-order source requests are rejected.
 Unreachable nodes and zero-trip bodies require no lowering. Unsupported nonempty
 LP64 dimensions reject with `MissingPrimal` before emission/workspace allocation.
 Default compensated source remains supported. `BoundProgram::rust_function`
@@ -2023,6 +2074,41 @@ governor nor live frequency.
 L4.2 completes the opt-in implementation. L4.6 owns conditional default
 admission under the [tiered policy](native-model-performance.md#performance-admission-for-composed-models).
 The failed opt-in release comparison retains its original disposition.
+
+### Ordered affine row reduction
+
+The joint-scheduler qualification build also admits a bounded affine
+plan within one tensor region. A fixed design matrix and a formal
+coefficient column feed a typed Bernoulli-logit or Poisson-log row law
+and a terminal sum. The matrix call admits the full predictor before
+the law runs. The row step uses one compensated accumulator across
+256-row tiles and retains full row values and local scores. The existing
+reverse schedule consumes those scores and keeps its matrix policy and
+contribution order. Requests whose result is the row array continue
+through the row-reporting path.
+
+The same opt-in build can compare a compact joint placement for the
+compensated reference matrix policy. It borrows the immutable design,
+uses the same matrix and row kernels on successive tiles, and feeds one
+coefficient accumulator in row order. It keeps just one tile of
+predictors, row values, and scores. A failed tile retries the ordered
+schedule in a temporary workspace so an earlier law failure cannot
+hide a later matrix failure. Split forward and reverse or accelerated
+provider requests keep the materialized boundaries.
+
+The direct compensated regression kernels remain comparators. In a
+cancellation test with identical predictors, their coefficient score
+is 1 and the ordered tensor score is 0. Selection requires an
+explicitly compatible score contract. The default build continues to
+use the generic schedule.
+
+On ELTE, the joint plan achieved 1.11–1.33× ordered value-and-VJP
+throughput for 257 and 4,097 rows with eight coefficients. The retained
+workspace was 6,222 bytes for both shapes, compared with 32,390 and
+493,190 bytes for the ordered plans. These are success-path workspace
+receipts. A failed tile temporarily needs the ordered workspace as
+well. The small Faer GEMM control took 7.4% longer in the matched
+opt-in binary, so these measurements leave default promotion open.
 
 ### Checked adjoint destinations
 

@@ -1,7 +1,167 @@
 //! Cold source lowering. No graph, callbacks or reverse tape survives in the primal.
 use super::{AssemblyError, Executable, Op};
+use crate::model::tensor::Shape;
 use std::fmt::Write;
+use std::ops::Range;
 mod checkpoint;
+
+fn extent(a: usize, b: usize) -> Result<usize, AssemblyError> {
+    a.checked_add(b)
+        .filter(|&n| n <= isize::MAX as usize / size_of::<f64>())
+        .ok_or(AssemblyError::Shape)
+}
+
+struct RegionSlots {
+    ranges: Vec<Option<Range<usize>>>,
+    elements: usize,
+    present: bool,
+}
+
+#[derive(Default)]
+struct RuntimeData {
+    ranges: Vec<Option<Range<usize>>>,
+    schema: Vec<(String, Shape)>,
+    matrices: Vec<alea_math::gemm::ResolvedMatrix>,
+}
+
+impl RuntimeData {
+    fn plan(model: &Executable) -> Result<Self, AssemblyError> {
+        let mut data = Self::default();
+        data.ranges.resize(model.nodes.len(), None);
+        let mut offset = 0;
+        for (node, op) in model.source_nodes() {
+            match op {
+                Op::Region(call) => {
+                    let region = &model.binding.regions[call.slot];
+                    if call.preparation.is_some() {
+                        return Err(AssemblyError::MissingPrimal { node });
+                    }
+                    if let Some((name, shape)) = region.source_data_leaf() {
+                        if data.schema.iter().any(|(old, _)| old == name) {
+                            return Err(AssemblyError::Name);
+                        }
+                        let end = extent(offset, shape.elements())?;
+                        data.ranges[node] = Some(offset..end);
+                        data.schema.push((name.to_owned(), shape.clone()));
+                        offset = end;
+                    } else {
+                        if region.has_named_source_data() {
+                            return Err(AssemblyError::MissingPrimal { node });
+                        }
+                        data.matrices.extend(region.matrix_policies());
+                    }
+                }
+                // Scalar callbacks can capture mutable binding payloads without
+                // describing them in the source-data schema.
+                Op::Factor { .. } => return Err(AssemblyError::MissingPrimal { node }),
+                _ => {}
+            }
+        }
+        if data.schema.is_empty() {
+            return Err(AssemblyError::Empty);
+        }
+        Ok(data)
+    }
+
+    fn emit(
+        &self,
+        node: usize,
+        regions: &RegionSlots,
+        scalar: impl FnOnce() -> String,
+        source: &mut String,
+    ) -> bool {
+        let Some(range) = self.ranges.get(node).and_then(Option::as_ref) else {
+            return false;
+        };
+        if let Some(output) = &regions.ranges[node] {
+            writeln!(
+                source,
+                "regions[{}..{}].copy_from_slice(&__data[{}..{}]);",
+                output.start, output.end, range.start, range.end
+            )
+            .unwrap();
+        } else {
+            writeln!(source, "{}=__data[{}];", scalar(), range.start).unwrap();
+        }
+        true
+    }
+}
+
+/// Internal bridge to the source renderer in alea-autodiff.
+#[doc(hidden)]
+pub struct StructuralSource {
+    pub primal: SourceProgram,
+    pub derivatives: DerivativeSource,
+    pub schema: Vec<(String, Shape)>,
+    pub matrix_policies: String,
+}
+
+impl RegionSlots {
+    fn plan(model: &Executable) -> Result<Self, AssemblyError> {
+        let mut layout = Self {
+            ranges: vec![None; model.nodes.len()],
+            elements: 0,
+            present: false,
+        };
+        for (node, op) in model.source_nodes() {
+            if let Op::Region(call) = op {
+                let binding = &model.binding.regions[call.slot];
+                layout.present = true;
+                if !binding.output_shape().axes().is_empty() {
+                    let end = extent(layout.elements, binding.output_shape().elements())?;
+                    layout.ranges[node] = Some(layout.elements..end);
+                    layout.elements = end;
+                }
+            }
+        }
+        Ok(layout)
+    }
+
+    fn pack(&self, inputs: &[usize], scalar: impl Fn(usize) -> String) -> String {
+        let mut source = String::new();
+        let mut start = 0;
+        for &input in inputs {
+            if let Some(range) = &self.ranges[input] {
+                let end = start + range.len();
+                writeln!(
+                    source,
+                    "args[{start}..{end}].copy_from_slice(&regions[{}..{}]);",
+                    range.start, range.end
+                )
+                .unwrap();
+                start = end;
+            } else {
+                writeln!(source, "args[{start}]={};", scalar(input)).unwrap();
+                start += 1;
+            }
+        }
+        source
+    }
+
+    fn forward(
+        &self,
+        node: usize,
+        name: &str,
+        dimension: usize,
+        pack: &str,
+        temporary: &str,
+        failure: &str,
+    ) -> String {
+        let prefix = format!(
+            "let(args,work)={temporary}.split_at_mut({dimension});{pack}let mut valid=true;"
+        );
+        if let Some(range) = &self.ranges[node] {
+            format!(
+                "{{{prefix}{name}(args,&mut regions[{}..{}],work,&mut valid);if !valid {{{failure}}}}}",
+                range.start, range.end
+            )
+        } else {
+            format!(
+                "{{{prefix}let mut result=[0.0];{name}(args,&mut result,work,&mut valid);if !valid {{{failure}}}result[0]}}"
+            )
+        }
+    }
+}
 
 /// Highest derivative entry point requested from source generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,14 +269,14 @@ impl super::SourceCapabilities {
 }
 
 impl Executable {
-    fn source_nodes(&self) -> impl Iterator<Item = (usize, &Op)> {
+    pub(super) fn source_nodes(&self) -> impl Iterator<Item = (usize, &Op)> {
         self.nodes
             .iter()
             .enumerate()
             .filter(|(i, _)| self.active_nodes.as_ref().is_none_or(|active| active[*i]))
     }
 
-    fn source_primitive(&self, node: usize) -> Option<&super::PrimitiveMetadata> {
+    pub(super) fn source_primitive(&self, node: usize) -> Option<&super::PrimitiveMetadata> {
         self.primitives
             .binary_search_by_key(&node, |(i, _)| *i)
             .ok()
@@ -172,7 +332,7 @@ impl Executable {
     }
 
     fn rust_local_primal(&self, density: bool) -> Result<String, AssemblyError> {
-        let program = self.rust_mapped_primal(density)?;
+        let program = self.rust_mapped_primal(density, &RuntimeData::default())?;
         Ok(format!(
             "let mut scratch = [0.0_f64; {}];\n{}",
             program.workspace.elements, program.source
@@ -186,12 +346,40 @@ impl Executable {
     /// # Errors
     /// Rejects missing primals or overflowing combined scratch storage.
     pub fn source_primal(&self, mode: SourceMode) -> Result<SourceProgram, AssemblyError> {
-        self.rust_mapped_primal(mode == SourceMode::Density)
+        self.rust_mapped_primal(mode == SourceMode::Density, &RuntimeData::default())
     }
 
-    fn rust_mapped_primal(&self, density: bool) -> Result<SourceProgram, AssemblyError> {
+    /// Internal lowering for the fixed real data ABI the source renderer owns.
+    #[doc(hidden)]
+    pub fn structural_source_plan(
+        &self,
+        request: SourceRequest,
+    ) -> Result<StructuralSource, AssemblyError> {
+        if matches!(request.order, DerivativeOrder::Hvp | DerivativeOrder::Third) {
+            return Err(AssemblyError::UnqualifiedDerivative {
+                order: request.order,
+            });
+        }
+        let data = RuntimeData::plan(self)?;
+        let derivatives = self.source_derivatives_with_data(request, &data)?;
+        let primal = self.rust_mapped_primal(request.mode == SourceMode::Density, &data)?;
+        Ok(StructuralSource {
+            primal,
+            derivatives,
+            schema: data.schema,
+            matrix_policies: format!("{:?}", data.matrices),
+        })
+    }
+
+    fn rust_mapped_primal(
+        &self,
+        density: bool,
+        data: &RuntimeData,
+    ) -> Result<SourceProgram, AssemblyError> {
+        let regions = RegionSlots::plan(self)?;
         let mut source = String::new();
         let mut workspace = 0_usize;
+        let mut region_work = 0;
         if density {
             source.push_str("let mut jacobian = 0.0_f64;\n");
         }
@@ -203,6 +391,9 @@ impl Executable {
             ));
         }
         for (i, op) in self.source_nodes() {
+            if data.emit(i, &regions, || format!("let n{i}"), &mut source) {
+                continue;
+            }
             let expression = match op {
                 Op::Parameter(slot) => format!("x{slot}"),
                 Op::Constant(value) => format!("{value:?}_f64"),
@@ -210,7 +401,30 @@ impl Executable {
                 Op::Multiply(a, b) => format!("n{a} * n{b}"),
                 Op::Exp(a) => format!("n{a}.exp()"),
                 Op::Log(a) => format!("n{a}.ln()"),
-                Op::Region(_) => return Err(AssemblyError::MissingPrimal { node: i }),
+                Op::Region(call) => {
+                    let binding = &self.binding.regions[call.slot];
+                    if call.preparation.is_some() || !binding.supports_source() {
+                        return Err(AssemblyError::MissingPrimal { node: i });
+                    }
+                    let name = format!("region{i}");
+                    let (definition, work) = binding.region_source(&name);
+                    region_work = region_work.max(extent(binding.dimension(), work)?);
+                    source.push_str(&definition);
+                    let pack = regions.pack(&call.inputs, |input| format!("n{input}"));
+                    let eval = regions.forward(
+                        i,
+                        &name,
+                        binding.dimension(),
+                        &pack,
+                        "region_work",
+                        "return f64::NAN;",
+                    );
+                    if regions.ranges[i].is_some() {
+                        writeln!(source, "{eval};").unwrap();
+                        continue;
+                    }
+                    eval
+                }
                 Op::Factor { inputs, .. } => {
                     let primal = self
                         .primal_source(i)
@@ -241,15 +455,28 @@ impl Executable {
             )
             .unwrap();
         }
-        source.push_str("let mut total = 0.0_f64;\n");
-        for i in self.retained_factors() {
-            writeln!(source, "total += n{i};").unwrap();
-        }
-        source.push_str(if density {
-            "total + jacobian\n"
+        if regions.present {
+            let elements = regions.elements;
+            workspace = extent(extent(workspace, elements)?, region_work)?;
+            source.insert_str(0, &format!("let (regions,scratch)=scratch.split_at_mut({elements});let (region_work,scratch)=scratch.split_at_mut({region_work});let _=&scratch;\n"));
+            source.push_str("let mut total = ::alea::math::numeric::CompensatedSum::default();\n");
         } else {
-            "total\n"
-        });
+            source.push_str("let mut total = 0.0_f64;\n");
+        }
+        for i in self.retained_factors() {
+            if regions.present {
+                writeln!(source, "total.add(n{i});").unwrap();
+            } else {
+                writeln!(source, "total += n{i};").unwrap();
+            }
+        }
+        let total = if regions.present {
+            "total.total()"
+        } else {
+            "total"
+        };
+        let jacobian = if density { " + jacobian" } else { "" };
+        writeln!(source, "{total}{jacobian}").unwrap();
         Ok(SourceProgram {
             source,
             workspace: FloatWorkspace {

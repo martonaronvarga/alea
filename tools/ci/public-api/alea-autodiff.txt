@@ -36,6 +36,7 @@ pub mod alea_autodiff::codegen
 pub fn alea_autodiff::codegen::enzyme_objective_source(model: &alea_core::model::assembly::Executable) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>
 pub fn alea_autodiff::codegen::enzyme_source(model: &alea_core::model::assembly::Executable) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>
 pub fn alea_autodiff::codegen::source(model: &alea_core::model::assembly::Executable, request: alea_core::model::assembly::source::SourceRequest) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>
+pub fn alea_autodiff::codegen::structural_source(model: &alea_core::model::assembly::Executable, request: alea_core::model::assembly::source::SourceRequest, build_identity: &str) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>
 pub mod alea_autodiff::gradient_check
 pub enum alea_autodiff::gradient_check::GradientCheckError<E: core::error::Error + 'static>
 pub alea_autodiff::gradient_check::GradientCheckError::Displacement

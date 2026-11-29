@@ -3,6 +3,9 @@ use alea_core::model::assembly::{
     AssemblyError, CurvatureRoute, DerivativeOrder, DerivativeSource, Executable, FirstOrderSource,
     FloatWorkspace, SourceMode, SourceProgram, SourceRequest,
 };
+use alea_core::model::tensor::Shape;
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
 
 /// Emits a complete Rust module body with `log_density` and `target` functions.
 ///
@@ -87,6 +90,117 @@ pub fn source(model: &Executable, request: SourceRequest) -> Result<String, Asse
     }
     outcome
 }
+
+/// Emits a fixed-shape Rust artifact with runtime data binding. A named real
+/// tensor passed through a whole-value data leaf becomes a binding slot.
+/// Constant expressions and registered tensor law constants stay in the code.
+///
+/// Supply the build identity covering target, compiler, flags, dependency and
+/// provider versions. Use the emitted artifact identity to index a build cache.
+/// # Errors
+/// Rejects an empty build identity, missing or duplicate slots, named data
+/// inside another region, scalar callbacks, and unsupported source requests.
+pub fn structural_source(
+    model: &Executable,
+    request: SourceRequest,
+    build_identity: &str,
+) -> Result<String, AssemblyError> {
+    if build_identity.is_empty() {
+        return Err(AssemblyError::Name);
+    }
+    let mut plan = GenerationPlan::new_with_data(model, request, true)?;
+    let plan_source = plan.render();
+    let mut digest = Sha256::new();
+    for part in [
+        "alea-structural-source-v1",
+        build_identity,
+        &format!(
+            "{request:?} {:?} {:?} {:?}",
+            model.coordinates(),
+            model.selected_factors().collect::<Vec<_>>(),
+            plan.matrix_policies,
+        ),
+        &plan_source,
+    ] {
+        digest.update((part.len() as u64).to_le_bytes());
+        digest.update(part.as_bytes());
+    }
+    if let SourceData::Structural { identity, .. } = &mut plan.data {
+        *identity = digest.finalize().into();
+    }
+    Ok(plan.render())
+}
+
+/// Private data representation shared by emitted modules.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct PreparedSourceData {
+    artifact: [u8; 32],
+    schema: &'static [(&'static str, &'static [usize])],
+    digest: [u8; 32],
+    values: Arc<[f64]>,
+}
+
+impl PreparedSourceData {
+    #[doc(hidden)]
+    pub fn bind(
+        artifact: [u8; 32],
+        schema: &'static [(&'static str, &'static [usize])],
+        inputs: &[(&str, &[usize], &[f64])],
+    ) -> Result<Self, AssemblyError> {
+        if schema.len() != inputs.len() {
+            return Err(AssemblyError::Shape);
+        }
+        let mut values = Vec::new();
+        let mut digest = Sha256::new();
+        digest.update(b"alea-structural-data-row-major-v1");
+        digest.update(artifact);
+        for &(name, expected) in schema {
+            let mut matches = inputs.iter().filter(|input| input.0 == name);
+            let &(_, axes, data) = matches.next().ok_or(AssemblyError::Name)?;
+            if matches.next().is_some() {
+                return Err(AssemblyError::Name);
+            }
+            if axes != expected {
+                return Err(AssemblyError::Shape);
+            }
+            Shape::new(axes)?.validate_real_data(data)?;
+            digest.update((data.len() as u64).to_le_bytes());
+            for value in data {
+                digest.update(value.to_le_bytes());
+            }
+            values.extend_from_slice(data);
+        }
+        Ok(Self {
+            artifact,
+            schema,
+            digest: digest.finalize().into(),
+            values: values.into(),
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest
+    }
+
+    #[doc(hidden)]
+    pub fn check(
+        &self,
+        artifact: [u8; 32],
+        schema: &[(&str, &[usize])],
+    ) -> Result<(), AssemblyError> {
+        if self.artifact != artifact || self.schema != schema {
+            return Err(AssemblyError::ContextMismatch);
+        }
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn values(&self) -> &[f64] {
+        &self.values
+    }
+}
 // These are source-generation choices, not a second model graph. Factor calls
 // and local derivative routes are checked by the existing core lowerers.
 struct GenerationPlan {
@@ -97,17 +211,75 @@ struct GenerationPlan {
     validation: String,
     workspace: FloatWorkspace,
     data: SourceData,
+    matrix_policies: String,
 }
 
 enum SourceData {
     Frozen,
+    Structural {
+        schema: Vec<(String, Shape)>,
+        identity: [u8; 32],
+    },
+}
+
+impl SourceData {
+    fn structural(&self) -> bool {
+        matches!(self, Self::Structural { .. })
+    }
+
+    fn declaration(&self) -> String {
+        let Self::Structural { schema, identity } = self else {
+            return String::new();
+        };
+        let schema = schema
+            .iter()
+            .map(|(name, shape)| format!("({name:?},&{:?}),", shape.axes()))
+            .collect::<String>();
+        format!(
+            r#"
+type Binding = ::alea::autodiff::codegen::PreparedSourceData;
+type BindingError = ::alea::model::assembly::AssemblyError;
+pub const ARTIFACT_IDENTITY: [u8; 32] = {identity:?};
+const __DATA_SCHEMA: &[(&str, &[usize])] = &[{schema}];
+pub fn bind(inputs: &[(&str, &[usize], &[f64])]) -> Result<Binding, BindingError> {{
+    Binding::bind(ARTIFACT_IDENTITY, __DATA_SCHEMA, inputs)
+}}
+"#
+        )
+    }
 }
 
 impl GenerationPlan {
     fn new(model: &Executable, request: SourceRequest) -> Result<Self, AssemblyError> {
+        Self::new_with_data(model, request, false)
+    }
+
+    fn new_with_data(
+        model: &Executable,
+        request: SourceRequest,
+        structural: bool,
+    ) -> Result<Self, AssemblyError> {
         let dimension = model.layout().unconstrained_dimension();
-        let derivatives = model.source_derivatives(request)?;
-        let primal = model.source_primal(request.mode)?;
+        let (primal, derivatives, data, matrix_policies) = if structural {
+            let plan = model.structural_source_plan(request)?;
+            (
+                plan.primal,
+                plan.derivatives,
+                SourceData::Structural {
+                    schema: plan.schema,
+                    identity: [0; 32],
+                },
+                plan.matrix_policies,
+            )
+        } else {
+            let derivatives = model.source_derivatives(request)?;
+            (
+                model.source_primal(request.mode)?,
+                derivatives,
+                SourceData::Frozen,
+                String::new(),
+            )
+        };
         let validation = match request.mode {
             SourceMode::Density => model.rust_validation(),
             SourceMode::Objective => model.rust_objective_validation(),
@@ -128,7 +300,8 @@ impl GenerationPlan {
             derivatives,
             validation,
             workspace,
-            data: SourceData::Frozen,
+            data,
+            matrix_policies,
         })
     }
     fn first(&self) -> Option<&FirstOrderSource> {
@@ -256,8 +429,30 @@ impl GenerationPlan {
 }
 
 fn render_module(plan: &GenerationPlan) -> String {
+    let structural = plan.data.structural();
+    let data_parameter = if structural { ", __data: &[f64]" } else { "" };
+    let data_argument = if structural { ", __data" } else { "" };
+    let binding_parameter = if structural {
+        ", binding: &Binding"
+    } else {
+        ""
+    };
+    let value_result = if structural {
+        "Result<f64, BindingError>"
+    } else {
+        "f64"
+    };
+    let (value_open, value_close) = if structural {
+        (
+            "binding.check(ARTIFACT_IDENTITY, __DATA_SCHEMA)?;\n    Ok(",
+            ")",
+        )
+    } else {
+        ("", "")
+    };
+    let binding_argument = if structural { ", binding.values()" } else { "" };
     format!(
-        r#"// Source data: {data_mode}.
+        r#"// Source data: {data_mode}.{data_declaration}
 
 pub const DIMENSION: usize = {dimension};
 /// Whether first-order gradients use explicit segmented tensor replay.
@@ -289,13 +484,13 @@ use super::DIMENSION;
 // Numeric literals serialize model data/bounds exactly; they are not approximations
 // to named mathematical constants, even when their decimal representations match.
 #[allow(clippy::approx_constant)]
-pub(super) fn __log_density_work(q: &[f64; DIMENSION], scratch: &mut [f64; {workspace}]) -> f64 {{
+pub(super) fn __log_density_work(q: &[f64; DIMENSION], scratch: &mut [f64; {workspace}]{data_parameter}) -> f64 {{
     let _ = &scratch;
     {primal}
 }}
 
-pub(super) fn __log_density(q: &[f64; DIMENSION]) -> f64 {{
-    __log_density_work(q, &mut [0.0; {workspace}])
+pub(super) fn __log_density(q: &[f64; DIMENSION]{data_parameter}) -> f64 {{
+    __log_density_work(q, &mut [0.0; {workspace}]{data_argument})
 }}
 
 {higher_entries}
@@ -308,15 +503,17 @@ fn __valid(q: &[f64; DIMENSION]) -> bool {{
 }}
 
 {first_order_valid}
-pub fn {public_value}(q: &[f64; DIMENSION]) -> f64 {{
-    if q.iter().any(|x| !x.is_finite()) || !__valid(q) {{ f64::NAN }} else {{ __log_density(q) }}
+pub fn {public_value}(q: &[f64; DIMENSION]{binding_parameter}) -> {value_result} {{
+    {value_open}if q.iter().any(|x| !x.is_finite()) || !__valid(q) {{ f64::NAN }} else {{ __log_density(q{binding_argument}) }}{value_close}
 }}
 
 {target}
 "#,
-        data_mode = match plan.data {
+        data_mode = match &plan.data {
             SourceData::Frozen => "frozen at generation",
+            SourceData::Structural { .. } => "bound at runtime",
         },
+        data_declaration = plan.data.declaration(),
         dimension = plan.dimension,
         checkpointed = plan.first().is_some_and(|f| f.checkpointed),
         explicit_first_order = plan.first().is_some(),
@@ -328,10 +525,10 @@ pub fn {public_value}(q: &[f64; DIMENSION]) -> f64 {{
         first_order_source = plan.first().map_or("", |f| f.program.source.as_str()),
         reverse_entry = plan.reverse_declaration(),
         workspace = plan.workspace.elements,
-        primal = &plan.primal.source,
+        primal = plan.primal.source,
         higher_entries = plan.render_higher(),
         imports = plan.imports(),
-        validation = &plan.validation,
+        validation = plan.validation,
         first_order_valid = if plan.higher() {
             render_first_order_valid(plan)
         } else {
@@ -399,20 +596,35 @@ fn render_first_order_valid(plan: &GenerationPlan) -> String {
 }
 
 fn render_target(plan: &GenerationPlan) -> String {
+    let structural = plan.data.structural();
+    let (parameter, result_open, result_close, setup, argument, wrap_open, wrap_close) =
+        if structural {
+            (
+                "binding: &Binding",
+                "Result<",
+                " + use<>, BindingError>",
+                "binding.check(ARTIFACT_IDENTITY, __DATA_SCHEMA)?; let binding = binding.clone();\n    ",
+                ", binding.values()",
+                "Ok(",
+                ")",
+            )
+        } else {
+            ("", "", "", "", "", "", "")
+        };
     format!(
-        r#"pub fn {public_target}() -> impl {target_trait}<Error = ::alea::autodiff::autodiff::AutodiffError> {{
-    {state_setup}
-    ::alea::autodiff::autodiff::EnzymeHigherOrderTarget::new(
+        r#"pub fn {public_target}({parameter}) -> {result_open}impl {target_trait}<Error = ::alea::autodiff::autodiff::AutodiffError>{result_close} {{
+    {setup}{state_setup}
+    {wrap_open}::alea::autodiff::autodiff::EnzymeHigherOrderTarget::new(
         DIMENSION,
         move |q: &[f64], g: &mut [f64], seed: f64| {{
             let q = q.try_into().expect("validated position");
             if !__valid(q) || !__score_valid(q) {{ g.fill(f64::NAN); return f64::NAN; }}
-            __gradient(q, g.try_into().expect("validated gradient"), &mut [0.0; {first_workspace}], &mut [0.0; {first_workspace}], seed{context_argument})
+            __gradient(q, g.try_into().expect("validated gradient"), &mut [0.0; {first_workspace}], &mut [0.0; {first_workspace}], seed{context_argument}{argument})
         }},
         {hvp_callback},
         {third_callback},
 
-    )
+    ){wrap_close}
 }}
 "#,
         public_target = if plan.request.mode == SourceMode::Density {

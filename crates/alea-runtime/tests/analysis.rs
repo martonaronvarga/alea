@@ -516,3 +516,244 @@ fn replicated_values_obey_the_observed_datatype_without_losing_failed_indices() 
         assert_eq!(m["chains"][0]["sampling"]["rows"], 2);
     }
 }
+
+#[test]
+fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
+    use alea_core::model::{
+        assembly::AssemblyError,
+        tensor::{BinaryOp, Shape},
+    };
+    use alea_distributions::modeling::{
+        normal, normal_region_observations,
+        regression::{PredictionGroup, eliminate_grouped_normal},
+    };
+    use rand::{SeedableRng, rngs::StdRng};
+
+    let shape = |dims: &[usize]| Shape::new(dims.to_vec()).unwrap();
+    let mut b = ModelBuilder::new();
+    let beta = b.real_vector("beta", &["slope"]).unwrap();
+    let beta = b.vector_value(&beta, shape(&[1, 1])).unwrap();
+    let effects = b
+        .real_vector("effect", &["singleton", "pair", "empty"])
+        .unwrap();
+    let packed = b.vector_value(&effects, shape(&[3])).unwrap();
+    let x = b.constant_block(shape(&[3, 1]), vec![1., -1., 2.]).unwrap();
+    let predictor = b.matmul(x, beta).unwrap();
+    let predictor = b.reshape(predictor, shape(&[3])).unwrap();
+    let mut r = b.region();
+    let source = r.input("u", shape(&[3])).unwrap();
+    let gathered = r.gather(source, shape(&[3]), vec![1, 0, 1]).unwrap();
+    let gathered = b
+        .call_region(&[packed], r.compile(gathered).unwrap().bind(&[]).unwrap())
+        .unwrap();
+    let mut r = b.region();
+    let a = r.input("predictor", shape(&[3])).unwrap();
+    let u = r.input("gathered", shape(&[3])).unwrap();
+    let mu = r.binary(BinaryOp::Add, a, u).unwrap();
+    let mu = b
+        .call_region(
+            &[predictor, gathered],
+            r.compile(mu).unwrap().bind(&[]).unwrap(),
+        )
+        .unwrap();
+    let mut r = b.region();
+    let location = r.input("location", shape(&[3])).unwrap();
+    let scale = r.input("scale", Shape::scalar()).unwrap();
+    let rows = normal_region_observations(&mut r, vec![0.7, -0.2, 1.1], location, scale).unwrap();
+    let scale = b.constant(1.).unwrap();
+    let rows = b
+        .call_region(&[mu, scale], r.compile(rows).unwrap().bind(&[]).unwrap())
+        .unwrap();
+    let likelihood = b.sum_value(rows).unwrap();
+    b.likelihood("grouped", likelihood).unwrap();
+    let mut priors = Vec::new();
+    for (group, &effect) in effects.expressions().iter().enumerate() {
+        let prior = normal(&mut b, effect, 0., 2.).unwrap();
+        b.prior(&format!("prior {group}"), prior).unwrap();
+        priors.push(prior);
+    }
+    let authored = b.compile().unwrap();
+    let (reduced, descriptor) = eliminate_grouped_normal(&authored, likelihood, &priors).unwrap();
+    let recompiled = reduced.binding().compile().unwrap();
+    assert!(matches!(
+        descriptor.recovery(&recompiled),
+        Err(AssemblyError::ContextMismatch)
+    ));
+    let mut recovery = descriptor.recovery(&reduced).unwrap();
+
+    let q = [0.2];
+    let mut means = [0.; 3];
+    let mut variances = [0.; 3];
+    recovery.moments(&q, &mut means, &mut variances).unwrap();
+    let expected_means = [0., 4. * 1.2 / 9., 0.];
+    let expected_vars = [4. / 5., 4. / 9., 4.];
+    let close = |actual: f64, expected: f64| assert!((actual - expected).abs() < 1e-12);
+    for i in 0..3 {
+        close(means[i], expected_means[i]);
+        close(variances[i], expected_vars[i]);
+    }
+
+    let mut rng = StdRng::seed_from_u64(225);
+    let mut draw_effects = [0.; 3];
+    let mut replay = [0.; 3];
+    recovery.draw(&q, &mut rng, &mut draw_effects).unwrap();
+    recovery
+        .draw(&q, &mut StdRng::seed_from_u64(225), &mut replay)
+        .unwrap();
+    assert_eq!(draw_effects, replay);
+    let named = descriptor.named_effects(draw_effects).unwrap();
+    assert_eq!(named.coordinates(), &authored.coordinates()[1..]);
+    let groups = [
+        PredictionGroup::Existing(1),
+        PredictionGroup::Existing(1),
+        PredictionGroup::New(42),
+        PredictionGroup::New(42),
+        PredictionGroup::New(17),
+    ];
+    let mut predictions = [0.; 5];
+    recovery
+        .predict(&q, &[0.; 5], &groups, &mut rng, &mut predictions)
+        .unwrap();
+    let measurements = allocation_counter::measure(|| {
+        recovery.moments(&q, &mut means, &mut variances).unwrap();
+        recovery.draw(&q, &mut rng, &mut replay).unwrap();
+        recovery
+            .predict(&q, &[0.; 5], &groups, &mut rng, &mut predictions)
+            .unwrap();
+    });
+    assert_eq!(measurements.count_total, 0);
+
+    let draws = 12_000.;
+    let mut totals = [0.; 3];
+    let mut squares = [0.; 3];
+    let mut cross = [0.; 3];
+    for _ in 0..12_000 {
+        recovery.draw(&q, &mut rng, &mut replay).unwrap();
+        recovery
+            .predict(&q, &[0.; 5], &groups, &mut rng, &mut predictions)
+            .unwrap();
+        for i in 0..3 {
+            totals[i] += replay[i];
+            squares[i] += (replay[i] - expected_means[i]).powi(2);
+        }
+        cross[0] += (predictions[0] - expected_means[1]) * (predictions[1] - expected_means[1]);
+        cross[1] += predictions[2] * predictions[3];
+        cross[2] += predictions[2] * predictions[4];
+    }
+    for (observed, expected) in squares.into_iter().zip(expected_vars) {
+        assert!((observed / draws - expected).abs() < 0.13);
+    }
+    for (observed, expected) in totals.into_iter().zip(expected_means) {
+        assert!((observed / draws - expected).abs() < 0.06);
+    }
+    for (observed, expected) in cross.into_iter().zip([4. / 9., 4., 0.]) {
+        assert!((observed / draws - expected).abs() < 0.14);
+    }
+
+    let mut rng = StdRng::seed_from_u64(7);
+    let mut replay_rng = StdRng::seed_from_u64(7);
+    let published = (means, variances);
+    assert!(
+        recovery
+            .moments(&[f64::NAN], &mut means, &mut variances)
+            .is_err()
+    );
+    assert_eq!((means, variances), published);
+    predictions.fill(31.);
+    assert!(
+        recovery
+            .predict(&q, &[f64::NAN; 5], &groups, &mut rng, &mut predictions)
+            .is_err()
+    );
+    assert_eq!(predictions, [31.; 5]);
+    recovery.draw(&q, &mut rng, &mut replay).unwrap();
+    recovery
+        .draw(&q, &mut replay_rng, &mut draw_effects)
+        .unwrap();
+    assert_eq!(replay, draw_effects);
+    let mut staged = [29.; 2];
+    assert!(
+        recovery
+            .predict(&[2.], &[0., f64::MAX], &groups[..2], &mut rng, &mut staged)
+            .is_err()
+    );
+    assert_eq!(staged, [29.; 2]);
+    recovery.draw(&q, &mut rng, &mut replay).unwrap();
+    recovery
+        .draw(&q, &mut replay_rng, &mut draw_effects)
+        .unwrap();
+    assert_ne!(replay, draw_effects);
+
+    let observations = ["r0".into(), "r1".into(), "r2".into()];
+    assert!(
+        descriptor
+            .pointwise_likelihood(recompiled.into_native_model(), &observations)
+            .is_err()
+    );
+    let report = descriptor
+        .pointwise_likelihood(reduced, &observations)
+        .unwrap();
+    let mut values = [0.; 2];
+    let log_tau = std::f64::consts::TAU.ln();
+    // Scalar variance 5 and pair covariance with diagonal 5, off-diagonal 4.
+    let quadratic = (5. * (0.5_f64.powi(2) + 0.7_f64.powi(2)) - 8. * 0.5 * 0.7) / 9.;
+    let expected = [
+        -0.5 * (log_tau + 5_f64.ln()),
+        -0.5 * (2. * log_tau + 9_f64.ln() + quadratic),
+    ];
+    close(
+        report.evaluate(&q, &mut values).unwrap(),
+        expected.iter().sum(),
+    );
+    for (value, reference) in values.into_iter().zip(expected) {
+        close(value, reference);
+    }
+    let allocations = allocation_counter::measure(|| {
+        report.evaluate(&q, &mut values).unwrap();
+    });
+    assert_eq!(allocations.count_total, 0);
+    let report_values = values;
+    assert!(report.evaluate(&[f64::NAN], &mut values).is_err());
+    assert_eq!(values, report_values);
+
+    let mut spec =
+        AnalysisSpec::from_likelihood(report, provenance(), vec![ChainId(9), ChainId(u64::MAX)])
+            .unwrap();
+    spec.predictions = named.coordinates().iter().map(|c| c.name.clone()).collect();
+    let mut writer = AnalysisWriter::new(Vec::new(), spec).unwrap();
+    writer
+        .write_draw(
+            &draw(9, Phase::Sampling, 0, &q, &TransitionStats::default()),
+            &named.values,
+        )
+        .unwrap();
+    let (csv, json) = finish(writer);
+    let units = &json["predictive_units"];
+    assert_eq!(units[0]["observations"], serde_json::json!(["r1"]));
+    assert_eq!(units[1]["observations"], serde_json::json!(["r0", "r2"]));
+    assert_eq!(
+        units[1]["integrated_out"],
+        serde_json::json!([named.coordinates()[1].name])
+    );
+    assert_eq!(units[1]["batch_rows"][0]["row"], 1);
+    assert_eq!(json["parameters"].as_array().unwrap().len(), 1);
+    let text = std::str::from_utf8(&csv).unwrap();
+    let mut lines = text.lines();
+    let columns: Vec<_> = lines
+        .next()
+        .unwrap()
+        .split(',')
+        .map(|s| s.trim_matches('"'))
+        .collect();
+    let row: Vec<_> = lines
+        .next()
+        .unwrap()
+        .split(',')
+        .map(|s| s.trim_matches('"'))
+        .collect();
+    for (coordinate, expected) in named.coordinates().iter().zip(expected) {
+        let column = format!("log_likelihood:{}", coordinate.name);
+        let index = columns.iter().position(|&name| name == column).unwrap();
+        close(row[index].parse().unwrap(), expected);
+    }
+}

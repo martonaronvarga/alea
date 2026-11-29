@@ -92,6 +92,124 @@ struct Workspace {
     constrained_gradient: OwnedBuffer,
     gradient: OwnedBuffer,
     scratch: OwnedBuffer,
+    isolated: Option<Box<IsolatedLikelihood>>,
+}
+
+struct IsolatedLikelihood {
+    evaluate: Box<assembly::BoundedLikelihoodEvaluation>,
+    budget: Box<[[f64; 2]]>,
+    errors: OwnedBuffer,
+    endpoint: OwnedBuffer,
+    mapped_endpoint: OwnedBuffer,
+}
+
+impl IsolatedLikelihood {
+    fn try_evaluate<const DENSITY: bool>(
+        &mut self,
+        layout: &ParameterLayout,
+        q: &[f64],
+        (parameters, jac): (&[f64], f64),
+        (constrained, mapped): (&mut [f64], &mut [f64]),
+        scratch: &mut [f64],
+    ) -> Option<f64> {
+        use assembly::likelihood_within_budget as admitted;
+
+        constrained.fill(0.);
+        self.errors.fill(0.);
+        let (value, error) = (self.evaluate)(parameters, constrained, &mut self.errors)?;
+        let total = if DENSITY { value + jac } else { value };
+        if !total.is_finite()
+            || !error.is_finite()
+            || error < 0.
+            || self.errors.iter().any(|&e| !e.is_finite() || e < 0.)
+        {
+            return None;
+        }
+        let pullback = |source: &[f64], output: &mut [f64], scratch: &mut [f64]| {
+            if DENSITY {
+                layout.pullback(q, source, output, scratch)
+            } else {
+                layout.pullback_composition(q, source, output, scratch)
+            }
+        };
+        pullback(constrained, mapped, scratch).ok()?;
+        // For the admitted separable charts, the rounded pullback and density
+        // sum are monotone. Evaluate both outward endpoints with the same chart.
+        for upper in [false, true] {
+            let endpoint = |value: f64, error: f64| {
+                if error == 0. {
+                    value
+                } else if upper {
+                    (value + error).next_up()
+                } else {
+                    (value - error).next_down()
+                }
+            };
+            let other = endpoint(value, error);
+            let other_total = if DENSITY { other + jac } else { other };
+            if !other_total.is_finite()
+                || !admitted(total, distance(total, other_total), self.budget[0])
+            {
+                return None;
+            }
+            for ((out, &score), &error) in self
+                .endpoint
+                .iter_mut()
+                .zip(constrained.iter())
+                .zip(self.errors.iter())
+            {
+                *out = endpoint(score, error);
+            }
+            pullback(&self.endpoint, &mut self.mapped_endpoint, scratch).ok()?;
+            if mapped
+                .iter()
+                .zip(self.mapped_endpoint.iter())
+                .zip(&self.budget[1..])
+                .any(|((&score, &other), &budget)| !admitted(score, distance(score, other), budget))
+            {
+                return None;
+            }
+        }
+        Some(total)
+    }
+}
+
+fn distance(value: f64, endpoint: f64) -> f64 {
+    if value == endpoint {
+        return 0.;
+    }
+    (value - endpoint).abs().next_up()
+}
+
+#[cfg(test)]
+mod chart_qualification_tests {
+    use super::*;
+    use crate::transform::Transform;
+    use std::convert::Infallible;
+
+    #[test]
+    fn unrepresentable_endpoint_uses_the_authored_pullback() {
+        let layout = ParameterLayout::new([Transform::positive(1).unwrap()]).unwrap();
+        let model = AnalyticModel::new(1, |_: &[f64], gradient: &mut [f64]| {
+            gradient[0] = 4.;
+            Ok::<_, Infallible>(7.)
+        });
+        let mut target = TransformedTarget::new(model, layout).unwrap();
+        target.attach_isolated_likelihood(
+            Box::new(|_, gradient, errors| {
+                // The candidate's pullback is finite, while the upper
+                // endpoint requires a factor of two on twice this score.
+                gradient[0] = f64::MAX / 3.;
+                errors[0] = f64::MAX / 3.;
+                Some((5., 2.))
+            }),
+            &[[f64::MAX, 0.]; 2],
+        );
+        let q = 2_f64.ln();
+        let mut score = [0.];
+        assert_eq!(target.logp_grad(&[q], &mut score).unwrap(), 7. + q);
+        assert_eq!(score, [4. * q.exp() + 1.]);
+    }
 }
 
 /// Fused constrained model + transform Jacobian + reverse pullback.
@@ -115,6 +233,7 @@ impl<M: ConstrainedModel> TransformedTarget<M> {
             constrained_gradient: OwnedBuffer::new(layout.constrained_dimension()),
             gradient: OwnedBuffer::new(layout.unconstrained_dimension()),
             scratch: OwnedBuffer::new(layout.scratch_dimension()),
+            isolated: None,
         };
         Ok(Self {
             model,
@@ -135,6 +254,21 @@ impl<M: ConstrainedModel> TransformedTarget<M> {
     /// Returns the owned model, releasing the adapter's chart workspace.
     pub fn into_model(self) -> M {
         self.model
+    }
+
+    fn attach_isolated_likelihood(
+        &mut self,
+        evaluate: Box<assembly::BoundedLikelihoodEvaluation>,
+        budget: &[[f64; 2]],
+    ) {
+        let workspace = self.workspace.get_mut();
+        workspace.isolated = Some(Box::new(IsolatedLikelihood {
+            evaluate,
+            budget: budget.into(),
+            errors: OwnedBuffer::new(self.layout.constrained_dimension()),
+            endpoint: OwnedBuffer::new(self.layout.constrained_dimension()),
+            mapped_endpoint: OwnedBuffer::new(self.layout.unconstrained_dimension()),
+        }));
     }
 }
 impl<M: ConstrainedModel> crate::target::TargetSpace for TransformedTarget<M> {
@@ -186,26 +320,37 @@ impl<M: ConstrainedModel> TransformedTarget<M> {
             constrained_gradient,
             gradient,
             scratch,
+            isolated,
         } = &mut *workspace;
-        if self.identity {
-            // Preserve transform input errors (including their global index),
-            // checked model evaluation, reentrancy and transactional outputs.
-            // An identity layout needs neither a parameter copy nor a pullback.
+        let (parameters, jac) = if self.identity {
             crate::transform::finite(q)?;
-            let logp = target::evaluate(&ModelView(&self.model), q, constrained_gradient)
-                .map_err(ModelError::Evaluation)?;
-            g.copy_from_slice(constrained_gradient);
-            return Ok(if DENSITY { logp + 0.0 } else { logp });
-        }
-        let jac = if DENSITY {
-            self.layout.constrain(q, parameters, scratch)?
+            (q, 0.)
+        } else if DENSITY {
+            let jac = self.layout.constrain(q, parameters, scratch)?;
+            (&parameters[..], jac)
         } else {
             self.layout.constrain_values(q, parameters, scratch)?;
-            0.0
+            (&parameters[..], 0.)
         };
+        if let Some(candidate) = isolated
+            && let Some(total) = candidate.try_evaluate::<DENSITY>(
+                &self.layout,
+                q,
+                (parameters, jac),
+                (constrained_gradient, gradient),
+                scratch,
+            )
+        {
+            g.copy_from_slice(gradient);
+            return Ok(total);
+        }
         let logp = target::evaluate(&ModelView(&self.model), parameters, constrained_gradient)
             .map_err(ModelError::Evaluation)?;
         let total = if DENSITY { logp + jac } else { logp };
+        if self.identity {
+            g.copy_from_slice(constrained_gradient);
+            return Ok(total);
+        }
         if !total.is_finite() {
             return Err(ModelError::Evaluation(EvaluationError::NonFiniteLogDensity));
         }

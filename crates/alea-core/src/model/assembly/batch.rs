@@ -1,4 +1,4 @@
-//! Explicit primitive rules lower joint native batches to conditional row values.
+//! Explicit primitive rules lower joint native batches to reporting entries.
 use super::{AssemblyError, NativeModel, Op};
 use std::cell::RefCell;
 
@@ -8,7 +8,7 @@ use std::cell::RefCell;
 pub struct BatchUnit {
     /// Named likelihood factor in original declaration order.
     pub factor: String,
-    /// Original zero-based row within that factor.
+    /// Zero-based entry within the factor's batch rule.
     pub row: usize,
 }
 struct Workspace {
@@ -16,9 +16,9 @@ struct Workspace {
     chart: Vec<f64>,
     values: Vec<f64>,
 }
-/// Automatic conditional batch likelihood reporting, separate from the hot
-/// gradient loop. Only declared primitive rules may split factors. Arbitrary
-/// joint/opaque factors remain unsupported, rather than invented independent rows.
+/// Native batch likelihood reporting, separate from the hot gradient loop.
+/// A declared rule defines each entry, such as a conditional row or an entire
+/// marginalized group. Opaque factors have no batch rule.
 pub struct BatchLikelihood {
     model: NativeModel,
     units: Vec<BatchUnit>,
@@ -74,7 +74,7 @@ impl NativeModel {
     }
 }
 impl BatchLikelihood {
-    /// Ordered local row coordinates; conditional, not integrated likelihoods.
+    /// Ordered local reporting coordinates. The rule defines their likelihood semantics.
     pub fn units(&self) -> &[BatchUnit] {
         &self.units
     }

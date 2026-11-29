@@ -187,6 +187,12 @@
       "promotion_gate": "Broaden independent downstream, compiler-diagnostic and ergonomic validation; retain explicit model measure, transform and numerical contracts."
     },
     {
+      "path": "crates/alea-core/src/model/assembly/likelihood.rs",
+      "profile": "research_component",
+      "summary": "Cold typed affine likelihood recognition and opt-in isolated constrained and chart-qualified sampling dispatch.",
+      "promotion_gate": "Qualify use of retained candidates by downstream physical plans and preserve original numerical admission and reporting."
+    },
+    {
       "path": "crates/alea-core/src/model/assembly/pointwise.rs",
       "profile": "research_component",
       "summary": "Explicit mathematical contract or representation with scoped regression coverage.",
@@ -245,6 +251,12 @@
       "promotion_gate": "Broaden independent downstream and numerical qualification, resolve tensor compiler AD and measure kernels before promotion; no inferred generative or speed claims."
     },
     {
+      "path": "crates/alea-core/src/model/tensor/execute/batching.rs",
+      "profile": "research_component",
+      "summary": "Independent native region lanes with lane-local first-order derivative workspaces.",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
       "path": "crates/alea-core/src/model/tensor/registration.rs",
       "profile": "research_component",
       "summary": "Typed native block rules, checked workspace layout and discrete immutable arguments.",
@@ -255,6 +267,12 @@
       "profile": "research_component",
       "summary": "Fixed-shape tensor/control-flow IR, immutable data rebinding or explicit native batch/source lowering.",
       "promotion_gate": "Broaden independent downstream and numerical qualification, resolve tensor compiler AD and measure kernels before promotion; no inferred generative or speed claims."
+    },
+    {
+      "path": "crates/alea-core/src/model/tensor/sparse.rs",
+      "profile": "research_component",
+      "summary": "Immutable fixed-pattern CSR matvec with checked native primal, JVP and transpose rules.",
+      "promotion_gate": "Qualify broader sparse workloads and source backends independently before promotion."
     },
     {
       "path": "crates/alea-core/src/prelude.rs",
@@ -389,6 +407,24 @@
       "promotion_gate": "Qualify broader CPU/numerical workloads and measured scheduling decisions before promotion; no threaded or cost-optimal planner claim."
     },
     {
+      "path": "crates/alea-distributions/src/modeling/regression/gaussian_elimination.rs",
+      "profile": "research_component",
+      "summary": "Explicit centered Gaussian random-intercept elimination with a normalized native target, reduced charts and identity-bound reconstruction metadata.",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "path": "crates/alea-distributions/src/modeling/regression/gaussian_elimination/recovery.rs",
+      "profile": "research_component",
+      "summary": "Identity-bound recovery and joint prediction for Gaussian group effects, with explicitly marginalized group likelihood reports.",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "path": "crates/alea-distributions/src/modeling/regression/grouped_normal.rs",
+      "profile": "research_component",
+      "summary": "Bounded native first-order grouped Gaussian execution with ordered Normal effect priors, authored fallback, and measured reuse-aware selection for the qualified reference shape.",
+      "promotion_gate": "Qualify additional shapes, providers and callback boundaries independently before extending selection."
+    },
+    {
       "path": "crates/alea-distributions/src/modeling/regression/links.rs",
       "profile": "research_component",
       "summary": "Fixed-shape tensor/control-flow IR, immutable data rebinding or explicit native batch/source lowering.",
@@ -399,6 +435,12 @@
       "profile": "research_component",
       "summary": "Typed affine observation map and law/sum lowering through existing native batch descriptors without per-row graph expansion.",
       "promotion_gate": "Qualify broader structured statistical maps before promotion; no arbitrary closure or tensor-pattern recognition claim."
+    },
+    {
+      "path": "crates/alea-distributions/src/modeling/regression/normal_compression.rs",
+      "profile": "research_component",
+      "summary": "Square-root Gaussian preparation with local bounds for preparation and evaluation differences against an authored reference affine likelihood.",
+      "promotion_gate": "Qualify model-level accumulation, dispatch policy and reuse crossover before automatic selection."
     },
     {
       "path": "crates/alea-distributions/src/modeling/regression/standardization.rs",
@@ -2273,6 +2315,12 @@
       "item": "pub fn alea_autodiff::codegen::source(model: &alea_core::model::assembly::Executable, request: alea_core::model::assembly::source::SourceRequest) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>",
       "profile": "research_component",
       "promotion_gate": "Qualify immutable binding and executable ownership, independent contexts and per-target generated state across broader native/source consumers and actual toolchains; no higher-order, runtime-source-data or performance guarantee."
+    },
+    {
+      "crate": "alea-autodiff",
+      "item": "pub fn alea_autodiff::codegen::structural_source(model: &alea_core::model::assembly::Executable, request: alea_core::model::assembly::source::SourceRequest, build_identity: &str) -> core::result::Result<alloc::string::String, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify loaded data and derivative behavior across model schemas, providers and compiled toolchains."
     },
     {
       "crate": "alea-autodiff",
@@ -4667,6 +4715,12 @@
       "crate": "alea-core",
       "item": "impl<'a, T: core::fmt::Debug + alea_core::target::LogDensityGradient + ?core::marker::Sized> core::fmt::Debug for alea_core::target::PointState<'a, T>",
       "profile": "validated_component_reference"
+    },
+    {
+      "crate": "alea-core",
+      "item": "impl<'a> alea_core::model::tensor::TensorBatch<'a>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
     },
     {
       "crate": "alea-core",
@@ -8400,6 +8454,12 @@
     },
     {
       "crate": "alea-core",
+      "item": "pub fn alea_core::model::assembly::Executable::into_target_with_reuse(self, expected_evaluations: usize, budget: &[[f64; 2]]) -> core::result::Result<alea_core::model::TransformedTarget<alea_core::model::assembly::NativeModel>, alea_core::model::ModelError<alea_core::model::assembly::AssemblyError>>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify automatic selection beyond the measured isolated shapes, budgets and native runtime policy."
+    },
+    {
+      "crate": "alea-core",
       "item": "pub fn alea_core::model::assembly::Executable::layout(&self) -> &alea_core::transform::ParameterLayout",
       "profile": "research_component",
       "promotion_gate": "Qualify immutable binding and executable ownership, independent contexts and per-target generated state across broader native/source consumers and actual toolchains; no higher-order, runtime-source-data or performance guarantee."
@@ -9754,6 +9814,12 @@
     },
     {
       "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::BoundProgram::batch(&self, lanes: usize) -> core::result::Result<alea_core::model::tensor::TensorBatch<'_>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
+      "crate": "alea-core",
       "item": "pub fn alea_core::model::tensor::BoundProgram::check_workspace_limit(&self, limit: usize) -> core::result::Result<(), alea_core::model::tensor::WorkspaceBudgetError>",
       "profile": "research_component",
       "promotion_gate": "Qualify scope and shape checking, registration and source/reporting composition across broader models/toolchains. Whole-edge block authoring remains under development."
@@ -9874,6 +9940,12 @@
     },
     {
       "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::RegionBuilder::allow_independent_lanes(&mut self, output: alea_core::model::assembly::Value) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
+      "crate": "alea-core",
       "item": "pub fn alea_core::model::tensor::RegionBuilder::binary(&mut self, kind: alea_core::model::tensor::BinaryOp, a: alea_core::model::assembly::Value, b: alea_core::model::assembly::Value) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>",
       "profile": "research_component",
       "promotion_gate": "Qualify scope and shape checking, registration and source/reporting composition across broader models/toolchains. Whole-edge block authoring remains under development."
@@ -9913,6 +9985,12 @@
       "item": "pub fn alea_core::model::tensor::RegionBuilder::count_data(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<u64>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>",
       "profile": "research_component",
       "promotion_gate": "Qualify typed block authoring, numerical admission and source/reporting composition across broader models and toolchains."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::RegionBuilder::csr_matvec(&mut self, row_offsets: alea_core::model::assembly::Value, column_indices: alea_core::model::assembly::Value, weights: alea_core::model::assembly::Value, coefficients: alea_core::model::assembly::Value) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader sparse workloads and source backends independently before promotion."
     },
     {
       "crate": "alea-core",
@@ -10057,6 +10135,30 @@
       "item": "pub fn alea_core::model::tensor::Shape::scalar() -> Self",
       "profile": "research_component",
       "promotion_gate": "Qualify fixed-shape tensor/control-flow, rebinding and explicit lowering independently; source availability is not a backend AD or performance guarantee."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::TensorBatch<'a>::evaluate(&mut self, positions: &[f64], output: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::TensorBatch<'a>::into_target(self) -> core::result::Result<impl alea_core::capability::BatchLogDensityGradient<Error = alea_core::model::assembly::AssemblyError> + 'a, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::TensorBatch<'a>::value_and_jvp(&mut self, positions: &[f64], directions: &[f64], output: &mut [f64], tangent: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub fn alea_core::model::tensor::TensorBatch<'a>::value_and_vjp(&mut self, positions: &[f64], seeds: &[f64], output: &mut [f64], gradient: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
     },
     {
       "crate": "alea-core",
@@ -11079,6 +11181,12 @@
       "item": "pub struct alea_core::model::tensor::Shape",
       "profile": "research_component",
       "promotion_gate": "Qualify fixed-shape tensor/control-flow, rebinding and explicit lowering independently; source availability is not a backend AD or performance guarantee."
+    },
+    {
+      "crate": "alea-core",
+      "item": "pub struct alea_core::model::tensor::TensorBatch<'a>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify broader deterministic control flow and execution policies before promotion."
     },
     {
       "crate": "alea-core",
@@ -12959,6 +13067,18 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::regression::GroupedNormalReconstruction",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::regression::GroupedNormalRecovery<'_>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl alea_distributions::modeling::regression::LinearPredictor<bool>",
       "profile": "research_component",
       "promotion_gate": "Broaden independent downstream, numerical and platform qualification; no performance or statistical maturity promotion."
@@ -13528,6 +13648,18 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::clone::Clone for alea_distributions::modeling::regression::RegressionArithmetic",
       "profile": "research_component",
       "promotion_gate": "Retain opt-in accumulation and cancellation/error tests; qualify remote throughput and inference accuracy before any default or maturity promotion."
@@ -14047,6 +14179,12 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::cmp::Eq for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::cmp::Eq for alea_distributions::modeling::regression::RegressionArithmetic",
       "profile": "research_component",
       "promotion_gate": "Retain opt-in accumulation and cancellation/error tests; qualify remote throughput and inference accuracy before any default or maturity promotion."
@@ -14130,6 +14268,18 @@
       "crate": "alea-distributions",
       "item": "impl core::cmp::PartialEq for alea_distributions::latent::LatentFrame",
       "profile": "validated_component_opt_in"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::PartialEq for alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::PartialEq for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -14726,6 +14876,18 @@
       "item": "impl core::fmt::Debug for alea_distributions::modeling::regression::CoefficientStandardization",
       "profile": "research_component",
       "promotion_gate": "Qualify reversible regression coordinates and derivative accuracy on declared workloads; no automatic priors, convergence, identification or uncertainty guarantee."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::fmt::Debug for alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::fmt::Debug for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -15359,6 +15521,18 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::marker::Copy for alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::Copy for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::marker::Copy for alea_distributions::modeling::regression::RegressionArithmetic",
       "profile": "research_component",
       "promotion_gate": "Retain opt-in accumulation and cancellation/error tests; qualify remote throughput and inference accuracy before any default or maturity promotion."
@@ -15792,6 +15966,18 @@
       "crate": "alea-distributions",
       "item": "impl core::marker::StructuralPartialEq for alea_distributions::latent::LatentFrame",
       "profile": "validated_component_opt_in"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::StructuralPartialEq for alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::StructuralPartialEq for alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -16494,6 +16680,30 @@
       "item": "pub alea_distributions::latent::WienerObservationModel::map: M",
       "profile": "research_component",
       "promotion_gate": "Retain documented measure, coordinate, numerical and exactness limits; broaden independent validation before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::regression::MarginalScale::Fixed(f64)",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::regression::MarginalScale::Parameter(usize)",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::regression::PredictionGroup::Existing(usize)",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::regression::PredictionGroup::New(usize)",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -17308,6 +17518,18 @@
       "crate": "alea-distributions",
       "item": "pub const alea_distributions::wiener::Wiener7Grad::DIM: usize",
       "profile": "validated_component_reference"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub enum alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub enum alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -18273,6 +18495,96 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::authored_binding(&self) -> &alea_core::model::assembly::DataBinding",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::authored_effects(&self) -> core::ops::range::Range<usize>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::coefficients(&self) -> core::ops::range::Range<usize>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::design(&self) -> &[f64]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::effect_scale(&self) -> alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::executable_identity(&self) -> u64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::groups(&self) -> &[usize]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::named_effects<T>(&self, values: T) -> core::result::Result<alea_core::model::prediction::NamedOutput<T>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::observations(&self) -> &[f64]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::pointwise_likelihood(&self, model: alea_core::model::assembly::NativeModel, observations: &[alloc::string::String]) -> core::result::Result<alea_core::model::assembly::pointwise::PointwiseLikelihood, alea_core::model::assembly::pointwise::PointwiseError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::recovery<'a>(&'a self, model: &'a alea_core::model::assembly::Executable) -> core::result::Result<alea_distributions::modeling::regression::GroupedNormalRecovery<'a>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::residual_scale(&self) -> alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalRecovery<'_>::draw<R: rand_core::Rng + ?core::marker::Sized>(&mut self, q: &[f64], rng: &mut R, effects: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalRecovery<'_>::moments(&mut self, q: &[f64], means: &mut [f64], variances: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::GroupedNormalRecovery<'_>::predict<R: rand_core::Rng + ?core::marker::Sized>(&mut self, q: &[f64], design: &[f64], groups: &[alea_distributions::modeling::regression::PredictionGroup], rng: &mut R, output: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "pub fn alea_distributions::modeling::regression::LinearPredictor<bool>::bernoulli_logit(self) -> core::result::Result<alea_distributions::modeling::regression::ObservationMap<alea_distributions::modeling::regression::BernoulliLogitRegression>, alea_core::model::assembly::AssemblyError>",
       "profile": "research_component",
       "promotion_gate": "Broaden independent downstream, numerical and platform qualification; no performance or statistical maturity promotion."
@@ -18288,6 +18600,24 @@
       "item": "pub fn alea_distributions::modeling::regression::LinearPredictor<u64>::poisson_log(self) -> core::result::Result<alea_distributions::modeling::regression::ObservationMap<alea_distributions::modeling::regression::PoissonLogRegression>, alea_core::model::assembly::AssemblyError>",
       "profile": "research_component",
       "promotion_gate": "Broaden independent downstream, numerical and platform qualification; no performance or statistical maturity promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::MarginalScale::clone(&self) -> alea_distributions::modeling::regression::MarginalScale",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::MarginalScale::eq(&self, other: &alea_distributions::modeling::regression::MarginalScale) -> bool",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::MarginalScale::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -18420,6 +18750,24 @@
       "item": "pub fn alea_distributions::modeling::regression::PoissonLogRegression::workspace(&self) -> alea_distributions::modeling::regression::LinkRegressionWorkspace",
       "profile": "research_component",
       "promotion_gate": "Qualify graph-independent typed rule registration, numerical/admission and source/reporting composition across broader models/toolchains; no replay, higher-derivative, canonical-authoring, performance or maturity promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::PredictionGroup::clone(&self) -> alea_distributions::modeling::regression::PredictionGroup",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::PredictionGroup::eq(&self, other: &alea_distributions::modeling::regression::PredictionGroup) -> bool",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::PredictionGroup::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -19050,6 +19398,12 @@
       "item": "pub fn alea_distributions::modeling::regression::diagnostics::RegressionEvidence::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
       "profile": "research_component",
       "promotion_gate": "Qualify estimator assumptions, numerical conditioning and representative independent fits; attached evidence never upgrades optimizer termination or uncertainty."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::regression::eliminate_grouped_normal(executable: &alea_core::model::assembly::Executable, likelihood: alea_core::model::assembly::Value, effect_priors: &[alea_core::model::assembly::Value]) -> core::result::Result<(alea_core::model::assembly::NativeModel, alea_distributions::modeling::regression::GroupedNormalReconstruction), alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
     },
     {
       "crate": "alea-distributions",
@@ -24488,6 +24842,18 @@
       "item": "pub struct alea_distributions::modeling::regression::GlmLikelihood",
       "profile": "research_component",
       "promotion_gate": "Broaden independent downstream, numerical and platform qualification; no performance or statistical maturity promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::regression::GroupedNormalReconstruction",
+      "profile": "research_component",
+      "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::regression::GroupedNormalRecovery<'a>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
     },
     {
       "crate": "alea-distributions",

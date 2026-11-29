@@ -225,7 +225,7 @@ pub struct ScalarPreparation<P: OperationDescriptor> {
     /// Original value/local-score calculation using the prepared scalar.
     pub evaluate: PreparedEvaluator<P>,
 }
-/// A fixed-size rule for a primitive's conditional row values.
+/// A fixed-size rule for a primitive's explicitly defined likelihood entries.
 pub struct BatchRule<P: OperationDescriptor> {
     /// Number of entries in fixed row order.
     pub units: usize,
@@ -540,16 +540,16 @@ impl super::Executable {
     pub fn source_capabilities(&self) -> SourceCapabilities {
         SourceCapabilities {
             unqualified_curvature: self
-                .primitives
-                .iter()
-                .filter_map(|(node, primitive)| {
-                    (self.active_nodes.as_ref().is_none_or(|a| a[*node])
-                        && primitive
-                            .region_binding()
+                .source_nodes()
+                .filter_map(|(node, op)| {
+                    (matches!(op, Op::Region(_))
+                        || self
+                            .source_primitive(node)
+                            .and_then(PrimitiveMetadata::region_binding)
                             .is_some_and(|t| t.requires_explicit_source()))
                     .then_some(Value {
                         owner: self.owner,
-                        node: *node,
+                        node,
                     })
                 })
                 .collect(),
@@ -558,13 +558,19 @@ impl super::Executable {
                 .iter()
                 .enumerate()
                 .filter_map(|(node, op)| {
-                    (matches!(op, Op::Factor { .. } | Op::Region(_))
-                        && self.active_nodes.as_ref().is_none_or(|active| active[node])
-                        && !self.has_primal(node))
-                    .then_some(Value {
-                        owner: self.owner,
-                        node,
-                    })
+                    let missing = match op {
+                        Op::Region(call) => {
+                            call.preparation.is_some()
+                                || !self.binding.regions[call.slot].supports_source()
+                        }
+                        Op::Factor { .. } => !self.has_primal(node),
+                        _ => false,
+                    };
+                    (missing && self.active_nodes.as_ref().is_none_or(|active| active[node]))
+                        .then_some(Value {
+                            owner: self.owner,
+                            node,
+                        })
                 })
                 .collect(),
         }

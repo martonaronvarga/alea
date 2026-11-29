@@ -9,7 +9,7 @@ use alea::{
     ensemble::Execution,
     model::{
         ModelError,
-        assembly::{AssemblyError, NativeModel, ModelBuilder},
+        assembly::{AssemblyError, ModelBuilder, NativeModel},
     },
     sampling::{NutsOptions, adapt::MetricKind},
     session::{SamplerConfig, SessionBuilder, Warmup, storage::Discard},

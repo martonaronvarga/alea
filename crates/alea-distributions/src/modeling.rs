@@ -2,6 +2,8 @@
 mod builder;
 mod normal;
 mod observations;
+#[doc(hidden)]
+pub use observations::AffineRows;
 pub use observations::{
     __observation_block, bernoulli_logit_region_observations, normal_observation_block,
     normal_region_observations, observations, poisson_log_region_observations,
@@ -17,6 +19,8 @@ use alea_core::{
 };
 pub use builder::ModelBuilderExt;
 pub use normal::{NormalBatch, NormalBatchWorkspace, NormalFactor};
+#[doc(hidden)]
+pub use regression::normal_compression::PreparedReferenceNormal;
 fn error(e: impl std::error::Error + Send + Sync + 'static) -> E {
     E::Factor(Box::new(e))
 }

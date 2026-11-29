@@ -1,5 +1,9 @@
 //! Checked typed registration for native operations on the region SSA.
 use super::*;
+use crate::model::assembly::{
+    AffinePredictor, ErasedSamplingPreparation, LikelihoodSamplingPreparation,
+    LikelihoodSamplingRequest,
+};
 use std::any::Any;
 
 #[cfg(test)]
@@ -331,8 +335,95 @@ pub(super) struct Call {
     vjp: Option<Box<ErasedVjp>>,
     jvp: Option<Box<ErasedJvp>>,
     vjp_jvp: Option<Box<ErasedVjpJvp>>,
+    independent_lanes: bool,
     binding: Option<PreparationCall>,
     source: Option<Box<dyn Fn() -> String + Send + Sync>>,
+    likelihood: Option<Box<LikelihoodRecipe>>,
+    #[cfg(alea_l42_joint)]
+    rows: Option<Box<OrderedRows>>,
+}
+
+#[cfg(alea_l42_joint)]
+type ErasedRowTile = dyn Fn(usize, &[f64], &mut [f64], &mut [f64]) -> Result<(), E> + Send + Sync;
+#[cfg(alea_l42_joint)]
+type RetainedRowScores = dyn Fn(&mut Workspace) -> Result<&mut [f64], E> + Send + Sync;
+
+#[cfg(alea_l42_joint)]
+struct OrderedRows {
+    evaluate: Box<ErasedRowTile>,
+    retained_scores: Box<RetainedRowScores>,
+}
+
+type ErasedLikelihood = dyn Fn(crate::model::assembly::LikelihoodInputs<'_>) -> Option<Arc<dyn std::any::Any + Send + Sync>>
+    + Send
+    + Sync;
+
+pub(in crate::model) struct LikelihoodRecipe {
+    pub predictor: usize,
+    pub lower: Box<ErasedLikelihood>,
+    pub sampling: Option<Arc<ErasedSamplingPreparation>>,
+}
+
+pub(in crate::model) enum LikelihoodOperation<'a> {
+    Fixed(Arc<[f64]>),
+    Sum(usize),
+    Add([usize; 2]),
+    Gather(usize, Arc<[usize]>),
+    Matrix([usize; 2], alea_math::gemm::ResolvedMatrix),
+    Rows(&'a LikelihoodRecipe, Vec<usize>),
+}
+
+impl BoundProgram {
+    pub(in crate::model) fn likelihood_operation(&self) -> Option<LikelihoodOperation<'_>> {
+        use super::lowering::Operation as O;
+        let p = &self.plan;
+        let input_slot = |v: Value| match p.facts.lowered.call(v.node)?.operation(&p.nodes) {
+            O::Input(slot) => Some(slot),
+            _ => None,
+        };
+        // Every other admitted operation must be a formal operand. This also
+        // excludes unused checked work whose failure would escape the match.
+        if p.facts.lowered.calls().any(|call| {
+            call.origin() != p.output && !matches!(call.operation(&p.nodes), O::Input(_))
+        }) {
+            return None;
+        }
+        let output = p.facts.lowered.call(p.output.node)?;
+        Some(match output.operation(&p.nodes) {
+            O::Constant(_) => {
+                let Op::Constant(values) = &p.nodes[p.output.node].op else {
+                    unreachable!("checked literal");
+                };
+                LikelihoodOperation::Fixed(Arc::clone(values))
+            }
+            O::Data(index) => LikelihoodOperation::Fixed(Arc::clone(&self.data[index])),
+            O::Sum(read) => LikelihoodOperation::Sum(input_slot(read.value)?),
+            O::Binary(BinaryOp::Add, (left, _), (right, _)) => {
+                LikelihoodOperation::Add([input_slot(left)?, input_slot(right)?])
+            }
+            O::Gather(input, _) => {
+                let Op::Gather(_, indices) = &p.nodes[p.output.node].op else {
+                    unreachable!("checked gather");
+                };
+                LikelihoodOperation::Gather(input_slot(input)?, Arc::clone(indices))
+            }
+            O::Matrix(left, right, matrix) => {
+                LikelihoodOperation::Matrix([input_slot(left)?, input_slot(right)?], matrix.kernel)
+            }
+            O::Registered(..) | O::NativeOnly => {
+                let native = p.nodes[p.output.node].native_block()?;
+                let recipe = native.likelihood.as_deref()?;
+                let slots = native
+                    .inputs
+                    .iter()
+                    .copied()
+                    .map(input_slot)
+                    .collect::<Option<_>>()?;
+                LikelihoodOperation::Rows(recipe, slots)
+            }
+            _ => return None,
+        })
+    }
 }
 pub(super) enum Operation {
     Data(Data),
@@ -445,6 +536,108 @@ fn checked_workspace_bytes<W>(elements: usize, heap_bytes: usize) -> Result<usiz
         .ok_or(E::Shape)
 }
 impl RegionBuilder {
+    /// Allows this registered call to be mapped over independent batch lanes.
+    ///
+    /// The forward, JVP and VJP rules must be deterministic and may mutate only
+    /// their respective lane's workspace and outputs. Descriptors and prepared
+    /// binding payloads are shared. Each rule must admit the same inputs and
+    /// write the same results under interleaved execution.
+    ///
+    /// # Errors
+    /// Rejects foreign values and calls without both first-order rules.
+    pub fn allow_independent_lanes(&mut self, output: Value) -> Result<(), E> {
+        self.node(output)?;
+        let Op::Registered(op) = &mut self.nodes[output.node].op else {
+            return Err(E::Shape);
+        };
+        let Operation::Native(call) = op.as_mut() else {
+            return Err(E::Shape);
+        };
+        if call.jvp.is_none() || call.vjp.is_none() {
+            return Err(E::Shape);
+        }
+        call.independent_lanes = true;
+        Ok(())
+    }
+
+    /// Registers a pure, ordered row tile for the same native law. It must
+    /// admit every row and write each value and unseeded local score.
+    /// The ordered executor remains authoritative for errors.
+    #[cfg(alea_l42_joint)]
+    #[doc(hidden)]
+    pub fn attach_ordered_rows<W: 'static>(
+        &mut self,
+        output: Value,
+        scores: fn(&mut W) -> &mut [f64],
+        rule: impl Fn(usize, &[f64], &mut [f64], &mut [f64]) -> Result<(), E> + Send + Sync + 'static,
+    ) -> Result<(), E> {
+        self.node(output)?;
+        let Op::Registered(op) = &mut self.nodes[output.node].op else {
+            return Err(E::Shape);
+        };
+        let Operation::Native(call) = op.as_mut() else {
+            return Err(E::Shape);
+        };
+        if call.inputs.len() != 1
+            || call.likelihood.is_none()
+            || call.binding.is_some()
+            || call.rows.is_some()
+        {
+            return Err(E::Shape);
+        }
+        call.rows = Some(Box::new(OrderedRows {
+            evaluate: Box::new(rule),
+            retained_scores: Box::new(move |work| {
+                Ok(scores(work.downcast_mut::<W>().ok_or(E::Shape)?))
+            }),
+        }));
+        Ok(())
+    }
+
+    /// Opts a typed row law into the cold affine-likelihood compiler boundary.
+    /// The recipe may inspect immutable data and decline by returning `None`.
+    /// It supplies metadata for a named, normalized likelihood sum. The
+    /// original value, derivative, and reporting rules remain authoritative.
+    /// # Errors
+    /// Rejects a foreign output, a nonregistered expression, an invalid
+    /// predictor operand, or an output with a recipe already attached.
+    #[doc(hidden)]
+    pub fn attach_likelihood_recipe<T: Send + Sync + 'static>(
+        &mut self,
+        output: Value,
+        predictor: usize,
+        lower: impl Fn(crate::model::assembly::LikelihoodInputs<'_>) -> Option<T>
+        + Send
+        + Sync
+        + 'static,
+        sampling: Option<LikelihoodSamplingPreparation<T>>,
+    ) -> Result<(), E> {
+        self.node(output)?;
+        let Op::Registered(op) = &mut self.nodes[output.node].op else {
+            return Err(E::Shape);
+        };
+        let Operation::Native(call) = op.as_mut() else {
+            return Err(E::Shape);
+        };
+        if predictor >= call.inputs.len() || call.likelihood.is_some() {
+            return Err(E::Shape);
+        }
+        call.likelihood = Some(Box::new(LikelihoodRecipe {
+            predictor,
+            lower: Box::new(move |inputs| lower(inputs).map(|value| Arc::new(value) as _)),
+            sampling: sampling.map(|prepare| {
+                Arc::new(
+                    move |predictor: &AffinePredictor,
+                          law: &dyn Any,
+                          request: LikelihoodSamplingRequest<'_>| {
+                        prepare(predictor, law.downcast_ref::<T>()?, request)
+                    },
+                ) as _
+            }),
+        }));
+        Ok(())
+    }
+
     /// Adds immutable Boolean data with the supplied shape.
     /// # Errors
     /// Rejects a shape that disagrees with the value count.
@@ -473,6 +666,17 @@ impl RegionBuilder {
         W: Send + 'static,
     {
         self.register_block_rules(inputs, descriptor, rules, None, None, None)
+    }
+
+    // The assembly vector pack is a fixed real copy with an explicit transpose.
+    pub(in crate::model) fn register_source_pack<W: Send + 'static>(
+        &mut self,
+        inputs: &[Value],
+        rules: BlockRules<(), W>,
+    ) -> Result<Value, E> {
+        self.register_block_rules(inputs, (), rules, None, None, Some(|_| {
+            "if let Some(seed)=seed { scores.copy_from_slice(seed); } else { for (value,arg) in out.iter_mut().zip(args) { *value=arg[0]; } } true".into()
+        }))
     }
 
     /// Registers an explicitly supplied directional rule alongside native rules.
@@ -662,8 +866,12 @@ impl RegionBuilder {
                 }),
                 jvp,
                 vjp_jvp,
+                independent_lanes: false,
                 binding,
                 source,
+                likelihood: None,
+                #[cfg(alea_l42_joint)]
+                rows: None,
             }))),
         )
     }
@@ -783,6 +991,61 @@ pub(super) struct Work {
     binding: Option<Arc<Prepared>>,
 }
 impl Call {
+    pub(super) fn supports_batching(&self) -> bool {
+        self.independent_lanes
+    }
+
+    #[cfg(alea_l42_joint)]
+    pub(super) fn supports_ordered_row_sum(&self) -> bool {
+        self.rows.is_some()
+    }
+
+    #[cfg(alea_l42_joint)]
+    pub(super) fn ordered_row_sum(
+        &self,
+        nodes: &[Node],
+        row: &Node,
+        values: &mut [f64],
+        work: &mut Work,
+        tile: usize,
+    ) -> Result<f64, E> {
+        let (inputs, output) = lowering::PrimalView::split(values, row.primal_range());
+        let predictor = inputs
+            .get(nodes[self.inputs[0].node].primal_range())
+            .ok_or(E::Shape)?;
+        let rule = self.rows.as_ref().expect("checked row rule");
+        let scores = (rule.retained_scores)(work.scratch.as_mut())?;
+        let mut sum = alea_math::numeric::CompensatedSum::default();
+        for start in (0..predictor.len()).step_by(tile) {
+            let range = start..(start + tile).min(predictor.len());
+            self.row_tile(
+                start,
+                &predictor[range.clone()],
+                &mut output[range.clone()],
+                &mut scores[range.clone()],
+            )?;
+            for &value in &output[range] {
+                sum.add(value);
+            }
+        }
+        Ok(sum.total())
+    }
+
+    #[cfg(alea_l42_joint)]
+    pub(super) fn row_tile(
+        &self,
+        start: usize,
+        input: &[f64],
+        out: &mut [f64],
+        scores: &mut [f64],
+    ) -> Result<(), E> {
+        self.rows
+            .as_ref()
+            .expect("checked row rule")
+            .evaluate
+            .as_ref()(start, input, out, scores)
+    }
+
     pub(super) fn has_source(&self) -> bool {
         self.source.is_some()
     }

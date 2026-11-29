@@ -646,6 +646,8 @@ impl alea_core::model::assembly::Executable
 pub fn alea_core::model::assembly::Executable::graph(&self) -> impl core::iter::traits::iterator::Iterator<Item = alea_core::model::assembly::GraphNode<'_>>
 pub fn alea_core::model::assembly::Executable::source_capabilities(&self) -> alea_core::model::assembly::SourceCapabilities
 impl alea_core::model::assembly::Executable
+pub fn alea_core::model::assembly::Executable::into_target_with_reuse(self, expected_evaluations: usize, budget: &[[f64; 2]]) -> core::result::Result<alea_core::model::TransformedTarget<alea_core::model::assembly::NativeModel>, alea_core::model::ModelError<alea_core::model::assembly::AssemblyError>>
+impl alea_core::model::assembly::Executable
 pub fn alea_core::model::assembly::Executable::objective_with_hvp(&self) -> core::result::Result<alea_core::model::ComposedObjective<alea_core::model::assembly::NativeCurvature<'_>>, alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::Executable::target_with_hvp(&self) -> core::result::Result<alea_core::model::TransformedTarget<alea_core::model::assembly::NativeCurvature<'_>>, alea_core::model::assembly::AssemblyError>
 impl alea_core::model::assembly::Executable
@@ -1191,6 +1193,8 @@ pub fn alea_core::model::tensor::BlockType::fmt(&self, f: &mut core::fmt::Format
 impl core::marker::StructuralPartialEq for alea_core::model::tensor::BlockType
 pub struct alea_core::model::tensor::BoundProgram
 impl alea_core::model::tensor::BoundProgram
+pub fn alea_core::model::tensor::BoundProgram::batch(&self, lanes: usize) -> core::result::Result<alea_core::model::tensor::TensorBatch<'_>, alea_core::model::assembly::AssemblyError>
+impl alea_core::model::tensor::BoundProgram
 pub fn alea_core::model::tensor::BoundProgram::check_workspace_limit(&self, limit: usize) -> core::result::Result<(), alea_core::model::tensor::WorkspaceBudgetError>
 pub fn alea_core::model::tensor::BoundProgram::dimension(&self) -> usize
 pub fn alea_core::model::tensor::BoundProgram::matrix_policies(&self) -> alloc::vec::Vec<alea_math::gemm::ResolvedMatrix>
@@ -1212,6 +1216,15 @@ impl core::clone::Clone for alea_core::model::tensor::BoundProgram
 pub fn alea_core::model::tensor::BoundProgram::clone(&self) -> alea_core::model::tensor::BoundProgram
 pub struct alea_core::model::tensor::RegionBuilder
 impl alea_core::model::tensor::RegionBuilder
+pub fn alea_core::model::tensor::RegionBuilder::allow_independent_lanes(&mut self, output: alea_core::model::assembly::Value) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::RegionBuilder::boolean_data(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<bool>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::RegionBuilder::count_data(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<u64>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::RegionBuilder::indices(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<usize>, bound: usize) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::RegionBuilder::register_block<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
+pub fn alea_core::model::tensor::RegionBuilder::register_block_with_jvp<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
+pub fn alea_core::model::tensor::RegionBuilder::register_block_with_source<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>, vjp_jvp: alea_core::model::tensor::BlockVjpJvp<D, W>, source: fn(&D) -> alloc::string::String) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
+pub fn alea_core::model::tensor::RegionBuilder::register_block_with_vjp_jvp<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>, vjp_jvp: alea_core::model::tensor::BlockVjpJvp<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
+impl alea_core::model::tensor::RegionBuilder
 pub fn alea_core::model::tensor::RegionBuilder::binary(&mut self, kind: alea_core::model::tensor::BinaryOp, a: alea_core::model::assembly::Value, b: alea_core::model::assembly::Value) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::tensor::RegionBuilder::checkpointed_scan(&mut self, initial: alea_core::model::assembly::Value, xs: alea_core::model::assembly::Value, captures: &[alea_core::model::assembly::Value], body: alea_core::model::tensor::BoundProgram) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::tensor::RegionBuilder::compile(self, output: alea_core::model::assembly::Value) -> core::result::Result<alea_core::model::tensor::TensorProgram, alea_core::model::assembly::AssemblyError>
@@ -1230,13 +1243,7 @@ pub fn alea_core::model::tensor::RegionBuilder::unary(&mut self, kind: alea_core
 pub fn alea_core::model::tensor::RegionBuilder::value_shape(&self, value: alea_core::model::assembly::Value) -> core::result::Result<&alea_core::model::tensor::Shape, alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::tensor::RegionBuilder::with_matrix_request(self, request: alea_math::gemm::MatrixRequest) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
 impl alea_core::model::tensor::RegionBuilder
-pub fn alea_core::model::tensor::RegionBuilder::boolean_data(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<bool>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
-pub fn alea_core::model::tensor::RegionBuilder::count_data(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<u64>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
-pub fn alea_core::model::tensor::RegionBuilder::indices(&mut self, shape: alea_core::model::tensor::Shape, values: alloc::vec::Vec<usize>, bound: usize) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
-pub fn alea_core::model::tensor::RegionBuilder::register_block<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
-pub fn alea_core::model::tensor::RegionBuilder::register_block_with_jvp<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
-pub fn alea_core::model::tensor::RegionBuilder::register_block_with_source<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>, vjp_jvp: alea_core::model::tensor::BlockVjpJvp<D, W>, source: fn(&D) -> alloc::string::String) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
-pub fn alea_core::model::tensor::RegionBuilder::register_block_with_vjp_jvp<D, W>(&mut self, inputs: &[alea_core::model::assembly::Value], descriptor: D, rules: alea_core::model::tensor::BlockRules<D, W>, jvp: alea_core::model::tensor::BlockJvp<D, W>, vjp_jvp: alea_core::model::tensor::BlockVjpJvp<D, W>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError> where D: core::marker::Send + core::marker::Sync + 'static, W: core::marker::Send + 'static
+pub fn alea_core::model::tensor::RegionBuilder::csr_matvec(&mut self, row_offsets: alea_core::model::assembly::Value, column_indices: alea_core::model::assembly::Value, weights: alea_core::model::assembly::Value, coefficients: alea_core::model::assembly::Value) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
 pub struct alea_core::model::tensor::Shape
 impl alea_core::model::tensor::Shape
 pub fn alea_core::model::tensor::Shape::axes(&self) -> &[usize]
@@ -1251,6 +1258,12 @@ pub fn alea_core::model::tensor::Shape::eq(&self, other: &alea_core::model::tens
 impl core::fmt::Debug for alea_core::model::tensor::Shape
 pub fn alea_core::model::tensor::Shape::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for alea_core::model::tensor::Shape
+pub struct alea_core::model::tensor::TensorBatch<'a>
+impl<'a> alea_core::model::tensor::TensorBatch<'a>
+pub fn alea_core::model::tensor::TensorBatch<'a>::evaluate(&mut self, positions: &[f64], output: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::TensorBatch<'a>::into_target(self) -> core::result::Result<impl alea_core::capability::BatchLogDensityGradient<Error = alea_core::model::assembly::AssemblyError> + 'a, alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::TensorBatch<'a>::value_and_jvp(&mut self, positions: &[f64], directions: &[f64], output: &mut [f64], tangent: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::tensor::TensorBatch<'a>::value_and_vjp(&mut self, positions: &[f64], seeds: &[f64], output: &mut [f64], gradient: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub struct alea_core::model::tensor::TensorJvp<'a>
 impl alea_core::model::tensor::TensorJvp<'_>
 pub fn alea_core::model::tensor::TensorJvp<'_>::value_and_jvp(&mut self, x: &[f64], directions: &[core::option::Option<&[f64]>], out: &mut [f64], tangent: &mut [f64]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>

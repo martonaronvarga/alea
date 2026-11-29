@@ -1,6 +1,6 @@
 use alea::{
     distributions::modeling::{normal, normal_observation},
-    model::assembly::{NativeModel, ModelBuilder},
+    model::assembly::{ModelBuilder, NativeModel},
     optimize::{
         LbfgsOptions, ObjectiveDescription, ObjectiveKind, OptimizationTermination, maximize,
     },

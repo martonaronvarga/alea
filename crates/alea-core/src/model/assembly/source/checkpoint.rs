@@ -1,12 +1,6 @@
 //! Explicit graph reverse composition around rematerialized tensor primitives.
 use super::*;
 
-fn extent(a: usize, b: usize) -> Result<usize, AssemblyError> {
-    a.checked_add(b)
-        .filter(|&n| n <= isize::MAX as usize / size_of::<f64>())
-        .ok_or(AssemblyError::Shape)
-}
-
 enum FactorRoute<'a> {
     Compiler,
     Tensor {
@@ -30,6 +24,14 @@ impl Executable {
         &self,
         request: SourceRequest,
     ) -> Result<DerivativeSource, AssemblyError> {
+        self.source_derivatives_with_data(request, &RuntimeData::default())
+    }
+
+    pub(super) fn source_derivatives_with_data(
+        &self,
+        request: SourceRequest,
+        data: &RuntimeData,
+    ) -> Result<DerivativeSource, AssemblyError> {
         let request = self.source_capabilities().resolve(request)?;
         if request.order == DerivativeOrder::Value {
             return Ok(DerivativeSource::Value);
@@ -43,6 +45,11 @@ impl Executable {
         let mut checkpointed = false;
         let mut routes = Vec::new();
         for (i, op) in self.source_nodes() {
+            if let Op::Region(call) = op {
+                composed = true;
+                checkpointed |=
+                    self.dynamic[i] && self.binding.regions[call.slot].has_source_checkpoints();
+            }
             if !matches!(op, Op::Factor { .. }) {
                 continue;
             }
@@ -70,11 +77,12 @@ impl Executable {
                 false,
                 checkpointed,
                 &routes,
+                data,
             )?));
         }
         let admission = if has_tensor {
             Some(
-                self.rust_composed_gradient(density, true, false, &routes)?
+                self.rust_composed_gradient(density, true, false, &routes, data)?
                     .program,
             )
         } else {
@@ -89,7 +97,9 @@ impl Executable {
         tensor_validation: bool,
         checkpointed: bool,
         routes: &[FactorRoute<'_>],
+        data: &RuntimeData,
     ) -> Result<FirstOrderSource, AssemblyError> {
+        let regions = RegionSlots::plan(self)?;
         let c = self.layout.constrained_dimension();
         let mut source = String::new();
         let mut chart = String::from("#[allow(unused_mut)] let mut jacobian=0.0_f64;\n");
@@ -117,6 +127,9 @@ impl Executable {
         let mut local_count = 0;
         let mut routes = routes.iter();
         for (i, op) in self.source_nodes() {
+            if data.emit(i, &regions, || format!("n[{i}]"), &mut forward) {
+                continue;
+            }
             let expression = match op {
                 Op::Parameter(j) => format!("x[{j}]"),
                 Op::Constant(v) => format!("{v:?}_f64"),
@@ -124,7 +137,72 @@ impl Executable {
                 Op::Multiply(a, b) => format!("n[{a}]*n[{b}]"),
                 Op::Exp(a) => format!("n[{a}].exp()"),
                 Op::Log(a) => format!("n[{a}].ln()"),
-                Op::Region(_) => return Err(AssemblyError::MissingPrimal { node: i }),
+                Op::Region(call) => {
+                    let binding = &self.binding.regions[call.slot];
+                    let name = format!("__region{i}");
+                    let primal = format!("{name}_primal");
+                    let dimension = binding.dimension();
+                    let pack = regions.pack(&call.inputs, |input| format!("n[{input}]"));
+                    let (definition, work) = if self.dynamic[i] {
+                        let activity: Vec<_> = call
+                            .inputs
+                            .iter()
+                            .map(|&input| self.dynamic[input])
+                            .collect();
+                        let pullback = binding.pullback_with_activity(&name, &activity)?;
+                        let len = binding.output_shape().elements();
+                        temporary = temporary.max(extent(
+                            extent(dimension, dimension)?,
+                            extent(len, pullback.workspace)?,
+                        )?);
+                        let seed = match &regions.ranges[i] {
+                            Some(range) => {
+                                format!("&region_adjoints[{}..{}]", range.start, range.end)
+                            }
+                            None => format!("&a[{i}..{}]", i + 1),
+                        };
+                        let mut r = format!(
+                            "{{let(args,rest)=temporary.split_at_mut({dimension});let(scores,rest)=rest.split_at_mut({dimension});let(result,work)=rest.split_at_mut({len});{pack}let mut valid=true;{name}(args,{seed},result,scores,work,&mut valid);if !valid {{g.fill(f64::NAN);return f64::NAN;}}"
+                        );
+                        let mut offset = 0;
+                        for &input in &call.inputs {
+                            if let Some(range) = &regions.ranges[input] {
+                                writeln!(
+                                    r,
+                                    "for j in 0..{} {{region_adjoints[{}+j]+=scores[{offset}+j];}}",
+                                    range.len(),
+                                    range.start
+                                )
+                                .unwrap();
+                                offset += range.len();
+                            } else {
+                                writeln!(r, "a[{input}]+=scores[{offset}];").unwrap();
+                                offset += 1;
+                            }
+                        }
+                        r.push_str("}\n");
+                        reverse.insert_str(0, &r);
+                        (pullback.source, 0)
+                    } else {
+                        binding.region_source(&primal)
+                    };
+                    temporary = temporary.max(extent(dimension, work)?);
+                    source.push_str(&definition);
+                    let eval = regions.forward(
+                        i,
+                        &primal,
+                        dimension,
+                        &pack,
+                        "temporary",
+                        "g.fill(f64::NAN);return f64::NAN;",
+                    );
+                    if regions.ranges[i].is_some() {
+                        writeln!(forward, "{eval};").unwrap();
+                    } else {
+                        writeln!(forward, "n[{i}]={eval};").unwrap();
+                    }
+                    continue;
+                }
                 Op::Factor { inputs, .. } => {
                     let primal = self
                         .primal_source(i)
@@ -239,15 +317,40 @@ impl Executable {
         }
         let nodes = self.nodes.len();
         temporary = temporary.max(self.layout.scratch_dimension());
+        let elements = regions.elements;
         let workspace = extent(
-            extent(nodes, nodes)?,
+            extent(extent(nodes, nodes)?, extent(elements, elements)?)?,
             extent(extent(c, c)?, extent(local_count, temporary)?)?,
         )?;
         let stateful = !state_fields.is_empty();
+        let region_prefix = if regions.present {
+            format!(
+                "let (regions,temporary)=temporary.split_at_mut({elements});let(region_adjoints,temporary)=temporary.split_at_mut({elements});let _=(&regions,&region_adjoints);"
+            )
+        } else {
+            String::new()
+        };
+        let total_init = if regions.present {
+            "::alea::math::numeric::CompensatedSum::default()"
+        } else {
+            "0.0_f64"
+        };
         writeln!(source,"pub(super) struct __SourceContext {{{state_fields}}}\npub(super) fn __first_context()->__SourceContext {{__SourceContext {{{state_initializers}}}}}").unwrap();
-        writeln!(source,"pub(super) fn __gradient(q:&[f64;DIMENSION],g:&mut[f64;DIMENSION],work:&mut[f64;{workspace}],shadow:&mut[f64;{workspace}],seed:f64,context:&mut __SourceContext)->f64 {{let _=&context;work.fill(0.0);shadow.fill(0.0);g.fill(0.0);let(n,rest)=work.split_at_mut({nodes});let(a,rest)=rest.split_at_mut({nodes});let(x,rest)=rest.split_at_mut({c});let(gc,rest)=rest.split_at_mut({c});let(locals,temporary)=rest.split_at_mut({local_count});let jacobian=__coordinates(q,x);if !jacobian.is_finite() {{g.fill(f64::NAN);return f64::NAN;}}{forward}\nlet mut total=0.0_f64;").unwrap();
+        let runtime = if data.schema.is_empty() {
+            ""
+        } else {
+            ",__data:&[f64]"
+        };
+        writeln!(source,"pub(super) fn __gradient(q:&[f64;DIMENSION],g:&mut[f64;DIMENSION],work:&mut[f64;{workspace}],shadow:&mut[f64;{workspace}],seed:f64,context:&mut __SourceContext{runtime})->f64 {{let _=&context;work.fill(0.0);shadow.fill(0.0);g.fill(0.0);let(n,rest)=work.split_at_mut({nodes});let(a,rest)=rest.split_at_mut({nodes});let(x,rest)=rest.split_at_mut({c});let(gc,rest)=rest.split_at_mut({c});let(locals,temporary)=rest.split_at_mut({local_count});{region_prefix}let jacobian=__coordinates(q,x);if !jacobian.is_finite() {{g.fill(f64::NAN);return f64::NAN;}}{forward}\nlet mut total={total_init};").unwrap();
         for i in self.retained_factors() {
-            writeln!(source, "total+=n[{i}];a[{i}]+=1.0;").unwrap();
+            if regions.present {
+                writeln!(source, "total.add(n[{i}]);a[{i}]+=1.0;").unwrap();
+            } else {
+                writeln!(source, "total+=n[{i}];a[{i}]+=1.0;").unwrap();
+            }
+        }
+        if regions.present {
+            source.push_str("let mut total=total.total();\n");
         }
         // Match the existing source primal's rounding order: factor sum first,
         // then exactly one layout Jacobian, not a Jacobian-seeded reduction.

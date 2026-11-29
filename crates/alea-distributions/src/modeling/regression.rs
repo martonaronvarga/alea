@@ -23,13 +23,21 @@ use std::sync::{Arc, OnceLock};
 use thiserror::Error;
 mod curvature;
 mod execution;
+mod gaussian_elimination;
+mod grouped_normal;
 mod kernels;
 mod links;
 mod map;
-mod normal_compression;
+pub(super) mod normal_compression;
 mod poisson_statistics;
 pub use curvature::GlmLikelihood;
 pub use execution::{RegressionArithmetic, RegressionExecution, RegressionPlan};
+pub use gaussian_elimination::{
+    GroupedNormalReconstruction, GroupedNormalRecovery, MarginalScale, PredictionGroup,
+    eliminate_grouped_normal,
+};
+#[doc(hidden)]
+pub use grouped_normal::{GroupedNormalWorkspace, PreparedGroupedNormal};
 pub use links::{BernoulliLogitRegression, LinkRegressionWorkspace, PoissonLogRegression};
 pub use map::{LinearPredictor, ObservationMap};
 
@@ -86,14 +94,23 @@ impl<Y> RegressionData<Y> {
         design: Vec<f64>,
         observations: Vec<Y>,
     ) -> Result<Self, RegressionDataError> {
-        if observations.is_empty() {
+        Self::from_owned(columns, design, observations)
+    }
+
+    pub(super) fn from_owned(
+        columns: usize,
+        design: impl AsRef<[f64]> + Into<Arc<[f64]>>,
+        observations: impl AsRef<[Y]> + Into<Arc<[Y]>>,
+    ) -> Result<Self, RegressionDataError> {
+        let rows = observations.as_ref().len();
+        if rows == 0 {
             return Err(RegressionDataError::Empty);
         }
-        if columns.checked_mul(observations.len()) != Some(design.len()) {
+        if columns.checked_mul(rows) != Some(design.as_ref().len()) {
             return Err(RegressionDataError::Shape);
         }
-        finite(&design, "predictor")?;
-        let offsets = vec![0.; observations.len()].into();
+        finite(design.as_ref(), "predictor")?;
+        let offsets = vec![0.; rows].into();
         Ok(Self {
             columns,
             design: design.into(),

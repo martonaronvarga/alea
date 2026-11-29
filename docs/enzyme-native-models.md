@@ -9,6 +9,14 @@ Use this path when you need compiled automatic derivatives and can use the pinne
 nightly toolchain. Ordinary analytic models do not need Enzyme. The
 [modeling guide](modeling.md) is a simpler place to start.
 
+On the June 23 pinned compiler, nested Enzyme differentiation can emit
+`freeing without malloc` while compiling reference matrix and vector scan
+fixtures. Memcheck confirmed leaked compiler-owned tape allocations during HVP
+and third-derivative evaluation in those fixtures. Use native HVPs for repeated
+curvature evaluation on the affected models where a native route is available.
+On Linux, set `ALEA_ENZYME_MEMCHECK=1` when running `tools/ci/autodiff.sh` with
+Valgrind on `PATH` to reproduce the leak in the generated test suite.
+
 Built-in scalar/vector Normal and native Gaussian/logit/Poisson regression primitives provide
 trusted first-order score rules. Source export composes those scores with the
 graph and chart pullbacks instead of asking Enzyme to differentiate their scalar
@@ -24,8 +32,8 @@ derivatives still differentiate the original scalar primal with Enzyme.
 Frozen native batch descriptors and mutable workspaces are initialized once per
 generated target and retained in its owned first-order context. Target-setup heap
 allocation and that context's memory are **not** included in the fixed source
-float-arena count. Repeated evaluations reuse only that target's workspace. Changing data
-requires regenerating the module, as with other source-specialized constants.
+float-arena count. Repeated evaluations reuse only that target's workspace. Frozen
+export requires regenerating the module when the bound data change.
 No measured speedup follows merely from selecting this lowering.
 
 `SourceRule::gradient` returns a `SourceGradient` body and optional `SourceState`
@@ -68,6 +76,47 @@ text inside a leaf cannot select another derivative route. Core integration uses
 separate first-order and score-admission helpers. Each retained factor keeps its
 trusted score, explicit tensor pullback, or compiler route. Qualified curvature
 uses the original compiler primal after first-order admission.
+
+Use `SourceRequest::first(mode)` for an eligible model that connects whole-value
+regions. The compiled target can combine a matrix predictor, typed observation
+terms, an ordered sum, and scalar factors in one evaluation. Each region uses
+the existing checked forward code and re-evaluates its local primal when its
+pullback runs. Whole-value export supports value and first order. Opaque callbacks
+and binding preparation require native execution, which also provides the model's
+reporting interfaces. Source captures the current immutable binding.
+
+### Bind data after compiling
+
+`codegen::structural_source` emits Rust for a fixed-shape whole-value model
+with named real tensor data leaves. Declare each leaf with `RegionBuilder::data`
+and pass it into the model with a zero-argument `call_region`. The source
+exporter keeps those leaf values out of the compiled artifact. Supply a build
+identity that covers the target, toolchain, flags, dependencies and selected
+provider versions when generating the module.
+
+After including the generated module, bind the data by name and row-major
+shape. For example, an artifact with a three-row design and response exposes
+these calls:
+
+```rust,ignore
+let binding = fitted::bind(&[
+    ("design", &[3, 2], &design),
+    ("response", &[3], &response),
+])?;
+let chain_target = fitted::target(&binding)?;
+```
+
+Bind a second dataset with the same schema to reuse the compiled artifact.
+Each target owns its evaluation state and shares immutable prepared arrays.
+A failed bind leaves earlier targets usable. The artifact exposes its identity
+for reuse within a matching build configuration, and each binding exposes a
+digest of the admitted values and the preparation contract. Changes to shape
+or layout require a new specialization.
+
+This route covers value and explicit first order. Named data inside a region
+or scalar callbacks require frozen export if they have source rules. Law
+constants remain in the source. Native evaluation can still use other
+preparation recipes. The existing `codegen::source` keeps its frozen-data API.
 
 ## A complete small project
 

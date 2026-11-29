@@ -6,6 +6,12 @@ use std::num::NonZeroUsize;
 pub(super) enum Step {
     Nodes(Range<usize>),
     Fused(Group),
+    #[cfg(alea_l42_joint)]
+    RowSum {
+        rows: usize,
+        sum: usize,
+        joint: Option<Box<AffineJoint>>,
+    },
     #[cfg(any(alea_l42_joint, test))]
     Joint(Box<Joint>),
 }
@@ -46,7 +52,7 @@ impl Schedule {
     }
 }
 
-const REFERENCE_TILE_WIDTH: NonZeroUsize = NonZeroUsize::new(256).unwrap();
+pub(super) const REFERENCE_TILE_WIDTH: NonZeroUsize = NonZeroUsize::new(256).unwrap();
 
 /// The finite set of widths used to qualify a terminal joint group.
 #[cfg(any(alea_l42_joint, test))]
@@ -163,6 +169,17 @@ fn pointwise(
 }
 
 pub(super) fn schedule(p: &Plan, native: bool) -> Vec<Step> {
+    #[cfg(alea_l42_joint)]
+    if native && let Some(rows) = affine_row_sum(p) {
+        return vec![
+            Step::Nodes(0..rows.node),
+            Step::RowSum {
+                rows: rows.node,
+                sum: p.output.node,
+                joint: rows.joint.map(Box::new),
+            },
+        ];
+    }
     let mut steps = Vec::new();
     let mut uses = None;
     let (mut i, mut plain) = (0, 0);
@@ -250,6 +267,177 @@ pub(super) fn schedule(p: &Plan, native: bool) -> Vec<Step> {
         steps.push(Step::Nodes(plain..p.nodes.len()));
     }
     steps
+}
+
+#[cfg(alea_l42_joint)]
+struct AffineRows {
+    node: usize,
+    joint: Option<AffineJoint>,
+}
+
+#[cfg(alea_l42_joint)]
+fn affine_row_sum(p: &Plan) -> Option<AffineRows> {
+    use lowering::Operation as O;
+    let node = |value: Value| p.facts.lowered.call(value.node);
+    let owner = |mut value: Value| {
+        while let Some(alias) = node(value)?.alias() {
+            value = alias;
+        }
+        Some(value)
+    };
+    let O::Sum(input) = node(p.output)?.operation(&p.nodes) else {
+        return None;
+    };
+    let rows = input.value;
+    if rows.node + 1 != p.output.node {
+        return None;
+    }
+    let block = p.nodes[rows.node].native_block()?;
+    if !block.supports_ordered_row_sum() {
+        return None;
+    }
+    let predictor = block.arguments()[0];
+    let [n] = p.nodes[predictor.node].shape.axes() else {
+        return None;
+    };
+    let matrix = owner(predictor)?;
+    let O::Matrix(design, beta, calls) = node(matrix)?.operation(&p.nodes) else {
+        return None;
+    };
+    let (m, k, width) = calls.primal.dimensions;
+    if m != *n || k == 0 || width != 1 || m != p.nodes[rows.node].shape.elements {
+        return None;
+    }
+    let design = owner(design)?;
+    if !matches!(
+        node(design)?.operation(&p.nodes),
+        O::Data(_) | O::Constant(_)
+    ) || !matches!(node(owner(beta)?)?.operation(&p.nodes), O::Input(_))
+    {
+        return None;
+    }
+    let joint =
+        (!calls.kernel.is_accelerated() && p.inputs.len() == 1 && p.dimension == k).then(|| {
+            AffineJoint {
+                domain: LoopDomain {
+                    end: m,
+                    tile: REFERENCE_TILE_WIDTH,
+                },
+                design: design.node,
+                full: lowering::MatrixCalls::new(
+                    (m.min(REFERENCE_TILE_WIDTH.get()), k, 1),
+                    calls.kernel,
+                ),
+                tail: lowering::MatrixCalls::new(
+                    (m % REFERENCE_TILE_WIDTH.get(), k, 1),
+                    calls.kernel,
+                ),
+            }
+        });
+    Some(AffineRows {
+        node: rows.node,
+        joint,
+    })
+}
+
+#[cfg(alea_l42_joint)]
+impl Schedule {
+    pub(super) fn affine_joint(&self) -> Option<(usize, &AffineJoint)> {
+        match self.materialized.last()? {
+            Step::RowSum {
+                rows,
+                joint: Some(step),
+                ..
+            } => Some((*rows, step)),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(alea_l42_joint)]
+pub(super) struct AffineJoint {
+    domain: LoopDomain,
+    design: usize,
+    full: lowering::MatrixCalls,
+    tail: lowering::MatrixCalls,
+}
+
+#[cfg(alea_l42_joint)]
+impl AffineJoint {
+    pub(super) fn spans(&self) -> (usize, usize) {
+        let width = self.full.primal.dimensions.0;
+        (1 + 2 * width, width)
+    }
+
+    #[inline(never)]
+    pub(super) fn run(
+        &self,
+        binding: &BoundProgram,
+        site: usize,
+        x: &[f64],
+        seed: Option<f64>,
+        scratch: (&mut [f64], &mut [f64], &mut [f64]),
+    ) -> Result<(), E> {
+        let (values, scores, gradient) = scratch;
+        let (total, rest) = values.split_at_mut(1);
+        let (eta, rows) = rest.split_at_mut(scores.len());
+        let plan = &binding.plan;
+        let fixed = match &plan.nodes[self.design].op {
+            Op::Data(j) => &binding.data[*j],
+            Op::Constant(values) => values,
+            _ => unreachable!("checked immutable design"),
+        };
+        let law = plan.nodes[site].native_block().expect("checked row law");
+        let mut sum = CompensatedSum::default();
+        gradient.fill(0.);
+        for range in self.domain.tiles() {
+            let count = range.len();
+            let calls = if count == scores.len() {
+                &self.full
+            } else {
+                &self.tail
+            };
+            let k = calls.primal.dimensions.1;
+            let design = &fixed[range.start * k..range.end * k];
+            let eta = &mut eta[..count];
+            let rows = &mut rows[..count];
+            let scores = &mut scores[..count];
+            kernels::matmul_forward(design, x, eta, calls);
+            if first_nonfinite(eta).is_some() {
+                return Err(E::Numerical);
+            }
+            law.row_tile(range.start, eta, rows, scores)?;
+            for &row in rows.iter() {
+                sum.add(row);
+            }
+            if let Some(seed) = seed {
+                // Sum and registered VJP each add into initially clear lanes.
+                for score in scores.iter_mut() {
+                    *score = 0. + (0. + seed) * *score;
+                }
+                if first_nonfinite(scores).is_some() {
+                    return Err(E::Numerical);
+                }
+                kernels::matmul_reverse(
+                    kernels::Pullback {
+                        a: design,
+                        r: x,
+                        seeds: scores,
+                        adjoints: gradient,
+                        starts: (0, 0),
+                        active: (false, true),
+                    },
+                    calls,
+                );
+            }
+        }
+        let result = sum.total();
+        if !result.is_finite() || first_nonfinite(gradient).is_some() {
+            return Err(E::Numerical);
+        }
+        total[0] = result;
+        Ok(())
+    }
 }
 
 // Tile scheduling retains vector loops/dispatch per block, never an interpreted

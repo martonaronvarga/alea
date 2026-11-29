@@ -18,18 +18,18 @@
     },
     "alea-autodiff": {
       "file": "alea-autodiff.txt",
-      "items": 82,
-      "sha256": "c3bf0ce86c3f405f6ea2cd0b5bbd5d27cfe62055a1c4a992b540321696f951e3"
+      "items": 83,
+      "sha256": "bd9a4bf9e608602befb72fe00a3685c9cfe8b61af343c45a6d5b9ca379fc1dff"
     },
     "alea-core": {
       "file": "alea-core.txt",
-      "items": 2019,
-      "sha256": "057225397c52bd6324911fd67983412f729e6fbd6884794446cd17d30b7a86fa"
+      "items": 2032,
+      "sha256": "da1ad6e0a7c92603ffdda5e3e59379033d39e954886c1a84e56abd21128892d5"
     },
     "alea-distributions": {
       "file": "alea-distributions.txt",
-      "items": 4851,
-      "sha256": "4270cd80b02310c33cb5743bf081b2a077d6867cae2b569611f28fc468b98042"
+      "items": 4895,
+      "sha256": "d2fb75b9f9c70ecd52bb99a47796e67f0910cd1b88eafa5f55c32a0902b573de"
     },
     "alea-ffi": {
       "file": "alea-ffi.txt",
@@ -202,8 +202,8 @@
     },
     "alea-distributions+faer": {
       "file": "alea-distributions+faer.txt",
-      "items": 4926,
-      "sha256": "921b2d8908dde0c71bfebec8fc69530a2893c9f0ecbe7d6eeaa8004227cf9a78"
+      "items": 4970,
+      "sha256": "826cd376e907c33abe588c7fdd59cd465d17bdc7155671f2dacc219de45509ef"
     },
     "alea-math+faer": {
       "file": "alea-math+faer.txt",

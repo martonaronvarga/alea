@@ -19,6 +19,8 @@ mod blocks;
 mod curvature;
 mod factors;
 mod inputs;
+mod likelihood;
+pub(super) use likelihood::ErasedSamplingPreparation;
 mod pointwise;
 mod prepare;
 mod primitives;
@@ -30,6 +32,12 @@ pub use batch::{BatchLikelihood, BatchUnit};
 pub use curvature::NativeCurvature;
 pub use factors::{FactorMetadata, FactorRole};
 pub use inputs::ScalarInput;
+#[doc(hidden)]
+pub use likelihood::{
+    AffineOffset, AffinePredictor, BoundedLikelihoodEvaluation, LikelihoodInputs,
+    LikelihoodSamplingPreparation, LikelihoodSamplingRequest, LikelihoodScalar,
+    PreparedLikelihoodSampling, likelihood_within_budget,
+};
 pub use pointwise::{PointwiseError, PointwiseLikelihood, PredictiveUnit};
 pub use primitives::{
     ArgumentShape, BatchEvaluator, BatchRule, GraphNode, NativeEvaluator, NativeRules,
@@ -39,6 +47,8 @@ pub use primitives::{
 };
 
 pub use scope::ModelScope;
+#[doc(hidden)]
+pub use source::StructuralSource;
 pub use source::{
     CurvatureRoute, DerivativeOrder, DerivativeSource, FirstOrderSource, FloatWorkspace,
     SourceMode, SourceProgram, SourceRequest,
@@ -806,10 +816,12 @@ impl ModelDefinition {
             return Err(AssemblyError::ForeignHandle);
         }
         let (reverse, dynamic) = reverse::Plan::new(&self.nodes);
+        let likelihoods = likelihood::discover(binding, &dynamic);
         Ok(Executable {
             binding: binding.clone(),
             reverse,
             dynamic,
+            likelihoods,
             identity: next_value_owner(),
             active_nodes: None,
             active_factors: None,
@@ -839,6 +851,7 @@ pub struct Executable {
     identity: u64,
     reverse: reverse::Plan,
     dynamic: Vec<bool>,
+    likelihoods: likelihood::Candidates,
     active_nodes: Option<Vec<bool>>,
     active_factors: Option<Vec<usize>>,
     selection: factors::Selection,
@@ -857,6 +870,7 @@ pub struct EvaluationContext {
     identity: u64,
     epoch: u64,
     ready: Option<u64>,
+    isolated_likelihood: Option<Box<likelihood::Evaluation>>,
     work: PlanWorkspace,
 }
 
@@ -895,22 +909,23 @@ impl Executable {
     }
 
     fn context_with_region_views(&self, inline_views: bool) -> EvaluationContext {
+        self.context_for_execution(inline_views, true)
+    }
+
+    fn context_for_execution(&self, inline_views: bool, regions: bool) -> EvaluationContext {
         let mut blocks = Vec::new();
         for (index, node) in self.nodes.iter().enumerate() {
             if let Op::Region(call) = node {
                 blocks.push(
-                    self.active_nodes
-                        .as_ref()
-                        .is_none_or(|a| a[index])
-                        .then(|| {
-                            call.workspace(
-                                &self.nodes,
-                                &self.dynamic,
-                                &self.binding.regions[call.slot],
-                                &blocks,
-                                inline_views,
-                            )
-                        }),
+                    (regions && self.active_nodes.as_ref().is_none_or(|a| a[index])).then(|| {
+                        call.workspace(
+                            &self.nodes,
+                            &self.dynamic,
+                            &self.binding.regions[call.slot],
+                            &blocks,
+                            inline_views,
+                        )
+                    }),
                 );
             }
         }
@@ -927,6 +942,7 @@ impl Executable {
             identity: next_value_owner(),
             epoch: 0,
             ready: None,
+            isolated_likelihood: None,
             work: PlanWorkspace {
                 blocks,
                 callbacks: self
@@ -1018,10 +1034,20 @@ impl Executable {
         self.check_context(context)?;
         context.ready = None;
         context.epoch = context.epoch.checked_add(1).ok_or(AssemblyError::Empty)?;
-        let value = if self.active_nodes.is_some() {
-            self.evaluate_selected::<true>(q, &mut context.work)?
-        } else {
-            self.evaluate_selected::<false>(q, &mut context.work)?
+        let value = match context.isolated_likelihood.as_ref().and_then(|evaluate| {
+            let gradient = &mut context.work.gradient;
+            if q.len() != gradient.len() || q.iter().any(|value| !value.is_finite()) {
+                return None;
+            }
+            gradient.fill(0.);
+            evaluate(q, gradient)
+                .filter(|value| value.is_finite() && gradient.iter().all(|score| score.is_finite()))
+        }) {
+            Some(value) => value,
+            None if self.active_nodes.is_some() => {
+                self.evaluate_selected::<true>(q, &mut context.work)?
+            }
+            None => self.evaluate_selected::<false>(q, &mut context.work)?,
         };
         context.ready = Some(context.epoch);
         Ok(PreparedEvaluation {
@@ -1246,6 +1272,15 @@ impl Executable {
         q: &[f64],
         work: &mut PlanWorkspace,
     ) -> Result<(), AssemblyError> {
+        self.forward_with_cut::<FILTERED, false>(q, work, &[])
+    }
+
+    fn forward_with_cut<const FILTERED: bool, const CUT: bool>(
+        &self,
+        q: &[f64],
+        work: &mut PlanWorkspace,
+        removed: &[bool],
+    ) -> Result<(), AssemblyError> {
         let PlanWorkspace {
             values,
             locals,
@@ -1259,7 +1294,9 @@ impl Executable {
             preparation.begin_evaluation();
         }
         for (i, op) in self.nodes.iter().enumerate() {
-            if FILTERED && !self.active_nodes.as_ref().expect("selected graph")[i] {
+            if (FILTERED && !self.active_nodes.as_ref().expect("selected graph")[i])
+                || (CUT && removed[i])
+            {
                 continue;
             }
             values[i] = match op {

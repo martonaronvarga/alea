@@ -3048,3 +3048,145 @@ qualified model suite to meet independent value/score and reference-posterior
 checks, useful latency and workspace budgets, allocation-free retained hot
 paths where promised, and a real research workflow. Keep research-only
 scheduling, curvature and acceleration on their separate entry gates.
+
+## L6.2 isolated Gaussian square-root reuse crossover
+
+ELTE job 2784647 completed seven adjacent, alternating pairs on the
+exclusive hpc2019 allocation cn18-40, a KVM guest exposing a Xeon Gold
+6240. Timing was pinned to one CPU with one numerical-library thread.
+Both source builds used the same native CPU flags and pinned Rust
+nightly, with the same sealed dependencies and data. The guest CPU
+frequency policy was unverified. Input and binary hashes verified.
+All 28 cells completed with 238 estimates and 20 Criterion samples
+per estimate.
+
+The six cases construct one authored affine Normal likelihood and a
+scalar positive scale. Both target routes use the same bound graph,
+chart and five fixed points. Each timed point passed the absolute
+and relative 1e-8 budgets for the mapped density and every score.
+The preflight matched the candidate's output to the independently
+mapped compressed value and scores and distinguished that output
+from authored fallback by its bits. The benchmark times the complete
+sampling density and gradient, including the numerical and chart gates.
+Setup includes target construction and drop after executable binding.
+The results do not include model construction, NUTS, or reuse across
+different bindings.
+
+| Coefficients | Rows | Setup authored / compressed (µs) | Steady authored / compressed (µs per call) | Paired speed ratio [95% interval] | Crossover calls [95% interval] |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 256 | 5.28 / 91.98 | 20.85 / 1.99 | 10.46 [10.38, 10.53] | 5 [5, 6] |
+| 2 | 2,048 | 19.26 / 712.09 | 159.27 / 1.99 | 79.76 [79.36, 80.53] | 5 [5, 5] |
+| 2 | 8,192 | 68.35 / 2,470.90 | 661.72 / 2.00 | 331.23 [329.24, 331.92] | 4 [4, 4] |
+| 8 | 256 | 8.23 / 528.28 | 29.50 / 5.84 | 5.06 [5.03, 5.10] | 23 [22, 23] |
+| 8 | 2,048 | 37.72 / 3,800.34 | 240.82 / 5.84 | 41.02 [38.99, 41.93] | 17 [16, 17] |
+| 8 | 8,192 | 146.46 / 14,549.78 | 979.81 / 5.84 | 167.45 [167.27, 169.02] | 15 [15, 15] |
+
+Setup and steady columns are medians across run-level Criterion medians.
+The speed ratio and intervals use paired bootstrap medians. Crossover
+uses the excess setup divided by the steady savings, computed and
+rounded up separately in each pair. The intervals describe this set of
+paired runs. They do not characterize other clock policies or hosts.
+
+A separate stock-build comparison used the sealed pre-L6.2 L4.5 joint
+snapshot and the current source, with the research joint-tile flag
+disabled in both. These controls compare executable performance.
+They do not attribute movement to a particular source change.
+
+| Stock control | Paired entry/current ratio [95% interval] |
+| --- | ---: |
+| Scalar Radon | 0.976 [0.966, 0.994] |
+| Batched Normal funnel | 1.010 [1.005, 1.015] |
+| Compensated 8×8 GEMM | 1.054 [1.051, 1.055] |
+| Faer 8×8 GEMM | 0.995 [0.993, 0.998] |
+| Scalar tape | 1.017 [1.016, 1.018] |
+
+Radon is about 2.5% slower by the paired median and its interval crosses
+the 3% review band. This is a stock-control movement with unresolved
+attribution. The two- and eight-coefficient results support a reuse
+policy for the measured isolated shapes and budget. Other shapes,
+arithmetic policies, priors, data-dependent declines, and the final
+automatic-selection build need their own qualification. Selection
+was explicit for this cohort.
+
+### Exact automatic-selection build
+
+ELTE job 2784648 reran the same seven-pair protocol on cn18-40 with
+the new automatic target constructor. It completed in 7m52s with all
+28 cells and 238 estimates. All hashes and 30 route witnesses passed.
+The timed request supplied a forecast of 128 calls and the same
+absolute and relative 1e-8 budgets. Short forecasts and stricter
+budgets returned authored bits in the untimed preflight.
+
+| Coefficients | Rows | Steady authored / automatic (µs per call) | Paired speed ratio [95% interval] | Paired median crossover / policy minimum |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 256 | 21.03 / 1.98 | 10.62 [10.54, 10.69] | 5 / 7 |
+| 2 | 2,048 | 160.46 / 1.98 | 81.30 [80.64, 81.34] | 5 / 6 |
+| 2 | 8,192 | 668.45 / 1.99 | 336.55 [335.75, 337.30] | 4 / 5 |
+| 8 | 256 | 28.82 / 5.84 | 4.93 [4.92, 4.98] | 23 / 24 |
+| 8 | 2,048 | 228.15 / 5.85 | 39.04 [38.13, 40.46] | 17 / 19 |
+| 8 | 8,192 | 973.00 / 5.85 | 165.85 [165.24, 166.87] | 15 / 16 |
+
+All 42 paired crossovers were at or below their policy minimum. The
+compressed setup and drop took 91.91 µs to 14.62 ms across these shapes.
+Complete setup, raw crossover counts and uncertainty are retained in
+the paired evidence.
+
+| Exact-build stock control | Paired entry/current ratio [95% interval] |
+| --- | ---: |
+| Scalar Radon | 1.043 [0.995, 1.087] |
+| Batched Normal funnel | 1.038 [1.016, 1.042] |
+| Compensated 8×8 GEMM | 1.071 [1.062, 1.079] |
+| Faer 8×8 GEMM | 1.018 [1.008, 1.039] |
+| Scalar tape | 1.069 [1.055, 1.072] |
+
+The earlier Radon slowdown did not repeat. The exact-build interval
+includes parity and does not establish a Radon speedup. The shared
+host frequency policy remained unverified. Automatic selection is
+qualified for this scoped reuse-aware constructor. The observed
+crossover applies to the admitted points on the measured shapes,
+and a workload with frequent numerical declines can lose that benefit.
+
+## L6.3 grouped Gaussian posterior reuse crossover
+
+The reference fixture has 8,192 rows, two fixed coefficients, four unequal
+random-intercept groups, a positive residual scale and four scalar Normal
+effect priors. The five fixed states passed the same absolute and relative
+`1e-8` budgets for the density and all unconstrained scores, and their bits
+distinguished the grouped route from authored fallback. A 1,023-call
+forecast used authored evaluation. The timed grouped route used the
+1,024-call forecast in the reuse-aware constructor.
+
+ELTE job 2784650 completed on exclusive node cn18-40 in 6m37s.
+Seven alternating pairs compared authored and grouped execution in the
+same binary. The sealed pre-increment and candidate binaries supplied
+paired stock controls. All 28 cells and 98 estimates completed with
+20 samples each. The guest clock policy remained unverified.
+
+| Grouped fixture | Authored | Grouped |
+| --- | ---: | ---: |
+| Setup and drop | 0.102 ms | 4.251 ms |
+| Steady value and gradient | 780.42 µs | 8.44 µs |
+
+The paired steady speed ratio was **92.56×** with a 95% paired bootstrap
+interval of **[92.19, 93.10]**. The crossover was six calls in every pair.
+The reuse policy keeps the predeclared conservative horizon of 1,024
+calls for this shape. It limits the retained graph to 64 nodes and five
+factors, requires seven constrained scalars and the reference matrix
+policy, and applies the declared numeric budgets at each point.
+
+| Stock control | Paired entry/current ratio [95% interval] |
+| --- | ---: |
+| Scalar Radon | 1.021 [1.002, 1.027] |
+| Batched Normal funnel | 1.098 [1.091, 1.100] |
+| Compensated 8×8 GEMM | 0.987 [0.983, 0.989] |
+| Faer 8×8 GEMM | 0.985 [0.976, 0.987] |
+| Scalar tape | 1.029 [1.029, 1.031] |
+
+The two small GEMM controls were slower by about 1–2%, within the 5%
+admission band. These are stock executable comparisons. The grouped
+speed ratio describes the admitted fixed points of this fixture. Frequent
+pointwise fallback can reduce the gain. This cohort measured value and
+gradient evaluation and setup, with no sampling-time or other-shape
+qualification. Job 2784649 failed before timing due to shell syntax.
+The sealed sources, per-pair results and exact commands are recorded
+in `.agent/l63-execution/`.

@@ -5,6 +5,36 @@ use lowering::Operation;
 use std::fmt::Write;
 
 impl BoundProgram {
+    pub(in crate::model) fn source_data_leaf(&self) -> Option<(&str, &Shape)> {
+        let p = &self.plan;
+        if p.nodes.len() == 1
+            && p.inputs.is_empty()
+            && let Op::Data(index) = p.nodes[p.output.node].op
+        {
+            let data = &p.data[index];
+            return Some((&data.name, &data.shape));
+        }
+        None
+    }
+
+    pub(in crate::model) fn has_named_source_data(&self) -> bool {
+        !self.plan.data.is_empty()
+            || self.plan.nodes.iter().any(|node| match &node.op {
+                Op::Cond(c) => c.yes.has_named_source_data() || c.no.has_named_source_data(),
+                Op::Scan(s) => s.steps != 0 && s.body.has_named_source_data(),
+                _ => false,
+            })
+    }
+
+    pub(in crate::model) fn supports_source(&self) -> bool {
+        registration::missing_source(&self.plan).is_none()
+    }
+
+    pub(in crate::model) fn region_source(&self, name: &str) -> (String, usize) {
+        let work = self.plan.source_slots - self.output_shape().elements;
+        (self.function_source(name), work)
+    }
+
     /// Emits `tensor_region(x: &[f64; D], valid: &mut bool) -> [f64; N]`.
     /// Set `valid=true` before calling; failures set it false, including for empty
     /// results. Data are frozen from THIS binding. Rebinding requires regenerating

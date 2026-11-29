@@ -6,6 +6,52 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=models.rs");
     println!("cargo:rerun-if-changed=build.rs");
     let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?);
+    let compiler = std::process::Command::new(std::env::var_os("RUSTC").ok_or("missing RUSTC")?)
+        .arg("-vV")
+        .output()?;
+    assert!(
+        compiler.status.success(),
+        "failed to identify the source compiler"
+    );
+    let build_identity = format!(
+        "{:?}\n{:?}\n{:?}\n{}\n{}\n{}\n{}",
+        std::env::var("TARGET")?,
+        std::env::var("PROFILE")?,
+        std::env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default(),
+        String::from_utf8(compiler.stdout)?,
+        cfg!(feature = "faer"),
+        cfg!(feature = "openblas"),
+        include_str!("Cargo.lock"),
+    );
+    let structural =
+        models::structural_normal(&models::STRUCTURAL_DESIGN, &models::STRUCTURAL_RESPONSE)?;
+    let rebound =
+        models::structural_normal(&models::STRUCTURAL_DESIGN_B, &models::STRUCTURAL_RESPONSE_B)?;
+    std::fs::write(output.join("structural_build_id.txt"), &build_identity)?;
+    std::fs::write(
+        output.join("structural_frozen.rs"),
+        alea::autodiff::codegen::source(&structural, SourceRequest::first(SourceMode::Density))?,
+    )?;
+    for (mode, file) in [
+        (SourceMode::Density, "structural_density.rs"),
+        (SourceMode::Objective, "structural_objective.rs"),
+    ] {
+        let source = alea::autodiff::codegen::structural_source(
+            &structural,
+            SourceRequest::first(mode),
+            &build_identity,
+        )?;
+        assert_eq!(
+            source,
+            alea::autodiff::codegen::structural_source(
+                &rebound,
+                SourceRequest::first(mode),
+                &build_identity,
+            )?,
+            "runtime values must not change the artifact",
+        );
+        std::fs::write(output.join(file), source)?;
+    }
     for (name, model) in models::all()? {
         // Resolve every provider/order cell before any source artifact is written.
         // An explicit compiler route cannot override an unqualified provider.

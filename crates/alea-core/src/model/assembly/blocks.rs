@@ -10,6 +10,7 @@ pub(super) struct Call {
     pub binding: BoundProgram,
     pub slot: usize,
     pub preparation: Option<prepare::BlockRule>,
+    pub(super) parameter_pack: bool,
     input_view: bool,
 }
 
@@ -209,6 +210,7 @@ impl ModelBuilder {
             binding,
             slot,
             preparation: None,
+            parameter_pack: false,
         }))))
     }
 
@@ -321,33 +323,39 @@ impl ModelBuilder {
         if expressions.len() != shape.elements() {
             return Err(E::Shape);
         }
-        self.register_block(
-            expressions,
-            (),
-            BlockRules {
-                preparation: None,
-                inputs: vec![
-                    BlockType {
-                        dtype: ElementType::Real,
-                        shape: Shape::scalar()
-                    };
-                    expressions.len()
-                ],
-                output: shape,
-                workspace: |_| (),
-                heap_bytes: 0,
-                forward: |_, inputs, out, _| {
-                    for (i, slot) in out.iter_mut().enumerate() {
-                        *slot = inputs.real(i)?[0];
-                    }
-                    Ok(())
+        let value = self.region_operation(expressions, |region, arguments| {
+            region.register_source_pack(
+                arguments,
+                BlockRules {
+                    preparation: None,
+                    inputs: vec![
+                        BlockType {
+                            dtype: ElementType::Real,
+                            shape: Shape::scalar()
+                        };
+                        expressions.len()
+                    ],
+                    output: shape,
+                    workspace: |_| (),
+                    heap_bytes: 0,
+                    forward: |_, inputs, out, _| {
+                        for (i, slot) in out.iter_mut().enumerate() {
+                            *slot = inputs.real(i)?[0];
+                        }
+                        Ok(())
+                    },
+                    vjp: Some(|_, _, _, seed, scores, _| {
+                        scores.copy_from_slice(seed);
+                        Ok(())
+                    }),
                 },
-                vjp: Some(|_, _, _, seed, scores, _| {
-                    scores.copy_from_slice(seed);
-                    Ok(())
-                }),
-            },
-        )
+            )
+        })?;
+        let Op::Region(call) = &mut self.nodes[value.node] else {
+            unreachable!("vector packing is a region");
+        };
+        call.parameter_pack = true;
+        Ok(value)
     }
 
     fn region_operation(

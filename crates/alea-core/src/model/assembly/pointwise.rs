@@ -185,7 +185,7 @@ impl PointwiseLikelihood {
         })
     }
 
-    /// Partitions explicitly lowered conditional batch rows into predictive units.
+    /// Partitions explicitly lowered batch entries into predictive units.
     /// `rows[i]` identifies the rows summed for `units[i]`. Every batch row must
     /// occur exactly once; factor labels must agree with the assigned rows.
     /// Observation IDs and conditioning remain caller declarations, not inferred

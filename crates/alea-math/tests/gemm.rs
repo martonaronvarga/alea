@@ -128,12 +128,11 @@ fn matrix_requests_never_relax_arithmetic_or_mutate_thread_policy() {
             }
         }
     }
-    for provider in [MatrixProvider::Faer, MatrixProvider::Blas] {
+    for (provider, available) in [
+        (MatrixProvider::Faer, cfg!(feature = "faer")),
+        (MatrixProvider::Blas, cfg!(feature = "openblas")),
+    ] {
         let request = MatrixRequest::standard(provider);
-        let available = match provider {
-            MatrixProvider::Faer => cfg!(feature = "faer"),
-            _ => cfg!(feature = "openblas"),
-        };
         match request.resolve() {
             Ok(plan) => {
                 assert!(available);

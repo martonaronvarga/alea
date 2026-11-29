@@ -28,6 +28,7 @@ name = "alea-autodiff"
 version = "0.1.1"
 dependencies = [
  "alea-core",
+ "sha2",
  "thiserror 2.0.21",
  "tracing",
 ]
