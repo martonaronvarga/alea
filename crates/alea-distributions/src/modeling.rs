@@ -1,5 +1,6 @@
 //! Distribution-backed factors for typed model assembly.
 mod builder;
+mod cholesky_normal;
 mod normal;
 mod observations;
 #[doc(hidden)]
@@ -18,6 +19,9 @@ use alea_core::{
     model::assembly::{AssemblyError as E, ModelBuilder, Parameter, Positive, ScalarInput, Value},
 };
 pub use builder::ModelBuilderExt;
+#[doc(hidden)]
+pub use cholesky_normal::CholeskyNormalMatch;
+pub use cholesky_normal::{CholeskyNormalBatch, CholeskyNormalBatchWorkspace};
 pub use normal::{NormalBatch, NormalBatchWorkspace, NormalFactor};
 #[doc(hidden)]
 pub use regression::normal_compression::PreparedReferenceNormal;

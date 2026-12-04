@@ -1,6 +1,6 @@
 //! Native block models and the retained scalar source-reference definition.
 use alea::distributions::{
-    modeling::{continuous, normal},
+    modeling::{ModelBuilderExt, continuous, normal},
     scalar::Cauchy,
 };
 use alea::model::assembly::{AssemblyError as E, ModelBuilder, NativeModel};
@@ -139,6 +139,46 @@ fn normal_block(
 /// Ordinary native block compositions; parameter order matches the Stan models.
 /// Source export is intentionally unsupported for these whole-value calls.
 pub fn native(name: &str, n: usize, k: usize, x: &[f64], y: &[f64]) -> Result<NativeModel, E> {
+    native_model(name, n, k, x, y, CovarianceForm::Composed)
+}
+
+#[allow(dead_code)] // The CLI opts in. Existing conformance callers keep their original models.
+pub fn covariance_cholesky(n: usize, k: usize, x: &[f64], y: &[f64]) -> Result<NativeModel, E> {
+    native_model("covariance", n, k, x, y, CovarianceForm::Cholesky)
+}
+
+enum CovarianceForm {
+    Composed,
+    Cholesky,
+    Typed,
+}
+
+pub fn covariance_typed(x: &[f64], y: &[f64]) -> Result<NativeModel, E> {
+    native_model("covariance", y.len(), 2, x, y, CovarianceForm::Typed)
+}
+
+fn typed_normal_block(
+    b: &mut ModelBuilder,
+    events: Vec<f64>,
+    mean: Value,
+    scale: Value,
+) -> Result<Value, E> {
+    let mut r = b.region();
+    let m = r.input("mean", b.value_shape(mean)?)?;
+    let s = r.input("scale", b.value_shape(scale)?)?;
+    let rows = alea::distributions::modeling::normal_region_observations(&mut r, events, m, s)?;
+    let rows = b.call_region(&[mean, scale], r.compile(rows)?.bind(&[])?)?;
+    b.sum_value(rows)
+}
+
+fn native_model(
+    name: &str,
+    n: usize,
+    k: usize,
+    x: &[f64],
+    y: &[f64],
+    covariance: CovarianceForm,
+) -> Result<NativeModel, E> {
     if n == 0 || y.len() != n || n.checked_mul(k) != Some(x.len()) {
         return Err(E::Shape);
     }
@@ -203,6 +243,15 @@ pub fn native(name: &str, n: usize, k: usize, x: &[f64], y: &[f64]) -> Result<Na
             let prior = normal(&mut b, p, 0., sd)?;
             b.prior(name, prior)?;
         }
+        if matches!(covariance, CovarianceForm::Cholesky) {
+            b.multivariate_normal_cholesky_likelihood(
+                "paired observations",
+                x,
+                &[mu0.expr(), mu1.expr()],
+                &[s0.expr(), loading.expr(), s1.expr()],
+            )?;
+            return b.compile();
+        }
         let log_s0 = b.log(s0)?;
         let negative = b.multiply(log_s0, -1.)?;
         let inverse = b.exp(negative)?;
@@ -214,9 +263,13 @@ pub fn native(name: &str, n: usize, k: usize, x: &[f64], y: &[f64]) -> Result<Na
         let delta = binary(&mut b, B::Add, data, negative_mu0)?;
         let scaled = binary(&mut b, B::Multiply, delta, slope)?;
         let mean = binary(&mut b, B::Add, mu1.expr(), scaled)?;
-        let first = normal_block(&mut b, a, mu0.expr(), s0.expr())?;
+        let observe = match covariance {
+            CovarianceForm::Typed => typed_normal_block,
+            _ => normal_block,
+        };
+        let first = observe(&mut b, a, mu0.expr(), s0.expr())?;
         b.likelihood("first coordinate", first)?;
-        let second = normal_block(&mut b, c, mean, s1.expr())?;
+        let second = observe(&mut b, c, mean, s1.expr())?;
         b.likelihood("second conditional", second)?;
     } else {
         return Err(E::Shape);

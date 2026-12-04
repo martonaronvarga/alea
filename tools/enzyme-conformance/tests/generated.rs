@@ -1496,3 +1496,97 @@ fn tail_and_empty_rank_three_maps_match_dense_polynomials_on_both_source_routes(
     case!(tensor_broadcast_empty, true);
     case!(tensor_checkpoint_broadcast_empty, true);
 }
+
+#[test]
+fn structural_affine_logit_replays_the_same_artifact_and_authored_rows() {
+    use alea::autodiff::codegen::structural_source;
+    use alea::model::assembly::{AssemblyError, DerivativeOrder, SourceMode};
+    use generated::structural_logit as artifact;
+
+    let shapes = &[models::AFFINE_LOGIT_ROWS, 2];
+    let design_a = models::affine_logit_design(false);
+    let design_b = models::affine_logit_design(true);
+    let bind = |x: &[f64]| artifact::bind(&[("design", shapes, x)]).unwrap();
+    let a = bind(&design_a);
+    let b = bind(&design_b);
+    assert_ne!(a.digest(), b.digest());
+    assert_eq!(a.digest(), bind(&design_a).digest());
+    assert!(matches!(
+        artifact::bind(&[("design", &[2, models::AFFINE_LOGIT_ROWS], &design_a)]),
+        Err(AssemblyError::Shape)
+    ));
+    assert!(matches!(
+        artifact::composition::objective(&a),
+        Err(AssemblyError::ContextMismatch)
+    ));
+
+    for (design, data) in [(&design_a, &a), (&design_b, &b)] {
+        let model = models::structural_logit(design, false, false).unwrap();
+        let authored = model.executable().clone().into_target().unwrap();
+        let compiled = artifact::target(data).unwrap();
+        let likelihood = model.batch_likelihood().unwrap();
+        let objective_data = artifact::composition::bind(&[("design", shapes, design)]).unwrap();
+        let objective = artifact::composition::objective(&objective_data).unwrap();
+        let mut rows = vec![0.; models::AFFINE_LOGIT_ROWS];
+        let mut actual = [13., 17.];
+        assert!(compiled.logp_grad(&[f64::MAX; 2], &mut actual).is_err());
+        assert!(actual.iter().all(|value| value.is_nan()));
+        for q in [[0.3, -0.2], [-0.5, 0.7], [40., 1.], [-40., 1.]] {
+            let mut reference = [0.; 2];
+            let expected = authored.logp_grad(&q, &mut reference).unwrap();
+            let value = compiled.logp_grad(&q, &mut actual).unwrap();
+            assert_eq!(value.to_bits(), expected.to_bits());
+            assert_eq!(actual.map(f64::to_bits), reference.map(f64::to_bits));
+            assert_eq!(objective.logp_grad(&q, &mut actual).unwrap(), value);
+            assert_eq!(actual.map(f64::to_bits), reference.map(f64::to_bits));
+            close(artifact::log_density(&q, data).unwrap(), value, 1e-12);
+            likelihood.evaluate(&q, &mut rows).unwrap();
+            let mut independent = [0.; 2];
+            for (i, row) in design.chunks_exact(2).enumerate() {
+                let sign = if i % 3 != 1 { 1. } else { -1. };
+                let margin = sign * (row[0] * q[0] + row[1] * q[1]);
+                let e = (-margin.abs()).exp();
+                close(rows[i], margin.min(0.) - e.ln_1p(), 1e-12);
+                let residual = sign
+                    * if margin >= 0. {
+                        e / (1. + e)
+                    } else {
+                        1. / (1. + e)
+                    };
+                for (g, &x) in independent.iter_mut().zip(row) {
+                    *g += x * residual;
+                }
+                assert_eq!(likelihood.units()[i].factor, "responses");
+                assert_eq!(likelihood.units()[i].row, i);
+            }
+            close(value, rows.iter().sum(), 1e-12);
+            for (g, expected) in actual.into_iter().zip(independent) {
+                close(g, expected, 1e-12);
+            }
+        }
+    }
+
+    let clean = models::structural_logit(&design_a, false, false).unwrap();
+    let different_event = models::structural_logit(&design_a, false, true).unwrap();
+    let shifted = models::structural_logit(&design_a, true, false).unwrap();
+    let first = SourceRequest::first(SourceMode::Density);
+    let value = SourceRequest {
+        order: DerivativeOrder::Value,
+        ..first
+    };
+    let hvp = SourceRequest {
+        order: DerivativeOrder::Hvp,
+        ..first
+    };
+    let emit = |model, request| structural_source(model, request, "affine conformance").unwrap();
+    assert!(emit(&clean, first).contains("fn __affine_likelihood("));
+    assert_ne!(emit(&clean, first), emit(&different_event, first));
+    assert!(!emit(&clean, value).contains("fn __affine_likelihood("));
+    assert!(!emit(&shifted, first).contains("fn __affine_likelihood("));
+    let frozen = alea::autodiff::codegen::source(&clean, first).unwrap();
+    assert!(!frozen.contains("fn __affine_likelihood("));
+    assert!(matches!(
+        structural_source(&clean, hvp, "affine conformance"),
+        Err(AssemblyError::UnqualifiedDerivative { .. })
+    ));
+}

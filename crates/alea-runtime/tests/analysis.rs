@@ -519,14 +519,21 @@ fn replicated_values_obey_the_observed_datatype_without_losing_failed_indices() 
 
 #[test]
 fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
-    use alea_core::model::{
-        assembly::AssemblyError,
-        tensor::{BinaryOp, Shape},
+    use alea_core::{
+        distribution::Sample,
+        model::{
+            assembly::AssemblyError,
+            tensor::{BinaryOp, Shape},
+        },
     };
     use alea_distributions::modeling::{
         normal, normal_region_observations,
-        regression::{PredictionGroup, eliminate_grouped_normal},
+        regression::{
+            GroupedNormalEliminationRequest, GroupedNormalObjective, PredictionGroup,
+            plan_grouped_normal_elimination,
+        },
     };
+    use alea_distributions::scalar::Normal;
     use rand::{SeedableRng, rngs::StdRng};
 
     let shape = |dims: &[usize]| Shape::new(dims.to_vec()).unwrap();
@@ -566,14 +573,54 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
         .unwrap();
     let likelihood = b.sum_value(rows).unwrap();
     b.likelihood("grouped", likelihood).unwrap();
-    let mut priors = Vec::new();
     for (group, &effect) in effects.expressions().iter().enumerate() {
         let prior = normal(&mut b, effect, 0., 2.).unwrap();
         b.prior(&format!("prior {group}"), prior).unwrap();
-        priors.push(prior);
     }
+    let nuisance = b.real("nuisance").unwrap().expr();
+    let nuisance_prior = normal(&mut b, nuisance, 0., 1.).unwrap();
+    b.prior("nuisance prior", nuisance_prior).unwrap();
+    let other_likelihood = b
+        .custom(&[nuisance], |point, gradient| {
+            let residual = -point[0];
+            gradient[0] = residual;
+            Ok(-0.5 * (residual * residual + std::f64::consts::TAU.ln()))
+        })
+        .unwrap();
+    b.likelihood("separate observation", other_likelihood)
+        .unwrap();
     let authored = b.compile().unwrap();
-    let (reduced, descriptor) = eliminate_grouped_normal(&authored, likelihood, &priors).unwrap();
+    let (reduced, descriptor) = plan_grouped_normal_elimination(
+        &authored,
+        GroupedNormalEliminationRequest {
+            objective: GroupedNormalObjective::Posterior,
+            protected_outputs: &[nuisance],
+            max_preparation_work: 12,
+            max_scratch_bytes: 4096,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        reduced
+            .factors()
+            .iter()
+            .map(|factor| factor.name())
+            .collect::<Vec<_>>(),
+        [
+            Some("grouped"),
+            Some("nuisance prior"),
+            Some("separate observation")
+        ]
+    );
+    // The full pointwise report would need a rule for the separate likelihood.
+    assert!(matches!(
+        reduced
+            .executable()
+            .clone()
+            .into_native_model()
+            .batch_likelihood(),
+        Err(AssemblyError::MissingPointwise { .. })
+    ));
     let recompiled = reduced.binding().compile().unwrap();
     assert!(matches!(
         descriptor.recovery(&recompiled),
@@ -581,12 +628,12 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
     ));
     let mut recovery = descriptor.recovery(&reduced).unwrap();
 
-    let q = [0.2];
+    let q = [0.2, 0.6];
     let mut means = [0.; 3];
     let mut variances = [0.; 3];
     recovery.moments(&q, &mut means, &mut variances).unwrap();
     let expected_means = [0., 4. * 1.2 / 9., 0.];
-    let expected_vars = [4. / 5., 4. / 9., 4.];
+    let expected_vars: [f64; 3] = [4. / 5., 4. / 9., 4.];
     let close = |actual: f64, expected: f64| assert!((actual - expected).abs() < 1e-12);
     for i in 0..3 {
         close(means[i], expected_means[i]);
@@ -602,7 +649,7 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
         .unwrap();
     assert_eq!(draw_effects, replay);
     let named = descriptor.named_effects(draw_effects).unwrap();
-    assert_eq!(named.coordinates(), &authored.coordinates()[1..]);
+    assert_eq!(named.coordinates(), &authored.coordinates()[1..4]);
     let groups = [
         PredictionGroup::Existing(1),
         PredictionGroup::Existing(1),
@@ -611,6 +658,36 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
         PredictionGroup::New(17),
     ];
     let mut predictions = [0.; 5];
+    let design = [1., -1., 2., 3., -2.];
+    let mut reference_rng = StdRng::seed_from_u64(226);
+    let sample = |mean, sd, rng: &mut StdRng| Normal::new(mean, sd).unwrap().sample(rng).unwrap();
+    let existing = sample(
+        expected_means[1],
+        expected_vars[1].sqrt(),
+        &mut reference_rng,
+    );
+    let first = sample(q[0] * design[0] + existing, 1., &mut reference_rng);
+    let second = sample(q[0] * design[1] + existing, 1., &mut reference_rng);
+    let new = sample(0., 2., &mut reference_rng);
+    let third = sample(q[0] * design[2] + new, 1., &mut reference_rng);
+    let fourth = sample(q[0] * design[3] + new, 1., &mut reference_rng);
+    let separate = sample(0., 2., &mut reference_rng);
+    let fifth = sample(q[0] * design[4] + separate, 1., &mut reference_rng);
+    recovery
+        .predict(
+            &q,
+            &design,
+            &groups,
+            &mut StdRng::seed_from_u64(226),
+            &mut predictions,
+        )
+        .unwrap();
+    for (actual, expected) in predictions
+        .into_iter()
+        .zip([first, second, third, fourth, fifth])
+    {
+        close(actual, expected);
+    }
     recovery
         .predict(&q, &[0.; 5], &groups, &mut rng, &mut predictions)
         .unwrap();
@@ -655,7 +732,7 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
     let published = (means, variances);
     assert!(
         recovery
-            .moments(&[f64::NAN], &mut means, &mut variances)
+            .moments(&[f64::NAN, q[1]], &mut means, &mut variances)
             .is_err()
     );
     assert_eq!((means, variances), published);
@@ -674,7 +751,13 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
     let mut staged = [29.; 2];
     assert!(
         recovery
-            .predict(&[2.], &[0., f64::MAX], &groups[..2], &mut rng, &mut staged)
+            .predict(
+                &[2., q[1]],
+                &[0., f64::MAX],
+                &groups[..2],
+                &mut rng,
+                &mut staged
+            )
             .is_err()
     );
     assert_eq!(staged, [29.; 2]);
@@ -685,6 +768,52 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
     assert_ne!(replay, draw_effects);
 
     let observations = ["r0".into(), "r1".into(), "r2".into()];
+    let fresh_joint = authored
+        .binding()
+        .definition()
+        .bind()
+        .compile()
+        .unwrap()
+        .into_native_model();
+    assert!(
+        descriptor
+            .conditional_pointwise_likelihood(fresh_joint, &observations)
+            .is_err()
+    );
+    let joint = authored.executable().clone().into_native_model();
+    let conditional = descriptor
+        .conditional_pointwise_likelihood(joint, &observations)
+        .unwrap();
+    let mut row_values = [0.; 3];
+    let effects = [-0.1, 0.3, 0.4];
+    let joint_q = [q[0], effects[0], effects[1], effects[2], q[1]];
+    let expected_rows = [(0.7, 1., 1), (-0.2, -1., 0), (1.1, 2., 1)].map(|(y, x, group)| {
+        -0.5 * ((y - x * q[0] - effects[group]).powi(2) + std::f64::consts::TAU.ln())
+    });
+    close(
+        conditional.evaluate(&joint_q, &mut row_values).unwrap(),
+        expected_rows.iter().sum(),
+    );
+    for (row, ((unit, value), expected)) in conditional
+        .units()
+        .iter()
+        .zip(row_values)
+        .zip(expected_rows)
+        .enumerate()
+    {
+        let group = [1, 0, 1][row];
+        assert_eq!(unit.observations, [observations[row].clone()]);
+        assert_eq!(
+            unit.conditioned_on,
+            [
+                authored.coordinates()[0].name.clone(),
+                named.coordinates()[group].name.clone()
+            ]
+        );
+        assert!(unit.integrated_out.is_empty());
+        close(value, expected);
+    }
+
     assert!(
         descriptor
             .pointwise_likelihood(recompiled.into_native_model(), &observations)
@@ -713,7 +842,7 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
     });
     assert_eq!(allocations.count_total, 0);
     let report_values = values;
-    assert!(report.evaluate(&[f64::NAN], &mut values).is_err());
+    assert!(report.evaluate(&[f64::NAN, q[1]], &mut values).is_err());
     assert_eq!(values, report_values);
 
     let mut spec =
@@ -735,8 +864,12 @@ fn grouped_gaussian_recovery_preserves_joint_draws_and_serialized_units() {
         units[1]["integrated_out"],
         serde_json::json!([named.coordinates()[1].name])
     );
+    assert_eq!(
+        units[1]["conditioned_on"],
+        serde_json::json!([authored.coordinates()[0].name])
+    );
     assert_eq!(units[1]["batch_rows"][0]["row"], 1);
-    assert_eq!(json["parameters"].as_array().unwrap().len(), 1);
+    assert_eq!(json["parameters"].as_array().unwrap().len(), 2);
     let text = std::str::from_utf8(&csv).unwrap();
     let mut lines = text.lines();
     let columns: Vec<_> = lines

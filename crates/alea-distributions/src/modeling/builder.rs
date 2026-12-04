@@ -1,6 +1,6 @@
 //! Named native factors without coupling core's builder to distributions.
 use super::{
-    bernoulli_logit, normal,
+    CholeskyNormalBatch, bernoulli_logit, normal,
     regression::{self, RegressionData},
 };
 use alea_core::model::assembly::{
@@ -80,6 +80,22 @@ pub trait ModelBuilderExt {
         observations: &[f64],
         locations: &[Value],
         scales: &[Value],
+    ) -> Result<(), AssemblyError>;
+
+    /// Attaches a normalized multivariate Normal likelihood for fixed observations
+    /// sharing one mean and covariance. Observations are row-major, with one row
+    /// per vector. Supply the lower Cholesky entries in packed row-major order.
+    /// The native batch evaluates analytic first-order scores and retains one
+    /// likelihood contribution per vector observation for batch reporting.
+    /// # Errors
+    /// Rejects empty or nonfinite data, mismatched dimensions, foreign handles
+    /// and invalid names. Evaluation checks the Cholesky diagonals and scores.
+    fn multivariate_normal_cholesky_likelihood(
+        &mut self,
+        name: &str,
+        observations: &[f64],
+        mean: &[Value],
+        lower: &[Value],
     ) -> Result<(), AssemblyError>;
 
     /// Attaches the existing fused Normal regression likelihood; no priors,
@@ -172,6 +188,17 @@ impl ModelBuilderExt for ModelBuilder {
         let primitive =
             super::NormalBatch::observed(observations.to_vec(), (locations).len(), (scales).len())?;
         let factor = self.primitive(&[locations, scales].concat(), primitive)?;
+        self.likelihood(name, factor)
+    }
+    fn multivariate_normal_cholesky_likelihood(
+        &mut self,
+        name: &str,
+        observations: &[f64],
+        mean: &[Value],
+        lower: &[Value],
+    ) -> Result<(), AssemblyError> {
+        let batch = CholeskyNormalBatch::observed(mean.len(), observations.to_vec())?;
+        let factor = self.primitive(&[mean, lower].concat(), batch)?;
         self.likelihood(name, factor)
     }
     fn normal_regression_likelihood(

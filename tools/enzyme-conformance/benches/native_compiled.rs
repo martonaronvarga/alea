@@ -368,6 +368,7 @@ fn compare_third<T: PotentialHessianDerivative>(
 }
 fn native_compiled(c: &mut Criterion) {
     structural_binding(c);
+    structural_affine_binding(c);
     // All existing definitions appear, even when this benchmark does not run
     // them. Export availability is NEVER a supported execution status.
     for (name, model) in models::all().unwrap() {
@@ -584,6 +585,78 @@ fn structural_binding(c: &mut Criterion) {
     });
     group.finish();
 }
+fn structural_affine_binding(c: &mut Criterion) {
+    use alea::model::assembly::SourceMode;
+    use generated::structural_logit as artifact;
+
+    let rows = models::AFFINE_LOGIT_ROWS;
+    let x = models::affine_logit_design(false);
+    let inputs = [("design", &[rows, 2][..], x.as_slice())];
+    let model = models::structural_logit(&x, false, false).unwrap();
+    let executable = model.executable();
+    let build = include_str!(concat!(env!("OUT_DIR"), "/structural_build_id.txt"));
+    let request = SourceRequest::first(SourceMode::Density);
+    let binding = artifact::bind(&inputs).unwrap();
+    let native = executable.clone().into_target().unwrap();
+    let reuse = executable
+        .clone()
+        .into_target_with_reuse(1024, &[[0.; 2]; 3])
+        .unwrap();
+    let compiled = artifact::target(&binding).unwrap();
+    let q = [0.3, -0.2];
+    let mut scores = [0.; 2];
+    let expected = native.logp_grad(&q, &mut scores).unwrap();
+    let expected_scores = scores;
+    assert_eq!(reuse.probe_likelihood_replacement(&q), Some(true));
+    assert_eq!(reuse.logp_grad(&q, &mut scores).unwrap(), expected);
+    assert_eq!(scores, expected_scores);
+    assert_eq!(compiled.logp_grad(&q, &mut scores).unwrap(), expected);
+    assert_eq!(scores, expected_scores);
+
+    let mut group = c.benchmark_group("native_compiled/structural_affine_logit");
+    group.bench_function("source_generation", |b| {
+        b.iter(|| {
+            black_box(
+                alea::autodiff::codegen::structural_source(executable, request, build).unwrap(),
+            )
+        })
+    });
+    group.bench_function("bind", |b| {
+        b.iter(|| black_box(artifact::bind(black_box(&inputs)).unwrap()))
+    });
+    group.bench_function("target", |b| {
+        b.iter(|| black_box(artifact::target(black_box(&binding)).unwrap()))
+    });
+    group.bench_function("authored_reused", |b| {
+        b.iter(|| {
+            black_box(
+                native
+                    .logp_grad(black_box(&q), black_box(&mut scores))
+                    .unwrap(),
+            )
+        })
+    });
+    group.bench_function("native_cut_reused", |b| {
+        b.iter(|| {
+            black_box(
+                reuse
+                    .logp_grad(black_box(&q), black_box(&mut scores))
+                    .unwrap(),
+            )
+        })
+    });
+    group.bench_function("compiled_reused", |b| {
+        b.iter(|| {
+            black_box(
+                compiled
+                    .logp_grad(black_box(&q), black_box(&mut scores))
+                    .unwrap(),
+            )
+        })
+    });
+    group.finish();
+}
+
 criterion_group! {name=benches; config=benchmark_support::criterion(); targets=native_compiled}
 #[path = "../../../crates/benches/support.rs"]
 mod benchmark_support;

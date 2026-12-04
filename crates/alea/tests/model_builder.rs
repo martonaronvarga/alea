@@ -16,6 +16,68 @@ fn close(a: f64, b: f64) {
 }
 
 #[test]
+fn covariance_authoring_selects_the_native_batch_with_vector_reporting() {
+    use alea::distributions::modeling::CholeskyNormalBatch;
+
+    let mut builder = ModelBuilder::new();
+    let mu0 = builder.real("mu0").unwrap().expr();
+    let mu1 = builder.real("mu1").unwrap().expr();
+    let l00 = builder.positive("l00").unwrap().expr();
+    let l10 = builder.real("l10").unwrap().expr();
+    let l11 = builder.positive("l11").unwrap().expr();
+    let observations = [1.2, -0.3, 0.5, 1.4];
+    let mut other = ModelBuilder::new();
+    let foreign = other.real("foreign").unwrap().expr();
+    assert!(matches!(
+        builder.multivariate_normal_cholesky_likelihood(
+            "pairs",
+            &observations,
+            &[mu0, mu1],
+            &[l00, l10],
+        ),
+        Err(AssemblyError::Shape)
+    ));
+    assert!(matches!(
+        builder.multivariate_normal_cholesky_likelihood(
+            "pairs",
+            &observations,
+            &[mu0, mu1],
+            &[l00, foreign, l11],
+        ),
+        Err(AssemblyError::ForeignHandle)
+    ));
+    builder
+        .multivariate_normal_cholesky_likelihood(
+            "pairs",
+            &observations,
+            &[mu0, mu1],
+            &[l00, l10, l11],
+        )
+        .unwrap();
+    let model = builder.compile().unwrap();
+    assert_eq!(model.factors().len(), 1);
+    assert!(
+        model
+            .graph()
+            .filter_map(|node| node.primitive)
+            .any(|primitive| { primitive.descriptor::<CholeskyNormalBatch>().is_some() })
+    );
+    let batch = model.batch_likelihood().unwrap();
+    assert_eq!(batch.units().len(), 2);
+    assert_eq!(batch.units()[0].factor, "pairs");
+    assert_eq!(batch.units()[1].row, 1);
+    let mut rows = [0.; 2];
+    let value = batch.evaluate(&[0.; 5], &mut rows).unwrap();
+    for (row, pair) in rows.into_iter().zip(observations.chunks_exact(2)) {
+        close(
+            row,
+            -std::f64::consts::TAU.ln() - 0.5 * (pair[0].powi(2) + pair[1].powi(2)),
+        );
+    }
+    close(value, rows.into_iter().sum());
+}
+
+#[test]
 fn concise_macro_matches_explicit_native_graph_density_scores_and_metadata() {
     // An imported crate alias must not break expansion. Locals named like internal
     // macro concepts must not be captured. The caller need not return Result.

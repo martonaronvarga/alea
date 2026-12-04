@@ -1,4 +1,4 @@
-//! Explicit primitive rules lower joint native batches to reporting entries.
+//! Explicit primitive rules and checked affine row maps supply batch reports.
 use super::{AssemblyError, NativeModel, Op};
 use std::cell::RefCell;
 
@@ -16,36 +16,67 @@ struct Workspace {
     chart: Vec<f64>,
     values: Vec<f64>,
 }
+enum Rows {
+    Primitive {
+        root: usize,
+        rule: usize,
+    },
+    Region {
+        slot: usize,
+        node: usize,
+        count: usize,
+    },
+}
 /// Native batch likelihood reporting, separate from the hot gradient loop.
-/// A declared rule defines each entry, such as a conditional row or an entire
-/// marginalized group. Opaque factors have no batch rule.
+/// A declared rule or checked affine row map defines each entry, such as a
+/// conditional row or an entire marginalized group.
 pub struct BatchLikelihood {
     model: NativeModel,
     units: Vec<BatchUnit>,
-    roots: Vec<(usize, usize, usize)>,
+    roots: Vec<(Rows, usize)>,
     workspace: RefCell<Workspace>,
 }
 impl NativeModel {
-    /// Selects the likelihood and lowers author-supplied batch rules in factor/
-    /// row order. Excludes priors, arbitrary potentials and chart Jacobians.
+    /// Selects the likelihood and reports declared batch rules or checked
+    /// affine rows in factor and row order. Excludes priors, arbitrary
+    /// potentials and chart Jacobians.
     /// # Errors
     /// Rejects unclassified/empty selections, missing rules and size overflow.
     pub fn batch_likelihood(self) -> Result<BatchLikelihood, AssemblyError> {
-        let model = self.select_likelihood()?;
+        Self::batch_report(self.select_likelihood()?)
+    }
+
+    /// Reports only the named likelihood's batch rows.
+    #[doc(hidden)]
+    pub fn batch_likelihood_for_factor(self, name: &str) -> Result<BatchLikelihood, AssemblyError> {
+        Self::batch_report(
+            self.into_executable()
+                .select_likelihood_factor(name)?
+                .into_native_model(),
+        )
+    }
+
+    fn batch_report(model: Self) -> Result<BatchLikelihood, AssemblyError> {
         let mut roots = Vec::new();
         let mut units = Vec::new();
         {
             let context = model.workspace.borrow();
             let tape = &context.work;
-            for (root, metadata) in model.factors.iter().zip(&model.factor_metadata) {
-                if metadata.role() != super::FactorRole::Likelihood {
-                    continue;
-                }
-                let index = tape
+            for (root, metadata) in model.selected_factor_entries() {
+                let (rows, count) = if let Ok(index) = tape
                     .batch_rules
-                    .binary_search_by_key(root, |(node, _, _)| *node)
-                    .map_err(|_| AssemblyError::MissingPointwise { node: *root })?;
-                let count = tape.batch_rules[index].1;
+                    .binary_search_by_key(&root, |(node, _, _)| *node)
+                {
+                    (
+                        Rows::Primitive { root, rule: index },
+                        tape.batch_rules[index].1,
+                    )
+                } else {
+                    let (slot, node, count) = model
+                        .affine_report_rows(root)
+                        .ok_or(AssemblyError::MissingPointwise { node: root })?;
+                    (Rows::Region { slot, node, count }, count)
+                };
                 let start = units.len();
                 start
                     .checked_add(count)
@@ -57,7 +88,7 @@ impl NativeModel {
                         row,
                     });
                 }
-                roots.push((*root, index, start));
+                roots.push((rows, start));
             }
         }
         let workspace = RefCell::new(Workspace {
@@ -88,7 +119,7 @@ impl BatchLikelihood {
     }
     /// Evaluates in free coordinates without density Jacobians. Rows are staged
     /// and finite-checked; errors or panics publish nothing. A forward graph pass
-    /// admits required native values/scores, followed by explicit row lowering.
+    /// admits required native values and scores before collecting rows.
     /// # Errors
     /// Preserves chart/primitive failures, shape and reentrant-workspace errors.
     pub fn evaluate(&self, q: &[f64], output: &mut [f64]) -> Result<f64, AssemblyError> {
@@ -117,7 +148,24 @@ impl BatchLikelihood {
             .map_err(|_| AssemblyError::WorkspaceBusy)?;
         tape.ready = None;
         self.model.forward::<true>(parameters, &mut tape.work)?;
-        for &(root, rule, start) in &self.roots {
+        for (rows, start) in &self.roots {
+            let start = *start;
+            let (root, rule) = match *rows {
+                Rows::Primitive { root, rule } => (root, rule),
+                Rows::Region { slot, node, count } => {
+                    let block = tape.work.blocks[slot]
+                        .as_ref()
+                        .ok_or(AssemblyError::Shape)?;
+                    let frame = block.tensor.as_ref().ok_or(AssemblyError::Shape)?;
+                    let rows = block
+                        .binding
+                        .likelihood_rows(node, frame)
+                        .filter(|rows| rows.len() == count)
+                        .ok_or(AssemblyError::Shape)?;
+                    values[start..start + count].copy_from_slice(rows);
+                    continue;
+                }
+            };
             let Op::Factor {
                 inputs: indices, ..
             } = &self.model.nodes[root]

@@ -609,40 +609,128 @@ impl LogitEval<'_> {
             );
         }
         likelihood.finish_policy(&mut total);
-        for (r, &y) in tail.iter().enumerate() {
-            let i = ys.len() * TILE + r;
-            let eta = data.predictor_with_arithmetic::<STANDARD>(i, x);
-            if !eta.is_finite() {
-                return Err(E::Numerical);
-            }
-            let (value, residual) =
-                super::Bernoulli::logit_log_prob_score(eta, y).map_err(super::error)?;
-            total.add(value);
-            scores.add_scaled_policy::<S, STANDARD>(
-                simd,
-                &data.design[i * data.columns..(i + 1) * data.columns],
-                residual,
-            );
-        }
+        logit_rows::<S, STANDARD, false>(simd, data, x, ys.len() * TILE, tail, &mut total, scores)?;
         scores.finish(total.into_compensated(), g)
     }
+
+    #[inline(always)]
+    pub(super) fn ordered<S: pulp::Simd>(self, simd: S) -> Result<f64, E> {
+        let mut total = Sum::<false>::default();
+        self.scores.reset();
+        logit_rows::<S, false, true>(
+            simd,
+            self.data,
+            self.x,
+            0,
+            self.data.observations(),
+            &mut total,
+            self.scores,
+        )?;
+        self.scores.finish(total.into_compensated(), self.g)
+    }
+}
+
+// The affine cut uses the scalar link on every row and preserves the tensor
+// matvec's separate offset addition and ordered, zero-skipping transpose.
+#[inline(always)]
+fn logit_rows<S: pulp::Simd, const STANDARD: bool, const ORDERED: bool>(
+    simd: S,
+    data: &RegressionData<bool>,
+    beta: &[f64],
+    first: usize,
+    events: &[bool],
+    total: &mut Sum<STANDARD>,
+    scores: &mut super::Scores,
+) -> Result<(), E> {
+    for (i, &event) in (first..).zip(events) {
+        let row = &data.design[i * data.columns..(i + 1) * data.columns];
+        let eta = if ORDERED {
+            ordered_affine_predictor(row, beta, data.offsets[i]).ok_or(E::Numerical)?
+        } else {
+            data.predictor_with_arithmetic::<STANDARD>(i, beta)
+        };
+        if !eta.is_finite() {
+            return Err(E::Numerical);
+        }
+        let (value, residual) =
+            super::Bernoulli::logit_log_prob_score(eta, event).map_err(super::error)?;
+        total.add(value);
+        if ORDERED {
+            if residual != 0. {
+                scores.add_scaled_policy::<S, true>(simd, row, residual);
+            }
+        } else {
+            scores.add_scaled_policy::<S, STANDARD>(simd, row, residual);
+        }
+    }
+    Ok(())
+}
+
+#[inline]
+pub(super) fn ordered_affine_predictor(row: &[f64], beta: &[f64], offset: f64) -> Option<f64> {
+    let mut dot = CompensatedSum::default();
+    for (&x, &b) in row.iter().zip(beta) {
+        dot.add_product(x, b);
+    }
+    let dot = dot.total();
+    let eta = dot + offset;
+    (dot.is_finite() && eta.is_finite()).then_some(eta)
+}
+
+/// Ordered no-offset Bernoulli value and scores for a structural source frame.
+/// A checked row-major two-column design and Boolean observations have one
+/// row per event. Invalid shapes or nonfinite arithmetic return NaN.
+#[doc(hidden)]
+pub fn source_ordered_bernoulli(
+    design: &[f64],
+    events: &[bool],
+    beta: &[f64],
+    scores: &mut [f64],
+) -> f64 {
+    let (rows, remainder) = design.as_chunks::<2>();
+    let [_, _] = beta else { return f64::NAN };
+    if !remainder.is_empty() || rows.len() != events.len() || scores.len() != 2 {
+        return f64::NAN;
+    }
+    let mut total = CompensatedSum::default();
+    let mut gradient = [0.; 2];
+    for (row, &event) in rows.iter().zip(events) {
+        let Some(eta) = ordered_affine_predictor(row, beta, 0.) else {
+            return f64::NAN;
+        };
+        let Ok((value, score)) = super::Bernoulli::logit_log_prob_score(eta, event) else {
+            return f64::NAN;
+        };
+        total.add(value);
+        if score != 0. {
+            for (g, &x) in gradient.iter_mut().zip(row) {
+                *g += score * x;
+            }
+        }
+    }
+    let value = total.total();
+    if !value.is_finite() || gradient.iter().any(|g| !g.is_finite()) {
+        return f64::NAN;
+    }
+    scores.copy_from_slice(&gradient);
+    value
 }
 
 impl PoissonEval<'_> {
     #[inline(always)]
-    pub(super) fn batch<S: pulp::Simd, const STANDARD: bool>(self, simd: S) -> Result<f64, E> {
+    pub(super) fn batch<S: pulp::Simd, const STANDARD: bool>(mut self, simd: S) -> Result<f64, E> {
         let Self {
             data,
             design,
             normalizers,
             x,
-            g,
             scores,
-        } = self;
+            ..
+        } = &mut self;
         scores.reset();
         let mut total = Sum::<STANDARD>::default();
         let mut likelihood = LaneSum::new(simd);
-        let (ys, tail) = data.observations.as_chunks::<TILE>();
+        let (ys, _) = data.observations.as_chunks::<TILE>();
         let (offsets, _) = data.offsets.as_chunks::<TILE>();
         for (tile, (ys, offset)) in ys.iter().zip(offsets).enumerate() {
             let eta = design.predictors_policy::<S, STANDARD>(simd, tile, x, offset);
@@ -688,21 +776,54 @@ impl PoissonEval<'_> {
             );
         }
         likelihood.finish_policy(&mut total);
-        for (r, &y) in tail.iter().enumerate() {
-            let i = ys.len() * TILE + r;
-            let eta = data.predictor_with_arithmetic::<STANDARD>(i, x);
+        self.rows::<S, STANDARD, false>(simd, ys.len() * TILE, &mut total)?;
+        self.scores.finish(total.into_compensated(), self.g)
+    }
+
+    #[inline(always)]
+    pub(super) fn ordered<S: pulp::Simd>(mut self, simd: S) -> Result<f64, E> {
+        let mut total = Sum::<false>::default();
+        self.scores.reset();
+        self.rows::<S, false, true>(simd, 0, &mut total)?;
+        self.scores.finish(total.into_compensated(), self.g)
+    }
+
+    #[inline(always)]
+    fn rows<S: pulp::Simd, const STANDARD: bool, const ORDERED: bool>(
+        &mut self,
+        simd: S,
+        first: usize,
+        total: &mut Sum<STANDARD>,
+    ) -> Result<(), E> {
+        let data = self.data;
+        for (i, &y) in data.observations.iter().enumerate().skip(first) {
+            let row = &data.design[i * data.columns..(i + 1) * data.columns];
+            let eta = if ORDERED {
+                ordered_affine_predictor(row, self.x, data.offsets[i]).ok_or(E::Numerical)?
+            } else {
+                data.predictor_with_arithmetic::<STANDARD>(i, self.x)
+            };
             let rate = eta.exp();
             if !eta.is_finite() || !rate.is_finite() {
                 return Err(E::Numerical);
             }
-            total.add(y as f64 * eta - rate - normalizers[i]);
-            scores.add_scaled_policy::<S, STANDARD>(
-                simd,
-                &data.design[i * data.columns..(i + 1) * data.columns],
-                y as f64 - rate,
-            );
+            let value = y as f64 * eta - rate - self.normalizers[i];
+            let residual = y as f64 - rate;
+            total.add(value);
+            if ORDERED {
+                if !value.is_finite() {
+                    return Err(E::Numerical);
+                }
+                if residual != 0. {
+                    self.scores
+                        .add_scaled_policy::<S, true>(simd, row, residual);
+                }
+            } else {
+                self.scores
+                    .add_scaled_policy::<S, STANDARD>(simd, row, residual);
+            }
         }
-        scores.finish(total.into_compensated(), g)
+        Ok(())
     }
 }
 

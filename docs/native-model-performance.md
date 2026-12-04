@@ -3190,3 +3190,249 @@ gradient evaluation and setup, with no sampling-time or other-shape
 qualification. Job 2784649 failed before timing due to shell syntax.
 The sealed sources, per-pair results and exact commands are recorded
 in `.agent/l63-execution/`.
+
+## Native batched Cholesky likelihood
+
+The covariance scaling study compares the existing conditional Normal
+composition with standalone Stan Math's batched multivariate Normal. The
+tuned composition uses prepared scales and groups the conditional predictor.
+In the initial sizing sweep, that path took 1.38–1.60 times the Stan Math
+wall time across 32–2,048 observations.
+
+The explicit `CholeskyNormalBatch` descriptor lowers the joint density and
+its analytic scores in one native primitive. It computes the log determinant
+and diagonal score constants once per evaluation. Every row uses checked
+triangular solves and contributes to ordered compensated reductions. The same
+descriptor supplies normalized row likelihoods for reporting. See the
+[modeling guide](modeling.md#fit-vector-observations-with-a-shared-covariance).
+
+The follow-up ran ten paired repetitions per shape on exclusive ELTE node
+cn18-40, with one pinned CPU and one library thread. The timed loops used the
+same 17 free-coordinate inputs, full likelihood and priors, and matching call
+counts within each pair. Construction, data setup, and NUTS are outside this
+timer. The existing composition and the Cholesky batch used the same Alea
+binary. The prepared and grouped control used the saved attribution binary.
+
+| Bivariate observations | Composed Alea, µs | Prepared and grouped Alea, µs | Cholesky batch, µs | Standalone Stan Math, µs |
+| --- | ---: | ---: | ---: | ---: |
+| 32 | 5.52 | 4.33 | 1.47 | 3.18 |
+| 128 | 17.55 | 13.29 | 4.17 | 8.85 |
+| 512 | 61.72 | 45.53 | 14.98 | 28.78 |
+| 2,048 | 241.57 | 175.39 | 58.50 | 109.90 |
+
+All 200 executions completed. Pointwise value and score comparisons passed at
+all 17 inputs per shape, and timed checksums agreed under the numerical policy.
+The paired Cholesky-batch to Stan Math time ratio ranged from 0.437 to 0.534
+across the cohort. Timings cover bivariate covariance on one virtualized compute node.
+General-dimension support was checked numerically. The Stan comparison uses the
+existing standalone Stan Math worker. The benchmark CLI selects the Alea batch
+using `ALEA_BENCH_COVARIANCE_CHOLESKY=1` on the native covariance fixture.
+
+The 32-row four-chain fit also passed all seven posterior and diagnostic
+comparison gates, with zero retained divergences in either engine. Against
+CmdStan 2.40.0, the medians were 0.138 s for Alea's Cholesky batch and 0.620 s
+for CmdStan. The median paired wall-time ratio was 4.48× CmdStan/Alea
+with a range of 4.29–4.56×. This uses the full workflow timer, including
+warmup, sampling, CSV and diagnostics. The fitted trajectories and the output
+and process policies differ across engines.
+
+## Reuse-aware covariance sampling
+
+ELTE job 2784744 compared the typed conditional model, its explicitly guarded
+replacement, reuse-aware selection, and the directly authored Cholesky batch.
+Each arm used the same priors and 17 free-coordinate states. The binary used a
+pinned June 23 nightly toolchain with fat LTO and native CPU tuning. Measurements
+used one pinned CPU on exclusive node cn18-40, one library thread, and seven
+paired repetitions with alternating route order. Setup includes state-bank
+loading, model construction and sampling-target construction. The steady timer
+consumes the complete density and gradient. A separate untimed state-bank pass
+counts guard outcomes. Paired bootstrap intervals use the median of seven
+pairs.
+
+| Rows | Setup authored / reuse (µs) | Steady authored / guarded / reuse / direct (µs) | Paired speedup including setup at 1,024 calls [95% interval] | Largest observed crossover |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 187.7 / 202.9 | 5.975 / 4.128 / 5.898 / 1.490 | Authored selected | |
+| 128 | 203.3 / 231.1 | 20.073 / 6.845 / 6.850 / 4.202 | 2.86× [2.85, 2.87] | 6 calls |
+| 257 | 225.1 / 262.6 | 37.353 / 10.483 / 10.488 / 7.854 | 3.50× [3.49, 3.51] | 3 calls |
+| 512 | 267.1 / 309.8 | 71.858 / 17.743 / 17.731 / 15.081 | 4.00× [3.99, 4.02] | 2 calls |
+| 2,048 | 728.1 / 960.7 | 283.250 / 61.250 / 61.238 / 58.667 | 4.57× [4.54, 4.59] | 2 calls |
+
+Reuse-aware selection admitted all measured states at 128–2,048 rows. The
+explicit guard admitted the 32-row fixture as well. The policy keeps the smaller
+fixture on authored execution and uses a conservative 1,024-call forecast.
+The relative and absolute budget entries in the study were all `1e-8`.
+All recorded value and gradient checksums and final scores agreed within the
+study tolerances. The figures describe this CPU, graph structure and workload.
+
+In the local 258-row allocation check, the authored target retained 93,080
+bytes during creation from an already compiled executable. The first
+reuse-aware target retained 101,368 bytes including lazy binding preparation.
+A later target from the same binding retained 97,160 bytes. Both routes
+allocated zero bytes on the measured steady call. This is measured allocator
+traffic for one Rust allocation fixture. The ELTE records also retain process
+peak RSS as a separate measurement.
+
+The initial matched-build controls in job 2784716 caught an authored
+covariance slowdown of 14.6%. The funnel control improved by about 2.5% and
+the schools control slowed by about 5%. The controls consumed the same values
+and gradients in the two builds. That candidate added a second check for an
+installed replacement on every transformed-target call. Moving tracking
+into the guarded attempt in job 2784743 reduced the slowdown to 10.6%.
+The final implementation uses a separate admission probe after the timer.
+On the final CLI control build, authored covariance latency was 8.5% higher
+[6.6%, 9.8%], schools latency was 3.9% higher [2.4%, 5.7%], and funnel
+latency was 0.9% higher [0.6%, 1.3%]. Both builds used the authored evaluator
+and produced bit-identical checksums. These are binary and workload
+comparisons, with the remaining cause unestablished. Earlier candidates and
+negative control results remain in the raw evidence.
+
+Job 2784745 used the same matched sources in the existing `model_pipeline`
+Criterion harness on exclusive node cn18-45. The seven paired latency changes
+were −1.2% [−1.4%, −0.8%] for scalar covariance and −0.1% [−1.2%, +0.7%]
+for block covariance. Funnel and block schools were within 3%. Scalar schools
+had a +0.7% median and an interval spanning −0.1% to +10.0%. The covariance
+slowdown did not recur in this independent harness, and the CLI result warrants
+keeping automatic selection tied to an explicit reuse and numerical budget.
+
+The forced-retry bank uses a log scale of `-234`. Every attempt declined
+and returned the authored result bit-for-bit. The cost of the declined
+attempt increased steady latency by 18.4% [18.2%, 19.5%] at 128 rows and
+5.2% [4.4%, 5.6%] at 512 rows. The earlier exploratory stress bank exercised
+admission at extreme coordinates.
+
+At 128 rows, each of three seeds completed four chains with 1,000 warmup and
+1,000 retained draws per chain for all three fit arms. All nine runs reported
+success and zero retained divergences. The 84 authored-versus-reuse or direct
+scientific quantity comparisons had a maximum difference of 2.42 combined
+MCSE units. Median complete process times were 1.065 s authored, 0.365 s
+reuse-aware and 0.233 s direct. These are synthetic-fixture paired runs with
+in-memory output and diagnostic calculation. Likelihood and MAP
+conformance exercises the authored objective separately and compares
+L-BFGS termination, evaluation counts and fitted values with the original
+opaque-block reference.
+
+### L6.9 observation-wise Normal selection
+
+ELTE job 2784748 measured a typed affine Normal likelihood with two
+coefficients and an inferred positive scale. The existing `model_pipeline`
+benchmark compared authored tensor execution with the selected compensated
+Normal row kernel in one release binary. On exclusive node cn18-40, each run
+used one pinned Xeon Gold 6240 core. Seven pairs alternated route order.
+The benchmark verified that all five parameter states used the replacement
+and agreed with the authored density and every score under a `1e-8` budget.
+
+| Rows | Setup, authored / fused (µs) | Density and gradient, authored / fused (µs) | Speedup at 1,024 calls (95% interval) |
+|---:|---:|---:|---:|
+| 128 | 4.66 / 8.80 | 11.07 / 4.97 | 2.25× [2.21, 2.26] |
+| 512 | 8.88 / 16.63 | 40.57 / 14.52 | 2.78× [2.72, 2.80] |
+
+Setup starts from the compiled executable. Steady latency is per evaluation
+in the five-state bank. The speedup includes setup and 1,024 evaluations.
+Intervals bootstrap the paired median ratios. The largest observed
+crossover was one call at each measured shape. Selection uses an explicit
+1,024-call forecast across the scoped 128–512-row lane and gives eligible
+square-root plans priority. These two fixtures establish evaluation costs
+for the reuse-aware request. Complete-fit performance and default promotion
+remain open.
+
+### L6.10 fused Bernoulli-logit selection
+
+ELTE job 2784872 compared authored tensor execution and the fused row
+kernel for one typed Bernoulli-logit factor with two coefficients and a fixed
+design. Both routes ran in the same `model_pipeline` release binary on one
+pinned Xeon Gold 6240 core on exclusive node cn18-40. Seven pairs alternated
+route order. All five parameter states used the replacement under a zero
+budget and reproduced the authored density and both scores bit-for-bit.
+
+| Rows | Setup, authored / fused (µs) | Density and gradient, authored / fused (µs) | Speedup at 1,024 calls (95% interval) |
+|---:|---:|---:|---:|
+| 128 | 4.56 / 8.83 | 9.83 / 6.67 | 1.47× [1.47, 1.48] |
+| 512 | 8.41 / 15.94 | 36.08 / 25.28 | 1.42× [1.42, 1.43] |
+
+Setup starts from the compiled executable. Steady latency is per evaluation
+in the five-state bank. The speedup includes setup and 1,024 evaluations.
+Intervals bootstrap the paired median ratios. The largest observed
+crossover was two calls at 128 rows and one at 512 rows. The scoped selection
+policy uses the explicit 1,024-call forecast. Complete-fit performance and
+default promotion remain open.
+
+### L6.10a repeated Bernoulli-logit predictors
+
+ELTE job 2784873 compared the ordered row kernel with the reuse-aware
+grouping selector in one `model_pipeline` release binary. The two-column
+design used Boolean events and a varying number of distinct predictor rows.
+Seven pairs alternated route order on one pinned Xeon Gold 6240 core on
+exclusive node cn18-40. All five ordinary states met the `1e-8` absolute
+budget. The large-logit stress state exercised authored retry whenever
+the selector installed a grouped plan and reproduced the authored result
+bit-for-bit.
+
+| Rows | Distinct | Retained group + membership bytes | Cold setup, ordered / selected (µs) | Cached setup, ordered / selected (µs) | Speedup at 1,024 calls (95% interval) | Retry vs. ordered (× latency) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 128 | 1 | 544 | 9.56 / 13.28 | 10.16 / 8.82 | 8.30× [8.29, 8.31] | 2.24 |
+| 128 | 16 | 1,024 | 10.72 / 15.71 | 10.21 / 8.84 | 3.61× [3.60, 3.63] | 2.42 |
+| 512 | 1 | 2,080 | 17.43 / 32.21 | 16.15 / 11.93 | 30.86× [30.79, 30.91] | 2.03 |
+| 512 | 8 | 2,304 | 17.42 / 32.60 | 16.07 / 11.97 | 19.28× [19.23, 19.33] | 2.05 |
+| 512 | 64 | 4,096 | 17.42 / 37.48 | 16.10 / 12.04 | 4.89× [4.89, 4.91] | 2.22 |
+| 512 | 256 | 0 | 17.38 / 25.65 | 15.90 / 15.97 | 1.00× [1.00, 1.05] | — |
+| 512 | 512 | 0 | 17.48 / 25.66 | 15.91 / 15.87 | 1.00× [1.00, 1.01] | — |
+
+Cold setup starts from a newly compiled executable and includes its first
+grouping attempt. Cached setup reuses admission metadata from the same
+executable. The bytes count the two retained arrays and exclude shared
+authored data, object headers and allocator overhead. The speedup includes
+cold setup and 1,024 ordinary calls. Intervals bootstrap the paired median
+ratios. Retry latency compares the complete selected call, including authored
+replay, with the ordered kernel at the same stress point. The selector kept
+ordered execution at 50% and 100% distinct, with roughly 8 µs extra cold
+setup to rule out grouping. These are fixed-work CPU results. The reuse-aware
+policy still requires an explicit forecast and budget.
+
+### L6.11 fused Poisson-log selection
+
+ELTE confirmation job 2784877 compared authored tensor execution and ordered
+fused Poisson-log rows in one `model_pipeline` release binary. The fixed design
+had two coefficients, integer counts and heterogeneous log-exposure offsets.
+Seven pairs alternated route order on one pinned Xeon Gold 6240 core on
+exclusive node cn18-40. All five states used the replacement under a zero
+budget and reproduced the authored density and both scores bit-for-bit.
+
+| Rows | Setup, authored / fused (µs) | Density and gradient, authored / fused (µs) | Speedup at 1,024 calls (95% interval) |
+|---:|---:|---:|---:|
+| 128 | 5.65 / 19.78 | 16.43 / 4.40 | 3.72× [3.70, 3.75] |
+| 512 | 11.51 / 52.25 | 61.17 / 16.29 | 3.75× [3.73, 3.76] |
+
+Setup starts from the compiled executable and includes preparation of the
+log-factorial constants. Steady latency is per call in the five-state bank.
+Intervals bootstrap paired median ratios for setup plus 1,024 calls. The
+largest observed crossover was two calls at 128 rows and one at 512 rows.
+The selector uses an explicit 1,024-call forecast. The figures cover
+density-and-gradient evaluation. Complete-fit performance and default
+promotion remain open.
+
+### L6.13 structural Bernoulli-logit first order
+
+ELTE job 2785189 timed a 129-row, two-coefficient typed affine model with
+compensated reference arithmetic on one pinned Xeon Gold 6240 core on
+exclusive node cn18-40. Seven paired rounds compared the authored native
+target, the native checked cut and the generated structural first-order
+target in the same release benchmark binary. The timed point passed a
+bitwise density and score comparison before measurement.
+
+| Retained value and gradient | Median time |
+|---|---:|
+| Authored native | 9.47 µs |
+| Native checked cut | 6.50 µs |
+| Compiled structural first order | 5.98 µs |
+
+Paired median ratios were 1.58× [1.54, 1.68] against authored native and
+1.09× [1.09, 1.09] against the native cut, with bootstrap 95% intervals.
+Median source generation was 268 µs, structural binding was 9.52 µs, and
+target construction from a binding was 27 ns.
+
+The pinned clean release build of the whole conformance library took
+68.21 s, and the subsequent benchmark build took 101.48 s. These build
+times include unrelated fixtures and dependency or benchmark work. The
+retained-call measurement starts after compilation, binding, and target
+construction. The same compiled artifact can serve a second compatible
+design binding.

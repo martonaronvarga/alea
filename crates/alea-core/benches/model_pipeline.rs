@@ -212,7 +212,7 @@ fn pipeline(c: &mut Criterion) {
         }
     }
 }
-criterion_group! {name=benches; config=benchmark_support::criterion(); targets=pipeline, compositions, gaussian_composition, grouped_gaussian_composition}
+criterion_group! {name=benches; config=benchmark_support::criterion(); targets=pipeline, compositions, gaussian_composition, grouped_gaussian_composition, logit_composition, grouped_logit_composition, poisson_composition}
 #[path = "../../benches/support.rs"]
 mod benchmark_support;
 criterion_main!(benches);
@@ -227,7 +227,11 @@ fn gaussian_composition(c: &mut Criterion) {
     use alea_distributions::{modeling::AffineRows, scalar::Normal};
 
     for p in [2, 8] {
-        for n in [256, 2_048, 8_192] {
+        for n in [128, 256, 512, 2_048, 8_192] {
+            let fused_rows = matches!(n, 128 | 512);
+            if fused_rows && p != 2 {
+                continue;
+            }
             let shape = |axes: &[usize]| Shape::new(axes.to_vec()).unwrap();
             let mut b = ModelBuilder::new();
             let names: Vec<_> = (0..p).map(|j| format!("beta{j}")).collect();
@@ -264,16 +268,28 @@ fn gaussian_composition(c: &mut Criterion) {
             let bank = benchmark_support::fixed_work::states(p + 1);
             let budget = vec![[1e-8, 1e-8]; p + 2];
             let authored = || model.clone().into_target().unwrap();
-            let compressed = || model.clone().into_target_with_reuse(128, &budget).unwrap();
+            let calls = if fused_rows { 1_024 } else { 128 };
+            let route = if fused_rows {
+                "fused_rows"
+            } else {
+                "compressed"
+            };
+            let optimized = || {
+                model
+                    .clone()
+                    .into_target_with_reuse(calls, &budget)
+                    .unwrap()
+            };
             let reference = authored();
-            let candidate = compressed();
+            let candidate = optimized();
             let one_call = model.clone().into_target_with_reuse(1, &budget).unwrap();
             let strict = model
                 .clone()
-                .into_target_with_reuse(128, &vec![[0., 0.]; p + 2])
+                .into_target_with_reuse(calls, &vec![[0., 0.]; p + 2])
                 .unwrap();
-            let qualification =
-                AffineRows::<Normal>::prepare_square_root_candidate(&model, factor).unwrap();
+            let qualification = (!fused_rows).then(|| {
+                AffineRows::<Normal>::prepare_square_root_candidate(&model, factor).unwrap()
+            });
 
             let mut point = vec![0.; p + 1];
             let mut scores = vec![0.; p + 1];
@@ -284,33 +300,41 @@ fn gaussian_composition(c: &mut Criterion) {
             let mut scratch = vec![0.; layout.scratch_dimension()];
             for (state, q) in bank.iter().enumerate() {
                 let jac = layout.constrain(q, &mut point, &mut scratch).unwrap();
-                let (local, _) = qualification
-                    .evaluate(&point, &mut scores, &mut errors, &budget)
-                    .expect("constrained square-root candidate must pass the declared budget");
-                layout
-                    .pullback(q, &scores, &mut expected, &mut scratch)
-                    .unwrap();
                 let value = candidate.logp_grad(q, &mut actual).unwrap();
                 let authored_value = reference.logp_grad(q, &mut reference_scores).unwrap();
-                assert_eq!(
-                    value.to_bits(),
-                    (local + jac).to_bits(),
-                    "p={p} n={n} state={state}"
-                );
-                assert!(
-                    actual
-                        .iter()
-                        .zip(&expected)
-                        .all(|(a, b)| a.to_bits() == b.to_bits())
-                );
-                assert!(
-                    value.to_bits() != authored_value.to_bits()
-                        || actual
+                if let Some(qualification) = &qualification {
+                    let (local, _) = qualification
+                        .evaluate(&point, &mut scores, &mut errors, &budget)
+                        .expect("constrained square-root candidate must pass the declared budget");
+                    layout
+                        .pullback(q, &scores, &mut expected, &mut scratch)
+                        .unwrap();
+                    assert_eq!(
+                        value.to_bits(),
+                        (local + jac).to_bits(),
+                        "p={p} n={n} state={state}"
+                    );
+                    assert!(
+                        actual
                             .iter()
-                            .zip(&reference_scores)
-                            .any(|(a, b)| a.to_bits() != b.to_bits()),
-                    "compressed route cannot be distinguished from fallback at p={p} n={n} state={state}"
-                );
+                            .zip(&expected)
+                            .all(|(a, b)| a.to_bits() == b.to_bits())
+                    );
+                    assert!(
+                        value.to_bits() != authored_value.to_bits()
+                            || actual
+                                .iter()
+                                .zip(&reference_scores)
+                                .any(|(a, b)| a.to_bits() != b.to_bits()),
+                        "compressed route cannot be distinguished from fallback at p={p} n={n} state={state}"
+                    );
+                } else {
+                    assert_eq!(
+                        candidate.probe_likelihood_replacement(q),
+                        Some(true),
+                        "fused rows n={n} state={state}"
+                    );
+                }
                 for declined in [&one_call, &strict] {
                     let value = declined.logp_grad(q, &mut scores).unwrap();
                     assert_eq!(value.to_bits(), authored_value.to_bits());
@@ -335,8 +359,10 @@ fn gaussian_composition(c: &mut Criterion) {
             );
             let mut group = c.benchmark_group(format!("gaussian_composition/{p}/{n}"));
             group.bench_function("authored/setup", |b| b.iter(|| black_box(authored())));
-            group.bench_function("compressed/setup", |b| b.iter(|| black_box(compressed())));
-            for (name, target) in [("authored", reference), ("compressed", candidate)] {
+            group.bench_function(format!("{route}/setup"), |b| {
+                b.iter(|| black_box(optimized()))
+            });
+            for (name, target) in [("authored", reference), (route, candidate)] {
                 group.bench_function(format!("{name}/steady"), |b| {
                     b.iter(|| {
                         for q in &bank {
@@ -703,5 +729,220 @@ fn compositions(c: &mut Criterion) {
             }
             group.finish();
         }
+    }
+}
+
+fn logit_composition(c: &mut Criterion) {
+    link_composition::<false>(c, "logit_composition");
+}
+
+fn poisson_composition(c: &mut Criterion) {
+    link_composition::<true>(c, "poisson_composition");
+}
+
+fn link_composition<const POISSON: bool>(c: &mut Criterion, name: &str) {
+    use alea_core::model::tensor::{BinaryOp, Shape};
+    use alea_distributions::modeling::{
+        bernoulli_logit_region_observations, poisson_log_region_observations,
+    };
+
+    for n in [128, 512] {
+        let shape = |axes: &[usize]| Shape::new(axes.to_vec()).unwrap();
+        let mut b = ModelBuilder::new();
+        let beta = b.real_vector("beta", &["first", "second"]).unwrap();
+        let beta = b.vector_value(&beta, shape(&[2, 1])).unwrap();
+        let x = b
+            .constant_block(
+                shape(&[n, 2]),
+                (0..n).flat_map(|i| [1., (i as f64 * 0.13).sin()]).collect(),
+            )
+            .unwrap();
+        let eta = b.matmul(x, beta).unwrap();
+        let mut eta = b.reshape(eta, shape(&[n])).unwrap();
+        if POISSON {
+            let exposures = b
+                .constant_block(
+                    shape(&[n]),
+                    (0..n).map(|i| (0.25 + (i % 5) as f64).ln()).collect(),
+                )
+                .unwrap();
+            let mut add = b.region();
+            let x = add.input("predictor", shape(&[n])).unwrap();
+            let o = add.input("log exposure", shape(&[n])).unwrap();
+            let sum = add.binary(BinaryOp::Add, x, o).unwrap();
+            eta = b
+                .call_region(
+                    &[eta, exposures],
+                    add.compile(sum).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap();
+        }
+        let mut law = b.region();
+        let logits = law.input("logits", shape(&[n])).unwrap();
+        let rows = if POISSON {
+            let counts = (0..n).map(|i| (i % 7) as u64).collect();
+            poisson_log_region_observations(&mut law, counts, logits).unwrap()
+        } else {
+            let events = (0..n).map(|i| i % 3 != 1).collect();
+            bernoulli_logit_region_observations(&mut law, events, logits).unwrap()
+        };
+        let rows = b
+            .call_region(&[eta], law.compile(rows).unwrap().bind(&[]).unwrap())
+            .unwrap();
+        let total = b.sum_value(rows).unwrap();
+        b.likelihood("responses", total).unwrap();
+        let model = b.finish().unwrap().bind().compile().unwrap();
+        let bank = benchmark_support::fixed_work::states(2);
+        let budget = [[0.; 2]; 3];
+        let authored = || model.clone().into_target().unwrap();
+        let fused = || model.clone().into_target_with_reuse(1024, &budget).unwrap();
+        let reference = authored();
+        let candidate = fused();
+        let (mut expected, mut actual) = ([0.; 2], [0.; 2]);
+        for q in &bank {
+            assert_eq!(candidate.probe_likelihood_replacement(q), Some(true));
+            let x = reference.logp_grad(q, &mut expected).unwrap();
+            let y = candidate.logp_grad(q, &mut actual).unwrap();
+            assert_eq!(x.to_bits(), y.to_bits());
+            assert_eq!(expected.map(f64::to_bits), actual.map(f64::to_bits));
+        }
+        let mut group = c.benchmark_group(format!("{name}/2/{n}"));
+        group.bench_function("authored/setup", |b| b.iter(|| black_box(authored())));
+        group.bench_function("fused_rows/setup", |b| b.iter(|| black_box(fused())));
+        for (name, target) in [("authored", reference), ("fused_rows", candidate)] {
+            group.bench_function(format!("{name}/steady"), |b| {
+                b.iter(|| {
+                    for q in &bank {
+                        black_box(
+                            target
+                                .logp_grad(black_box(q), black_box(&mut actual))
+                                .unwrap(),
+                        );
+                    }
+                });
+            });
+        }
+        group.finish();
+    }
+}
+
+fn grouped_logit_composition(c: &mut Criterion) {
+    use alea_core::model::tensor::Shape;
+    use alea_distributions::{
+        modeling::{AffineRows, bernoulli_logit_region_observations},
+        scalar::BernoulliLogit,
+    };
+
+    for (n, distinct) in [
+        (128, 1),
+        (128, 16),
+        (512, 1),
+        (512, 8),
+        (512, 64),
+        (512, 256),
+        (512, 512),
+    ] {
+        let shape = |axes: &[usize]| Shape::new(axes.to_vec()).unwrap();
+        let mut b = ModelBuilder::new();
+        let beta = b.real_vector("beta", &["first", "second"]).unwrap();
+        let beta = b.vector_value(&beta, shape(&[2, 1])).unwrap();
+        let design = (0..n)
+            .flat_map(|i| [1., (i % distinct) as f64 / distinct as f64 - 0.5])
+            .collect();
+        let x = b.constant_block(shape(&[n, 2]), design).unwrap();
+        let eta = b.matmul(x, beta).unwrap();
+        let eta = b.reshape(eta, shape(&[n])).unwrap();
+        let mut law = b.region();
+        let logits = law.input("logits", shape(&[n])).unwrap();
+        let events: Vec<_> = (0..n).map(|i| i % 3 != 1).collect();
+        let rows = bernoulli_logit_region_observations(&mut law, events, logits).unwrap();
+        let rows = b
+            .call_region(&[eta], law.compile(rows).unwrap().bind(&[]).unwrap())
+            .unwrap();
+        let total = b.sum_value(rows).unwrap();
+        b.likelihood("responses", total).unwrap();
+        let binding = b.finish().unwrap().bind();
+        let model = binding.compile().unwrap();
+        let bank = benchmark_support::fixed_work::states(2);
+        let budget = [[1e-8, 0.]; 3];
+        let exact = [[0.; 2]; 3];
+        let stress = [1e9, 0.];
+        let ordered = model.clone().into_target_with_reuse(1024, &exact).unwrap();
+        let selected = model.clone().into_target_with_reuse(1024, &budget).unwrap();
+        let storage = model
+            .likelihood_lowering::<AffineRows<BernoulliLogit>>(total)
+            .unwrap()
+            .1
+            .prepared_group_storage();
+        let grouped = distinct <= n / 8;
+        assert_eq!(
+            storage.map(|(groups, _)| groups),
+            grouped.then_some(distinct)
+        );
+        eprintln!(
+            "ALEA_LOGIT_GROUPS_V1\t{n}\t{distinct}\t{}\t{}",
+            storage.map_or(0, |v| v.0),
+            storage.map_or(0, |v| v.1)
+        );
+        let (mut reference, mut actual) = ([0.; 2], [0.; 2]);
+        for q in &bank {
+            assert_eq!(ordered.probe_likelihood_replacement(q), Some(true));
+            assert_eq!(selected.probe_likelihood_replacement(q), Some(true));
+            let x = ordered.logp_grad(q, &mut reference).unwrap();
+            let y = selected.logp_grad(q, &mut actual).unwrap();
+            assert!((x - y).abs() <= 1e-8);
+            for (x, y) in reference.iter().zip(actual) {
+                assert!((*x - y).abs() <= 1e-8);
+            }
+        }
+        assert_eq!(
+            selected.probe_likelihood_replacement(&stress),
+            Some(!grouped)
+        );
+        let authored = model.clone().into_target().unwrap();
+        let x = authored.logp_grad(&stress, &mut reference).unwrap();
+        let y = selected.logp_grad(&stress, &mut actual).unwrap();
+        assert_eq!(x.to_bits(), y.to_bits());
+        assert_eq!(reference.map(f64::to_bits), actual.map(f64::to_bits));
+
+        let mut group = c.benchmark_group(format!("grouped_logit_composition/{n}/{distinct}"));
+        for (name, policy, target) in [
+            ("ordered", &exact, ordered),
+            ("selected", &budget, selected),
+        ] {
+            group.bench_function(format!("{name}/cold_setup"), |b| {
+                b.iter_batched(
+                    || binding.compile().unwrap(),
+                    |compiled| black_box(compiled.into_target_with_reuse(1024, policy).unwrap()),
+                    BatchSize::SmallInput,
+                )
+            });
+            group.bench_function(format!("{name}/cached_setup"), |b| {
+                b.iter(|| black_box(model.clone().into_target_with_reuse(1024, policy).unwrap()))
+            });
+            group.bench_function(format!("{name}/steady"), |b| {
+                b.iter(|| {
+                    for q in &bank {
+                        black_box(
+                            target
+                                .logp_grad(black_box(q), black_box(&mut actual))
+                                .unwrap(),
+                        );
+                    }
+                })
+            });
+            if grouped {
+                group.bench_function(format!("{name}/stress"), |b| {
+                    b.iter(|| {
+                        black_box(
+                            target
+                                .logp_grad(black_box(&stress), black_box(&mut actual))
+                                .unwrap(),
+                        )
+                    })
+                });
+            }
+        }
+        group.finish();
     }
 }

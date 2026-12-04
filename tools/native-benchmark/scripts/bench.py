@@ -379,6 +379,11 @@ def main():
     p.add_argument('--both-coordinate-spaces',action='store_true')
     p.add_argument('--target-acceptance',type=float,default=.8)
     args = p.parse_args()
+    cholesky_covariance = os.environ.get('ALEA_BENCH_COVARIANCE_CHOLESKY')
+    if cholesky_covariance is not None and (cholesky_covariance != '1'
+            or args.cases != ['covariance']
+            or os.environ.get('ALEA_BENCH_REPRESENTATION', 'block') != 'block'):
+        p.error('Cholesky covariance requires value 1 and only the native covariance case')
     if (min(args.reps,args.chains) < 1 or not math.isfinite(args.target_acceptance)
             or not 0 < args.target_acceptance < 1
             or (args.minimum_ess_per_chain is not None and args.minimum_ess_per_chain<1)):
@@ -423,6 +428,8 @@ def main():
                     schedule=f'Alea bounded pool in one process; Stan bounded concurrent chain processes; {args.chain_workers} workers, library threads=1',
                     data={c:sha(sampling_data(c)) for c in args.cases},
                     stan_data={c:sha(ROOT/'data'/f'{c}.json') for c in args.cases})
+    if cholesky_covariance is not None:
+        manifest['native_covariance_lowering'] = 'cholesky_normal_batch'
     if args.qualify:
         manifest.update(posterior_qualification=dict(minimum_ebfmi=.3,maximum_depth_saturations=0,reference_standard_errors=6.),
                         seed_policy='independent predeclared repetitions: byte17+rep/native and integer17+rep/Stan',

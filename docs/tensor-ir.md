@@ -2075,6 +2075,30 @@ L4.2 completes the opt-in implementation. L4.6 owns conditional default
 admission under the [tiered policy](native-model-performance.md#performance-admission-for-composed-models).
 The failed opt-in release comparison retains its original disposition.
 
+### Checked affine likelihood matching
+
+The reuse-aware sampler matches a typed Normal, Bernoulli-logit or Poisson-log
+row law and an ordered full sum. The predictor uses a fixed-design matrix
+product with the supported affine offsets. The matcher reads checked tensor
+operations and follows formal arguments back to their authored producers.
+A whole-operand call boundary and an element-order-preserving reshape
+therefore leave the same affine pattern available. A checked scalar broadcast
+can supply the offset, including a fixed singleton tensor. Operand shapes
+remain attached to the consumers and determine which broadcasts qualify.
+
+The matcher retains the original assembly and tensor node identities. It
+resolves one affine candidate per authored root, and execution cuts still
+check active uses and replay eligibility. An unused formal stays visible to
+authored admission, even if the remaining graph is recognizable. Weighted
+reductions, reordered predictors and regular maps that repeat a nonscalar
+operand leave the original graph in charge. The matcher has a bounded
+inspection budget.
+
+Pointwise reporting runs the authored graph and reads the registered row
+output retained in its native region frame. This also covers a row law and
+sum in the same region. Rebinding resolves the same authored identities
+against the new fixed values.
+
 ### Ordered affine row reduction
 
 The joint-scheduler qualification build also admits a bounded affine

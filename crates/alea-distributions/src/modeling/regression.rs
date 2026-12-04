@@ -27,19 +27,45 @@ mod gaussian_elimination;
 mod grouped_normal;
 mod kernels;
 mod links;
+pub(super) mod logit_groups;
 mod map;
 pub(super) mod normal_compression;
+pub(super) mod normal_rows;
 mod poisson_statistics;
 pub use curvature::GlmLikelihood;
 pub use execution::{RegressionArithmetic, RegressionExecution, RegressionPlan};
 pub use gaussian_elimination::{
-    GroupedNormalReconstruction, GroupedNormalRecovery, MarginalScale, PredictionGroup,
-    eliminate_grouped_normal,
+    GroupedNormalEliminationRequest, GroupedNormalObjective, GroupedNormalReconstruction,
+    GroupedNormalRecovery, MarginalScale, PredictionGroup, eliminate_grouped_normal,
+    plan_grouped_normal_elimination,
 };
 #[doc(hidden)]
 pub use grouped_normal::{GroupedNormalWorkspace, PreparedGroupedNormal};
+#[doc(hidden)]
+pub use kernels::source_ordered_bernoulli;
 pub use links::{BernoulliLogitRegression, LinkRegressionWorkspace, PoissonLogRegression};
 pub use map::{LinearPredictor, ObservationMap};
+
+fn fixed_affine_data<Y>(
+    predictor: &alea_core::model::assembly::AffinePredictor,
+    events: &Arc<[Y]>,
+) -> Option<RegressionData<Y>> {
+    use alea_core::model::assembly::{AffineOffset, LikelihoodScalar};
+    let data = RegressionData::from_owned(
+        predictor.coefficients.len(),
+        Arc::clone(&predictor.design),
+        Arc::clone(events),
+    )
+    .ok()?;
+    match &predictor.offset {
+        AffineOffset::None => Some(data),
+        AffineOffset::Rows(offsets) => data.with_offsets(offsets.to_vec()).ok(),
+        AffineOffset::Scalar(LikelihoodScalar::Fixed(offset)) => {
+            data.with_offsets(vec![*offset; predictor.rows]).ok()
+        }
+        _ => None,
+    }
+}
 
 /// Invalid fixed regression data or diagnostic input; no rows are silently dropped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -744,61 +770,84 @@ impl NormalEval<'_> {
         if RECIPROCAL && size_of::<S::f64s>() <= size_of::<[f64; kernels::TILE]>() {
             return self.batch::<S, BROADCAST, STANDARD>(simd, inverse);
         }
-        let Self {
-            data, x, g, scores, ..
-        } = self;
-        let p = data.columns;
-        let sigma = x[p];
-        let normalizer = -sigma.ln() - 0.5 * std::f64::consts::TAU.ln();
-        let mut total = kernels::Sum::<STANDARD>::default();
-        let mut sigma_score = kernels::Sum::<STANDARD>::default();
-        scores.reset();
-        for i in 0..data.rows() {
-            let eta = if BROADCAST {
-                x[0] + 0.
-            } else {
-                data.predictor_with_arithmetic::<STANDARD>(i, &x[..p])
-            };
-            let residual = data.observations[i] - eta;
-            let z = if RECIPROCAL {
-                residual * inverse
-            } else {
-                residual / sigma
-            };
-            let value = -0.5 * z * z;
-            total.add(if RECIPROCAL {
-                value
-            } else {
-                value + normalizer
-            });
-            let mean_score = if RECIPROCAL { z * inverse } else { z / sigma };
-            if BROADCAST {
-                scores.add_scaled_policy::<S, STANDARD>(simd, &[1.], mean_score);
-            } else {
-                scores.add_scaled_policy::<S, STANDARD>(
-                    simd,
-                    &data.design[i * p..(i + 1) * p],
-                    mean_score,
-                );
-            }
-            sigma_score.add(if RECIPROCAL {
-                (z * z - 1.) * inverse
-            } else {
-                (z * z - 1.) / sigma
-            });
-        }
-        if RECIPROCAL {
-            // Accumulate the quadratic scaled by -1/2, rather than sum(z^2),
-            // so summing squares cannot overflow an otherwise finite density.
-            total.add_product(normalizer, data.rows() as f64);
-        }
-        if !sigma_score.total().is_finite() {
-            return Err(E::Numerical);
-        }
-        let value = scores.finish(total.into_compensated(), &mut g[..p])?;
-        g[p] = sigma_score.total();
-        Ok(value)
+        let normalizer = -self.x[self.data.columns].ln() - 0.5 * std::f64::consts::TAU.ln();
+        evaluate_normal_rows::<S, RECIPROCAL, BROADCAST, STANDARD>(
+            self.data,
+            self.x,
+            self.g,
+            self.scores,
+            simd,
+            inverse,
+            normalizer,
+        )
     }
+}
+
+#[inline(always)]
+fn evaluate_normal_rows<
+    S: pulp::Simd,
+    const RECIPROCAL: bool,
+    const BROADCAST: bool,
+    const STANDARD: bool,
+>(
+    data: &RegressionData<f64>,
+    x: &[f64],
+    g: &mut [f64],
+    scores: &mut Scores,
+    simd: S,
+    inverse: f64,
+    normalizer: f64,
+) -> Result<f64, E> {
+    let p = data.columns;
+    let sigma = x[p];
+    let mut total = kernels::Sum::<STANDARD>::default();
+    let mut sigma_score = kernels::Sum::<STANDARD>::default();
+    scores.reset();
+    for i in 0..data.rows() {
+        let eta = if BROADCAST {
+            x[0] + 0.
+        } else {
+            data.predictor_with_arithmetic::<STANDARD>(i, &x[..p])
+        };
+        let residual = data.observations[i] - eta;
+        let z = if RECIPROCAL {
+            residual * inverse
+        } else {
+            residual / sigma
+        };
+        let value = -0.5 * z * z;
+        total.add(if RECIPROCAL {
+            value
+        } else {
+            value + normalizer
+        });
+        let mean_score = if RECIPROCAL { z * inverse } else { z / sigma };
+        if BROADCAST {
+            scores.add_scaled_policy::<S, STANDARD>(simd, &[1.], mean_score);
+        } else {
+            scores.add_scaled_policy::<S, STANDARD>(
+                simd,
+                &data.design[i * p..(i + 1) * p],
+                mean_score,
+            );
+        }
+        sigma_score.add(if RECIPROCAL {
+            (z * z - 1.) * inverse
+        } else {
+            (z * z - 1.) / sigma
+        });
+    }
+    if RECIPROCAL {
+        // Accumulate the quadratic scaled by -1/2, rather than sum(z^2),
+        // so summing squares cannot overflow an otherwise finite density.
+        total.add_product(normalizer, data.rows() as f64);
+    }
+    if !sigma_score.total().is_finite() {
+        return Err(E::Numerical);
+    }
+    let value = scores.finish(total.into_compensated(), &mut g[..p])?;
+    g[p] = sigma_score.total();
+    Ok(value)
 }
 struct LogitEval<'a> {
     data: &'a RegressionData<bool>,
@@ -806,6 +855,16 @@ struct LogitEval<'a> {
     x: &'a [f64],
     g: &'a mut [f64],
     scores: &'a mut Scores,
+}
+struct OrderedLogitEval<'a>(LogitEval<'a>);
+
+impl pulp::WithSimd for OrderedLogitEval<'_> {
+    type Output = Result<f64, E>;
+
+    #[inline(always)]
+    fn with_simd<S: pulp::Simd>(self, simd: S) -> Self::Output {
+        self.0.ordered(simd)
+    }
 }
 struct PoissonEval<'a> {
     data: &'a RegressionData<u64>,
@@ -815,6 +874,17 @@ struct PoissonEval<'a> {
     g: &'a mut [f64],
     scores: &'a mut Scores,
 }
+struct OrderedPoissonEval<'a>(PoissonEval<'a>);
+
+impl pulp::WithSimd for OrderedPoissonEval<'_> {
+    type Output = Result<f64, E>;
+
+    #[inline(always)]
+    fn with_simd<S: pulp::Simd>(self, simd: S) -> Self::Output {
+        self.0.ordered(simd)
+    }
+}
+
 impl pulp::WithSimd for PoissonEval<'_> {
     type Output = Result<f64, E>;
     #[inline(always)]

@@ -82,14 +82,16 @@ impl ModelBuilder {
 pub(super) enum Selection {
     All,
     Likelihood,
+    LikelihoodFactor(usize),
     Prior,
     Posterior,
 }
 impl Selection {
-    fn includes(self, role: FactorRole) -> bool {
+    fn includes(self, index: usize, role: FactorRole) -> bool {
         match self {
             Self::All | Self::Posterior => true,
             Self::Likelihood => role == FactorRole::Likelihood,
+            Self::LikelihoodFactor(selected) => index == selected && role == FactorRole::Likelihood,
             Self::Prior => role == FactorRole::Prior,
         }
     }
@@ -103,9 +105,20 @@ impl Executable {
 
     /// Metadata for the active sum, preserving declared term order.
     pub fn selected_factors(&self) -> impl Iterator<Item = &FactorMetadata> {
-        self.factor_metadata
+        self.selected_factor_entries().map(|(_, factor)| factor)
+    }
+
+    pub(super) fn selected_factor_entries(&self) -> impl Iterator<Item = (usize, &FactorMetadata)> {
+        self.factors
             .iter()
-            .filter(|factor| self.selection.includes(factor.role))
+            .copied()
+            .zip(&self.factor_metadata)
+            .enumerate()
+            .filter_map(|(index, (node, factor))| {
+                self.selection
+                    .includes(index, factor.role)
+                    .then_some((node, factor))
+            })
     }
     pub(super) fn retained_factors(&self) -> &[usize] {
         self.active_factors.as_deref().unwrap_or(&self.factors)
@@ -131,6 +144,15 @@ impl Executable {
     /// Rejects unclassified terms or a selection with no likelihood factors.
     pub fn select_likelihood(self) -> Result<Self, AssemblyError> {
         self.select(Selection::Likelihood)
+    }
+
+    pub(super) fn select_likelihood_factor(self, name: &str) -> Result<Self, AssemblyError> {
+        let index = self
+            .factor_metadata
+            .iter()
+            .position(|factor| factor.role == FactorRole::Likelihood && factor.name() == Some(name))
+            .ok_or(AssemblyError::Name)?;
+        self.select(Selection::LikelihoodFactor(index))
     }
 
     /// Keeps only explicitly declared prior factors, without guessing the meaning
@@ -170,14 +192,26 @@ impl Executable {
             .factors
             .iter()
             .zip(&self.factor_metadata)
-            .filter_map(|(node, factor)| selection.includes(factor.role).then_some(*node))
+            .enumerate()
+            .filter_map(|(index, (node, factor))| {
+                selection.includes(index, factor.role).then_some(*node)
+            })
             .collect();
         if factors.is_empty() {
             return Err(AssemblyError::Empty);
         }
+        let active = self.dependencies(factors.iter().copied());
+        self.active_factors = Some(factors);
+        self.identity = super::next_value_owner();
+        self.selection = selection;
+        self.active_nodes = Some(active);
+        Ok(self)
+    }
+
+    pub(super) fn dependencies(&self, roots: impl IntoIterator<Item = usize>) -> Vec<bool> {
         let mut active = vec![false; self.nodes.len()];
-        for &node in &factors {
-            active[node] = true;
+        for root in roots {
+            active[root] = true;
         }
         for (i, op) in self.nodes.iter().enumerate().rev() {
             if !active[i] {
@@ -202,11 +236,7 @@ impl Executable {
                 Op::Parameter(_) | Op::Constant(_) => {}
             }
         }
-        self.active_factors = Some(factors);
-        self.identity = super::next_value_owner();
-        self.selection = selection;
-        self.active_nodes = Some(active);
-        Ok(self)
+        active
     }
 }
 

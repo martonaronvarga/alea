@@ -251,6 +251,45 @@ impl<M: ConstrainedModel> TransformedTarget<M> {
     pub fn model(&self) -> &M {
         &self.model
     }
+    /// Checks the installed replacement at a sampling point without timing
+    /// the authored retry. Returns None if no replacement is installed.
+    #[doc(hidden)]
+    pub fn probe_likelihood_replacement(&self, q: &[f64]) -> Option<bool> {
+        let mut workspace = self.workspace.try_borrow_mut().ok()?;
+        let Workspace {
+            parameters,
+            constrained_gradient,
+            gradient,
+            scratch,
+            isolated,
+        } = &mut *workspace;
+        let candidate = isolated.as_mut()?;
+        if q.len() != self.dimension() {
+            return Some(false);
+        }
+        let (parameters, jac) = if self.identity {
+            if crate::transform::finite(q).is_err() {
+                return Some(false);
+            }
+            (q, 0.)
+        } else {
+            match self.layout.constrain(q, parameters, scratch) {
+                Ok(jac) => (&parameters[..], jac),
+                Err(_) => return Some(false),
+            }
+        };
+        Some(
+            candidate
+                .try_evaluate::<true>(
+                    &self.layout,
+                    q,
+                    (parameters, jac),
+                    (constrained_gradient, gradient),
+                    scratch,
+                )
+                .is_some(),
+        )
+    }
     /// Returns the owned model, releasing the adapter's chart workspace.
     pub fn into_model(self) -> M {
         self.model

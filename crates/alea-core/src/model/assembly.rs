@@ -34,10 +34,13 @@ pub use factors::{FactorMetadata, FactorRole};
 pub use inputs::ScalarInput;
 #[doc(hidden)]
 pub use likelihood::{
-    AffineOffset, AffinePredictor, BoundedLikelihoodEvaluation, LikelihoodInputs,
-    LikelihoodSamplingPreparation, LikelihoodSamplingRequest, LikelihoodScalar,
+    AffineOffset, AffinePredictor, BoundedLikelihoodEvaluation, BoundedPatternEvaluation,
+    GroupedElimination, LikelihoodInputs, LikelihoodMatch, LikelihoodPattern,
+    LikelihoodPatternRule, LikelihoodSamplingPreparation, LikelihoodSamplingRequest,
+    LikelihoodScalar, LikelihoodSourceRule, PatternCandidate, PatternOperation,
     PreparedLikelihoodSampling, likelihood_within_budget,
 };
+pub(in crate::model) use likelihood::{ErasedLikelihoodSource, RowPattern};
 pub use pointwise::{PointwiseError, PointwiseLikelihood, PredictiveUnit};
 pub use primitives::{
     ArgumentShape, BatchEvaluator, BatchRule, GraphNode, NativeEvaluator, NativeRules,
@@ -244,6 +247,12 @@ pub enum AssemblyError {
     /// The explicit replay budget covers pure first-order scans.
     #[error("bounded scan replay is unavailable for this body or derivative request")]
     ScanReplayUnavailable,
+    /// Latent elimination cannot produce a joint MAP objective.
+    #[error("latent elimination requires a posterior query")]
+    EliminationObjective,
+    /// The requested work or scratch budget excludes this factorization.
+    #[error("no grouped elimination fits {max_work} work units and {max_bytes} scratch bytes")]
+    EliminationBudget { max_work: usize, max_bytes: usize },
     /// A likelihood root has no explicitly supplied pointwise rule.
     #[error("model node {node} has no batch pointwise lowering")]
     MissingPointwise { node: usize },

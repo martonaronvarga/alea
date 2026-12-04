@@ -52,6 +52,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         std::fs::write(output.join(file), source)?;
     }
+    let logit = models::structural_logit(&models::affine_logit_design(false), false, false)?;
+    let logit_b = models::structural_logit(&models::affine_logit_design(true), false, false)?;
+    for (mode, file) in [
+        (SourceMode::Density, "structural_logit.rs"),
+        (SourceMode::Objective, "structural_logit_objective.rs"),
+    ] {
+        let request = SourceRequest::first(mode);
+        let emit =
+            |model| alea::autodiff::codegen::structural_source(model, request, &build_identity);
+        let source = emit(&logit)?;
+        assert!(source.contains("fn __affine_likelihood("));
+        assert_eq!(source, emit(&logit_b)?);
+        std::fs::write(output.join(file), source)?;
+    }
     for (name, model) in models::all()? {
         // Resolve every provider/order cell before any source artifact is written.
         // An explicit compiler route cannot override an unqualified provider.

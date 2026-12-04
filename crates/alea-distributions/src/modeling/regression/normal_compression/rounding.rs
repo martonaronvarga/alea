@@ -103,6 +103,31 @@ pub(in crate::modeling::regression) fn grouped_sum_rounding(peak: f64, count: u3
     Rounded::exact(peak).sum(count, Sum::Compensated).error
 }
 
+/// Difference between repeated rounded terms and count-multiplied terms.
+/// Both paths start with identical binary64 terms. Include the multiplication
+/// and both reductions, with a bound on every intermediate accumulator.
+pub(in crate::modeling::regression) fn repeated_sum_rounding(
+    peak: f64,
+    rows: u32,
+    classes: u32,
+    max_count: u32,
+    compensated: bool,
+) -> f64 {
+    let kind = || {
+        if compensated {
+            Sum::Compensated
+        } else {
+            Sum::Ordered
+        }
+    };
+    let term = Rounded::exact(peak);
+    let authored = term.sum(rows, kind());
+    let grouped = term
+        .mul(Rounded::exact(f64::from(max_count)))
+        .sum(classes, kind());
+    up(authored.error + grouped.error)
+}
+
 pub(in crate::modeling::regression) fn seeded_difference(value: f64, error: f64, seed: f64) -> f64 {
     if seed == 0. || (value == 0. && error == 0.) {
         0.
@@ -119,6 +144,38 @@ pub(in crate::modeling::regression) fn seeded_difference(value: f64, error: f64,
 }
 
 impl ReferenceAdmission {
+    /// Bounds the ordered, divided fused row evaluator against the same
+    /// real-arithmetic density and gradient as the authored reference.
+    pub(in crate::modeling::regression) fn add_fused_rounding(
+        &self,
+        beta: &[f64],
+        sigma: f64,
+        log_scale: f64,
+        errors: &mut [f64],
+    ) -> f64 {
+        let p = beta.len();
+        let exact = Rounded::exact;
+        // The fused predictive dot includes the offset as its first term.
+        let predictor = self
+            .dot_rounding(beta)
+            .covering(exact(self.offset))
+            .sum(p as u32 + 1, Sum::Products);
+        let z = exact(self.response).add(predictor).divide(sigma);
+        let location = z.divide(sigma);
+        let scale = z.mul(z).add(exact(1.)).divide(sigma);
+        let normalizer = exact(log_scale.abs()).add(exact(0.5 * crate::scalar::LN_TAU));
+        let value = exact(0.5).mul(z).mul(z).add(normalizer);
+        for (error, &x) in errors[..p].iter_mut().zip(&self.design) {
+            *error = up(*error
+                + exact(x)
+                    .mul(location)
+                    .sum(self.rows, Sum::Compensated)
+                    .error);
+        }
+        errors[p] = up(errors[p] + scale.sum(self.rows, Sum::Compensated).error);
+        value.sum(self.rows, Sum::Compensated).error
+    }
+
     fn dot_rounding(&self, beta: &[f64]) -> Rounded {
         let exact = Rounded::exact;
         self.design
@@ -143,7 +200,7 @@ impl ReferenceAdmission {
         [value, location, scale]
     }
 
-    pub(super) fn add_rounding(
+    pub(in crate::modeling::regression) fn add_rounding(
         &self,
         beta: &[f64],
         sigma: f64,

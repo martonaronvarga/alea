@@ -1054,6 +1054,23 @@ impl BoundProgram {
         &w.values[self.result_range(w.mode)]
     }
 
+    pub(in crate::model) fn likelihood_rows<'work>(
+        &self,
+        node: usize,
+        w: &'work TensorWorkspace,
+    ) -> Option<&'work [f64]> {
+        use super::LikelihoodNode;
+        if w.owner != self.plan.owner
+            || w.mode.joint()
+            || !matches!(self.likelihood_node(node), Some(LikelihoodNode::Rows(..)))
+        {
+            return None;
+        }
+        // The checked native callback retains its output through the last
+        // forward operation, including when the plan reuses primal slots.
+        w.values.get(self.plan.nodes[node].primal_range())
+    }
+
     pub(in crate::model) fn forward_region<'input>(
         &self,
         inputs: &dyn Fn(usize) -> &'input [f64],

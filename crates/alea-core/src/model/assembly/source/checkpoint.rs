@@ -99,7 +99,7 @@ impl Executable {
         routes: &[FactorRoute<'_>],
         data: &RuntimeData,
     ) -> Result<FirstOrderSource, AssemblyError> {
-        let regions = RegionSlots::plan(self)?;
+        let regions = RegionSlots::plan(self, data.affine.is_some())?;
         let c = self.layout.constrained_dimension();
         let mut source = String::new();
         let mut chart = String::from("#[allow(unused_mut)] let mut jacobian=0.0_f64;\n");
@@ -127,6 +127,22 @@ impl Executable {
         let mut local_count = 0;
         let mut routes = routes.iter();
         for (i, op) in self.source_nodes() {
+            if let Some(affine) = &data.affine
+                && matches!(op, Op::Region(_))
+            {
+                if i == affine.factor {
+                    debug_assert_eq!(local_count, 0);
+                    local_count = affine.writes.len();
+                    writeln!(source, "fn __affine_likelihood(design:&[f64],beta:&[f64],scores:&mut[f64])->f64 {{{}}}", affine.body).unwrap();
+                    writeln!(forward, "n[{i}]=__affine_likelihood(&__data[{}..{}],x,locals);if !n[{i}].is_finite() || locals.iter().any(|v|!v.is_finite()) {{g.fill(f64::NAN);return f64::NAN;}}", affine.design.start, affine.design.end).unwrap();
+                    let mut writes = String::new();
+                    for (slot, parameter) in affine.writes.iter().enumerate() {
+                        writeln!(writes, "a[{parameter}]+=a[{i}]*locals[{slot}];").unwrap();
+                    }
+                    reverse.insert_str(0, &writes);
+                }
+                continue;
+            }
             if data.emit(i, &regions, || format!("n[{i}]"), &mut forward) {
                 continue;
             }

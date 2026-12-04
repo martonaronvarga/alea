@@ -17,7 +17,7 @@ mod kernels;
 mod lowering;
 mod pullback;
 mod registration;
-pub(super) use registration::LikelihoodOperation;
+pub(super) use registration::{LikelihoodNode, LikelihoodOperation};
 mod source;
 mod sparse;
 mod storage;

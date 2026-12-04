@@ -1,7 +1,11 @@
 //! Native link-regression descriptors, reusing the original fused kernels/laws.
 use super::*;
 use crate::scalar::{BernoulliLogit, PoissonLog};
-use alea_core::model::assembly::{NativeRules, OperationDescriptor, SourceBody, SourceRule};
+use alea_core::model::assembly::{
+    AffinePredictor, BoundedLikelihoodEvaluation, NativeRules, OperationDescriptor, SourceBody,
+    SourceRule,
+};
+use std::cell::RefCell;
 
 /// Execution-local scratch for native link-regression primitives.
 pub struct LinkRegressionWorkspace {
@@ -21,6 +25,33 @@ pub struct PoissonLogRegression {
     pub(super) design: kernels::Design,
     normalizers: Vec<f64>,
     statistics: Option<super::poisson_statistics::PoissonStatistics>,
+}
+
+type OrderedRowEval<D> = fn(&D, &[f64], &mut [f64], &mut LinkRegressionWorkspace) -> Result<f64, E>;
+
+fn bind_ordered_rows<D: Send + 'static>(
+    predictor: &AffinePredictor,
+    candidate: D,
+    evaluate: OrderedRowEval<D>,
+) -> Box<BoundedLikelihoodEvaluation> {
+    let coefficients = predictor.coefficients.clone();
+    let workspace = RefCell::new(LinkRegressionWorkspace {
+        scores: Scores::new(coefficients.len()),
+    });
+    Box::new(move |point, gradient, errors| {
+        let mut workspace = workspace.try_borrow_mut().ok()?;
+        let value = evaluate(
+            &candidate,
+            point.get(coefficients.clone())?,
+            gradient.get_mut(coefficients.clone())?,
+            &mut workspace,
+        )
+        .ok()?;
+        // Same rounded row dots, local scores and reductions as the checked
+        // tensor path. The cut writes scores at the original pack write.
+        errors.get_mut(coefficients.clone())?.fill(0.);
+        Some((value, 0.))
+    })
 }
 impl BernoulliLogitRegression {
     /// Prepares the existing native batch kernel without adding priors/intercepts.
@@ -71,6 +102,10 @@ impl PoissonLogRegression {
     /// Rejects counts above 2^53 or packed-storage overflow. Graph registration
     /// separately checks coefficient count and ownership.
     pub fn new(data: RegressionData<u64>) -> Result<Self, E> {
+        Self::prepare(data, true)
+    }
+
+    fn prepare(data: RegressionData<u64>, include_statistics: bool) -> Result<Self, E> {
         let mut normalizers = Vec::with_capacity(data.rows());
         for (index, &y) in data.observations.iter().enumerate() {
             if y > 1 << 53 {
@@ -79,7 +114,11 @@ impl PoissonLogRegression {
             normalizers.push(statrs::function::gamma::ln_gamma(y as f64 + 1.));
         }
         let design = kernels::Design::new(&data)?;
-        let statistics = super::poisson_statistics::PoissonStatistics::new(&data, &normalizers);
+        let statistics = if include_statistics {
+            super::poisson_statistics::PoissonStatistics::new(&data, &normalizers)
+        } else {
+            None
+        };
         Ok(Self {
             data,
             design,
@@ -161,6 +200,33 @@ impl BernoulliLogitRegression {
         LinkRegressionWorkspace {
             scores: Scores::new(self.data.columns),
         }
+    }
+
+    fn evaluate_ordered(
+        &self,
+        x: &[f64],
+        g: &mut [f64],
+        w: &mut LinkRegressionWorkspace,
+    ) -> Result<f64, E> {
+        self.design.plan.dispatch(OrderedLogitEval(LogitEval {
+            data: &self.data,
+            design: &self.design,
+            x,
+            g,
+            scores: &mut w.scores,
+        }))
+    }
+
+    pub(in crate::modeling) fn bind_ordered(
+        predictor: &AffinePredictor,
+        events: &Arc<[bool]>,
+    ) -> Option<Box<BoundedLikelihoodEvaluation>> {
+        let candidate = Self::new(fixed_affine_data(predictor, events)?).ok()?;
+        Some(bind_ordered_rows(
+            predictor,
+            candidate,
+            Self::evaluate_ordered,
+        ))
     }
     /// Native kernel evaluate.
     pub fn evaluate(
@@ -252,6 +318,36 @@ impl PoissonLogRegression {
         LinkRegressionWorkspace {
             scores: Scores::new(self.data.columns),
         }
+    }
+
+    fn evaluate_ordered(
+        &self,
+        x: &[f64],
+        g: &mut [f64],
+        w: &mut LinkRegressionWorkspace,
+    ) -> Result<f64, E> {
+        self.design.plan.dispatch(OrderedPoissonEval(PoissonEval {
+            data: &self.data,
+            design: &self.design,
+            normalizers: &self.normalizers,
+            x,
+            g,
+            scores: &mut w.scores,
+        }))
+    }
+
+    pub(in crate::modeling) fn bind_ordered(
+        predictor: &AffinePredictor,
+        events: &Arc<[u64]>,
+    ) -> Option<Box<BoundedLikelihoodEvaluation>> {
+        // The direct descriptor's common-predictor statistic uses an
+        // engineering screen. This cut qualifies exact ordered arithmetic.
+        let candidate = Self::prepare(fixed_affine_data(predictor, events)?, false).ok()?;
+        Some(bind_ordered_rows(
+            predictor,
+            candidate,
+            Self::evaluate_ordered,
+        ))
     }
     /// Native kernel evaluate.
     pub fn evaluate(

@@ -1,8 +1,8 @@
 //! Checked typed registration for native operations on the region SSA.
 use super::*;
 use crate::model::assembly::{
-    AffinePredictor, ErasedSamplingPreparation, LikelihoodSamplingPreparation,
-    LikelihoodSamplingRequest,
+    AffinePredictor, ErasedLikelihoodSource, ErasedSamplingPreparation,
+    LikelihoodSamplingPreparation, LikelihoodSamplingRequest, LikelihoodSourceRule,
 };
 use std::any::Any;
 
@@ -362,63 +362,150 @@ pub(in crate::model) struct LikelihoodRecipe {
     pub predictor: usize,
     pub lower: Box<ErasedLikelihood>,
     pub sampling: Option<Arc<ErasedSamplingPreparation>>,
+    pub pattern: Option<crate::model::assembly::RowPattern>,
+    pub source: Option<Box<ErasedLikelihoodSource>>,
 }
 
 pub(in crate::model) enum LikelihoodOperation<'a> {
     Fixed(Arc<[f64]>),
     Sum(usize),
     Add([usize; 2]),
-    Gather(usize, Arc<[usize]>),
-    Matrix([usize; 2], alea_math::gemm::ResolvedMatrix),
+    Multiply([usize; 2]),
     Rows(&'a LikelihoodRecipe, Vec<usize>),
 }
 
+/// One checked operation in its owning tensor region. Operand indices are
+/// local to that region. Only flat identity and single-element maps qualify.
+pub(in crate::model) enum LikelihoodNode<'a> {
+    Input(usize),
+    Fixed(&'a Arc<[f64]>),
+    View(usize),
+    Sum(usize),
+    Add([(usize, bool); 2]),
+    Multiply([usize; 2]),
+    Gather(usize, &'a Arc<[usize]>),
+    Matrix([usize; 2], alea_math::gemm::ResolvedMatrix),
+    Rows(&'a LikelihoodRecipe, LikelihoodRowInputs<'a>),
+}
+
+pub(in crate::model) struct LikelihoodRowInputs<'a>(&'a [Value]);
+
+impl LikelihoodRowInputs<'_> {
+    pub(in crate::model) fn nodes(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().map(|value| value.node)
+    }
+}
+
 impl BoundProgram {
-    pub(in crate::model) fn likelihood_operation(&self) -> Option<LikelihoodOperation<'_>> {
+    pub(in crate::model) fn likelihood_output(&self) -> usize {
+        self.plan.output.node
+    }
+
+    pub(in crate::model) fn likelihood_shape(&self, node: usize) -> Option<&Shape> {
+        let value = self.plan.nodes.get(node)?;
+        (!value.discrete()).then_some(&value.shape)
+    }
+
+    pub(in crate::model) fn likelihood_coverage(
+        &self,
+        limit: usize,
+    ) -> Option<impl Iterator<Item = (usize, bool)>> {
+        use super::lowering::Operation as O;
+        (self.plan.nodes.len() <= limit).then(|| {
+            self.plan.facts.lowered.calls().map(|call| {
+                (
+                    call.origin().node,
+                    matches!(call.operation(&self.plan.nodes), O::Input(_)),
+                )
+            })
+        })
+    }
+
+    pub(in crate::model) fn likelihood_node(&self, node: usize) -> Option<LikelihoodNode<'_>> {
+        use super::Map;
         use super::lowering::Operation as O;
         let p = &self.plan;
-        let input_slot = |v: Value| match p.facts.lowered.call(v.node)?.operation(&p.nodes) {
-            O::Input(slot) => Some(slot),
+        let broadcast = |(value, map): (Value, &Map)| {
+            let scalar = match map {
+                Map::Identity => false,
+                Map::Scalar => true,
+                _ => return None,
+            };
+            Some((value.node, scalar))
+        };
+        Some(match p.facts.lowered.call(node)?.operation(&p.nodes) {
+            O::Input(slot) => LikelihoodNode::Input(slot),
+            O::Constant(_) => {
+                let Op::Constant(values) = &p.nodes[node].op else {
+                    unreachable!("checked literal");
+                };
+                LikelihoodNode::Fixed(values)
+            }
+            O::Data(index) => LikelihoodNode::Fixed(&self.data[index]),
+            O::Alias(value) => LikelihoodNode::View(value.node),
+            O::Sum(read) => LikelihoodNode::Sum(read.value.node),
+            O::Binary(BinaryOp::Add, left, right) => {
+                LikelihoodNode::Add([broadcast(left)?, broadcast(right)?])
+            }
+            O::Binary(BinaryOp::Multiply, left, right) => {
+                LikelihoodNode::Multiply([broadcast(left)?.0, broadcast(right)?.0])
+            }
+            O::Gather(input, _) => {
+                let Op::Gather(_, indices) = &p.nodes[node].op else {
+                    unreachable!("checked gather");
+                };
+                LikelihoodNode::Gather(input.node, indices)
+            }
+            O::Matrix(left, right, matrix) => {
+                LikelihoodNode::Matrix([left.node, right.node], matrix.kernel)
+            }
+            O::Registered(..) | O::NativeOnly => {
+                let native = p.nodes[node].native_block()?;
+                LikelihoodNode::Rows(
+                    native.likelihood.as_deref()?,
+                    LikelihoodRowInputs(&native.inputs),
+                )
+            }
+            _ => return None,
+        })
+    }
+
+    pub(in crate::model) fn likelihood_operation(&self) -> Option<LikelihoodOperation<'_>> {
+        const LIMIT: usize = 128;
+        let terminal = |mut node| {
+            for _ in 0..LIMIT {
+                match self.likelihood_node(node)? {
+                    LikelihoodNode::View(input) => node = input,
+                    operation => return Some((node, operation)),
+                }
+            }
+            None
+        };
+        let input_slot = |node| match terminal(node)?.1 {
+            LikelihoodNode::Input(slot) => Some(slot),
             _ => None,
         };
-        // Every other admitted operation must be a formal operand. This also
-        // excludes unused checked work whose failure would escape the match.
-        if p.facts.lowered.calls().any(|call| {
-            call.origin() != p.output && !matches!(call.operation(&p.nodes), O::Input(_))
+        let (root, operation) = terminal(self.likelihood_output())?;
+        // Multi-root lexical patterns still require exactly one semantic
+        // operation per call. Alias-only reshapes preserve that boundary.
+        if self.likelihood_coverage(LIMIT)?.any(|(node, input)| {
+            node != root
+                && !input
+                && !matches!(self.likelihood_node(node), Some(LikelihoodNode::View(_)))
         }) {
             return None;
         }
-        let output = p.facts.lowered.call(p.output.node)?;
-        Some(match output.operation(&p.nodes) {
-            O::Constant(_) => {
-                let Op::Constant(values) = &p.nodes[p.output.node].op else {
-                    unreachable!("checked literal");
-                };
-                LikelihoodOperation::Fixed(Arc::clone(values))
-            }
-            O::Data(index) => LikelihoodOperation::Fixed(Arc::clone(&self.data[index])),
-            O::Sum(read) => LikelihoodOperation::Sum(input_slot(read.value)?),
-            O::Binary(BinaryOp::Add, (left, _), (right, _)) => {
+        Some(match operation {
+            LikelihoodNode::Fixed(values) => LikelihoodOperation::Fixed(Arc::clone(values)),
+            LikelihoodNode::Sum(read) => LikelihoodOperation::Sum(input_slot(read)?),
+            LikelihoodNode::Add([(left, _), (right, _)]) => {
                 LikelihoodOperation::Add([input_slot(left)?, input_slot(right)?])
             }
-            O::Gather(input, _) => {
-                let Op::Gather(_, indices) = &p.nodes[p.output.node].op else {
-                    unreachable!("checked gather");
-                };
-                LikelihoodOperation::Gather(input_slot(input)?, Arc::clone(indices))
+            LikelihoodNode::Multiply([left, right]) => {
+                LikelihoodOperation::Multiply([input_slot(left)?, input_slot(right)?])
             }
-            O::Matrix(left, right, matrix) => {
-                LikelihoodOperation::Matrix([input_slot(left)?, input_slot(right)?], matrix.kernel)
-            }
-            O::Registered(..) | O::NativeOnly => {
-                let native = p.nodes[p.output.node].native_block()?;
-                let recipe = native.likelihood.as_deref()?;
-                let slots = native
-                    .inputs
-                    .iter()
-                    .copied()
-                    .map(input_slot)
-                    .collect::<Option<_>>()?;
+            LikelihoodNode::Rows(recipe, operands) => {
+                let slots = operands.nodes().map(input_slot).collect::<Option<_>>()?;
                 LikelihoodOperation::Rows(recipe, slots)
             }
             _ => return None,
@@ -624,6 +711,8 @@ impl RegionBuilder {
         }
         call.likelihood = Some(Box::new(LikelihoodRecipe {
             predictor,
+            pattern: None,
+            source: None,
             lower: Box::new(move |inputs| lower(inputs).map(|value| Arc::new(value) as _)),
             sampling: sampling.map(|prepare| {
                 Arc::new(
@@ -635,6 +724,58 @@ impl RegionBuilder {
                 ) as _
             }),
         }));
+        Ok(())
+    }
+
+    /// Registers an ordered structural first-order implementation for a row law.
+    /// # Errors
+    /// Rejects a foreign output, a missing likelihood recipe or a duplicate rule.
+    #[doc(hidden)]
+    pub fn attach_likelihood_source<T: Send + Sync + 'static>(
+        &mut self,
+        output: Value,
+        rule: LikelihoodSourceRule<T>,
+    ) -> Result<(), E> {
+        self.node(output)?;
+        let Op::Registered(operation) = &mut self.nodes[output.node].op else {
+            return Err(E::Shape);
+        };
+        let Operation::Native(call) = operation.as_mut() else {
+            return Err(E::Shape);
+        };
+        let recipe = call.likelihood.as_mut().ok_or(E::Shape)?;
+        if recipe.source.is_some() {
+            return Err(E::Shape);
+        }
+        recipe.source = Some(Box::new(move |law| Some(rule(law.downcast_ref::<T>()?))));
+        Ok(())
+    }
+
+    /// Attaches immutable row data and a bounded matching rule to a typed law.
+    /// # Errors
+    /// Rejects a foreign or nonregistered output, or a missing or duplicate rule.
+    #[doc(hidden)]
+    pub fn attach_likelihood_pattern<T: Send + Sync + 'static>(
+        &mut self,
+        output: Value,
+        rule: &'static crate::model::assembly::LikelihoodPatternRule,
+        data: T,
+    ) -> Result<(), E> {
+        self.node(output)?;
+        let Op::Registered(op) = &mut self.nodes[output.node].op else {
+            return Err(E::Shape);
+        };
+        let Operation::Native(call) = op.as_mut() else {
+            return Err(E::Shape);
+        };
+        let recipe = call.likelihood.as_mut().ok_or(E::Shape)?;
+        if recipe.pattern.is_some() || call.vjp.is_none() {
+            return Err(E::Shape);
+        }
+        recipe.pattern = Some(crate::model::assembly::RowPattern {
+            rule,
+            data: Arc::new(data),
+        });
         Ok(())
     }
 

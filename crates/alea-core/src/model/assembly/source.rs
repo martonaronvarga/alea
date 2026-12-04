@@ -22,6 +22,7 @@ struct RuntimeData {
     ranges: Vec<Option<Range<usize>>>,
     schema: Vec<(String, Shape)>,
     matrices: Vec<alea_math::gemm::ResolvedMatrix>,
+    affine: Option<super::likelihood::AffineSource>,
 }
 
 impl RuntimeData {
@@ -97,14 +98,16 @@ pub struct StructuralSource {
 }
 
 impl RegionSlots {
-    fn plan(model: &Executable) -> Result<Self, AssemblyError> {
+    fn plan(model: &Executable, omit_regions: bool) -> Result<Self, AssemblyError> {
         let mut layout = Self {
             ranges: vec![None; model.nodes.len()],
             elements: 0,
             present: false,
         };
         for (node, op) in model.source_nodes() {
-            if let Op::Region(call) = op {
+            if let Op::Region(call) = op
+                && !omit_regions
+            {
                 let binding = &model.binding.regions[call.slot];
                 layout.present = true;
                 if !binding.output_shape().axes().is_empty() {
@@ -360,7 +363,10 @@ impl Executable {
                 order: request.order,
             });
         }
-        let data = RuntimeData::plan(self)?;
+        let mut data = RuntimeData::plan(self)?;
+        if request.order == DerivativeOrder::First {
+            data.affine = self.structural_affine(&data.ranges);
+        }
         let derivatives = self.source_derivatives_with_data(request, &data)?;
         let primal = self.rust_mapped_primal(request.mode == SourceMode::Density, &data)?;
         Ok(StructuralSource {
@@ -376,7 +382,7 @@ impl Executable {
         density: bool,
         data: &RuntimeData,
     ) -> Result<SourceProgram, AssemblyError> {
-        let regions = RegionSlots::plan(self)?;
+        let regions = RegionSlots::plan(self, false)?;
         let mut source = String::new();
         let mut workspace = 0_usize;
         let mut region_work = 0;

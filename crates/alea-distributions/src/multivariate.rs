@@ -73,24 +73,11 @@ impl MultivariateNormal {
         if x.iter().any(|x| !x.is_finite()) {
             return Err(E::Observation);
         }
-        for i in 0..d {
-            let mut v = x[i] - self.mean[i];
-            for (j, z) in z.iter().enumerate().take(i) {
-                v -= self.lower[i * d + j] * z;
-            }
-            z[i] = v / self.lower[i * d + i];
-        }
+        cholesky_whiten(x, &self.mean, &self.lower, z);
         Ok(())
     }
     fn transpose_solve(&self, z: &[f64], out: &mut [f64]) {
-        let d = self.mean.len();
-        for i in (0..d).rev() {
-            let mut v = z[i];
-            for (j, x) in out.iter().enumerate().skip(i + 1) {
-                v -= self.lower[j * d + i] * x;
-            }
-            out[i] = v / self.lower[i * d + i];
-        }
+        cholesky_transpose_solve(&self.lower, z, out);
     }
     /// Ambient event score in mean coordinates.
     /// # Errors
@@ -109,6 +96,35 @@ impl MultivariateNormal {
         }
         score(out, v)
     }
+}
+
+#[inline]
+pub(crate) fn cholesky_whiten(x: &[f64], mean: &[f64], lower: &[f64], z: &mut [f64]) {
+    let d = mean.len();
+    for i in 0..d {
+        let mut v = x[i] - mean[i];
+        for (j, z) in z.iter().enumerate().take(i) {
+            v -= lower[i * d + j] * z;
+        }
+        z[i] = v / lower[i * d + i];
+    }
+}
+
+#[inline]
+pub(crate) fn cholesky_transpose_solve(lower: &[f64], z: &[f64], out: &mut [f64]) {
+    let d = z.len();
+    for i in (0..d).rev() {
+        let mut v = z[i];
+        for (j, x) in out.iter().enumerate().skip(i + 1) {
+            v -= lower[j * d + i] * x;
+        }
+        out[i] = v / lower[i * d + i];
+    }
+}
+
+#[inline]
+pub(crate) fn cholesky_local_score(velocity: f64, whitened: f64, diagonal_inverse: f64) -> f64 {
+    velocity * whitened - diagonal_inverse
 }
 impl Distribution for MultivariateNormal {
     type Error = alea_core::distribution::DistributionError;
@@ -156,12 +172,15 @@ impl ParameterScore for MultivariateNormal {
         let mut slot = d;
         for (i, velocity) in v.iter().enumerate() {
             for (j, whitened) in z.iter().enumerate().take(i + 1) {
-                out[slot] = velocity * whitened
-                    - if i == j {
+                out[slot] = cholesky_local_score(
+                    *velocity,
+                    *whitened,
+                    if i == j {
                         self.lower[i * d + i].recip()
                     } else {
                         0.0
-                    };
+                    },
+                );
                 slot += 1;
             }
         }

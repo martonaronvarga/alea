@@ -389,7 +389,7 @@ impl ReferenceAdmission {
         })
     }
 
-    fn admits(&self, beta: &[f64], sigma: f64, log_scale: f64) -> bool {
+    pub(super) fn admits(&self, beta: &[f64], sigma: f64, log_scale: f64) -> bool {
         let (product, design) = self.matrix_bounds(beta);
         let dot = reduction_bound(product, self.design.len() as u32, 8.);
         let predictor = up(dot + self.offset);

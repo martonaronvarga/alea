@@ -2,6 +2,186 @@
 use super::*;
 
 #[test]
+fn covariance_reuse_selects_only_the_budgeted_sampling_query() {
+    let x: Vec<_> = (0..257)
+        .flat_map(|i| [(i % 7) as f64 / 4. - 0.75, (i % 11) as f64 / 8. - 0.625])
+        .collect();
+    let model = conformance::covariance_typed(&x, &vec![0.; 257]).unwrap();
+    let executable = model.executable().clone();
+    let budget = [[1e-8; 2]; 6];
+    let selected = executable
+        .clone()
+        .into_target_with_reuse(1024, &budget)
+        .unwrap();
+    let authored = executable.clone().into_target().unwrap();
+    let declined = executable
+        .clone()
+        .into_target_with_reuse(1023, &budget)
+        .unwrap();
+    let strict = executable
+        .clone()
+        .into_target_with_reuse(1024, &[[0.; 2]; 6])
+        .unwrap();
+    let small = conformance::covariance_typed(&x[..64], &[0.; 32])
+        .unwrap()
+        .into_executable()
+        .into_target_with_reuse(1024, &budget)
+        .unwrap();
+    assert!(selected.probe_likelihood_replacement(&[]).is_some());
+    for target in [&authored, &declined, &strict, &small] {
+        assert_eq!(target.probe_likelihood_replacement(&[]), None);
+    }
+
+    let mut a = [0.; 5];
+    let mut b = [0.; 5];
+    let q = [0.2, -0.3, 0.4, 0.1, -0.6];
+    let expected = authored.logp_grad(&q, &mut a).unwrap();
+    let actual = selected.logp_grad(&q, &mut b).unwrap();
+    assert_eq!(selected.probe_likelihood_replacement(&q), Some(true));
+    assert!((actual - expected).abs() <= 1e-8 * (1. + expected.abs()));
+    for (actual, expected) in b.into_iter().zip(a) {
+        assert!((actual - expected).abs() <= 1e-8 * (1. + expected.abs()));
+    }
+
+    // Both declared-measure objectives exclude the two scale Jacobians.
+    // Their selection and composition continue to use the original graph.
+    use alea::optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize};
+    for kind in [ObjectiveKind::Likelihood, ObjectiveKind::Posterior] {
+        let select = |model: NativeModel| match kind {
+            ObjectiveKind::Likelihood => model.select_likelihood().unwrap(),
+            _ => model.select_posterior().unwrap(),
+        };
+        let selected_model = select(executable.clone().into_native_model());
+        let target = selected_model.executable().clone().into_target().unwrap();
+        let objective = selected_model.into_objective().unwrap();
+        let density = target.logp_grad(&q, &mut a).unwrap();
+        let value = objective.logp_grad(&q, &mut b).unwrap();
+        assert!((density - value - q[2] - q[3]).abs() < 1e-12);
+        for (slot, (&a, &b)) in a.iter().zip(&b).enumerate() {
+            let jacobian_score = if matches!(slot, 2 | 3) { 1. } else { 0. };
+            assert!((a - b - jacobian_score).abs() < 1e-12);
+        }
+        let opaque = conformance::native("covariance", 257, 2, &x, &vec![0.; 257]).unwrap();
+        let reference = select(opaque).into_objective().unwrap();
+        let description = ObjectiveDescription {
+            kind,
+            measure: "Lebesgue in means and Cholesky entries".into(),
+            model: "covariance conformance".into(),
+            data: "257 paired rows".into(),
+            source: "native benchmark".into(),
+        };
+        let options = LbfgsOptions::new(200, 2000)
+            .unwrap()
+            .with_score_tolerance(1e-4)
+            .unwrap();
+        let expected =
+            maximize(&reference, &[0.; 5], description.clone(), options.clone()).unwrap();
+        let actual = maximize(&objective, &[0.; 5], description, options).unwrap();
+        assert_eq!(actual.termination, expected.termination);
+        assert_eq!(actual.evaluations, expected.evaluations);
+        assert_eq!(actual.candidate, expected.candidate);
+    }
+
+    let difficult = [0., 0., -234., 0., 0.];
+    assert_eq!(
+        selected.logp_grad(&difficult, &mut b).unwrap().to_bits(),
+        authored.logp_grad(&difficult, &mut a).unwrap().to_bits()
+    );
+    assert_eq!(
+        selected.probe_likelihood_replacement(&difficult),
+        Some(false)
+    );
+    assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits));
+    selected.logp_grad(&q, &mut b).unwrap();
+    assert_eq!(selected.probe_likelihood_replacement(&q), Some(true));
+
+    use alea::model::assembly::{PointwiseLikelihood, PredictiveUnit};
+    let units = ["first coordinate", "second conditional"].map(|name| PredictiveUnit {
+        name: name.into(),
+        factors: vec![name.into()],
+        observations: vec![name.into()],
+        conditioned_on: vec![],
+        integrated_out: vec![],
+    });
+    let automatic_report = PointwiseLikelihood::new(selected.into_model(), units.to_vec()).unwrap();
+    let authored_report = PointwiseLikelihood::new(authored.into_model(), units.to_vec()).unwrap();
+    assert_eq!(automatic_report.units(), authored_report.units());
+    let mut automatic = [0.; 2];
+    let mut reference = [0.; 2];
+    automatic_report.evaluate(&q, &mut automatic).unwrap();
+    authored_report.evaluate(&q, &mut reference).unwrap();
+    assert_eq!(automatic.map(f64::to_bits), reference.map(f64::to_bits));
+}
+
+#[test]
+fn typed_covariance_fixture_discovers_the_pattern_without_changing_authored_scores() {
+    use alea::distributions::modeling::CholeskyNormalMatch;
+
+    let (x, y) = conformance::covariance_data();
+    let typed = conformance::covariance_typed(&x, &y).unwrap();
+    let opaque = conformance::native("covariance", 32, 2, &x, &y).unwrap();
+    {
+        let mut matches = typed
+            .graph()
+            .filter_map(|node| typed.likelihood_pattern::<CholeskyNormalMatch>(node.expression));
+        let (cut, candidate) = matches.next().unwrap();
+        assert_eq!(cut.roots.len(), 2);
+        assert_eq!(candidate.first.len(), 32);
+        assert!(matches.next().is_none());
+    }
+    assert!(opaque.graph().all(|node| {
+        opaque
+            .likelihood_pattern::<CholeskyNormalMatch>(node.expression)
+            .is_none()
+    }));
+    assert_eq!(typed.factors(), opaque.factors());
+    let root = typed
+        .graph()
+        .find(|node| {
+            typed
+                .likelihood_pattern::<CholeskyNormalMatch>(node.expression)
+                .is_some()
+        })
+        .unwrap()
+        .expression;
+    let guarded = CholeskyNormalMatch::sampling_target(&typed, root, &[[1e-8; 2]; 6]).unwrap();
+    let direct = conformance::covariance_cholesky(32, 2, &x, &y)
+        .unwrap()
+        .into_target()
+        .unwrap();
+    let typed = typed.into_target().unwrap();
+    let opaque = opaque.into_target().unwrap();
+    let mut selected = false;
+    for q in [
+        [0.; 5],
+        [0.2, -0.3, 0.4, 0.1, -0.6],
+        [-0.13, 0.33, -0.11, 0.47, 0.08],
+    ] {
+        let mut a = [0.; 5];
+        let mut b = [0.; 5];
+        assert_eq!(
+            typed.logp_grad(&q, &mut a).unwrap().to_bits(),
+            opaque.logp_grad(&q, &mut b).unwrap().to_bits()
+        );
+        assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits));
+        let authored = typed.logp_grad(&q, &mut a).unwrap();
+        let guarded_value = guarded.logp_grad(&q, &mut b).unwrap();
+        assert!((authored - guarded_value).abs() <= 1e-8 * (1. + authored.abs()));
+        for (reference, candidate) in a.into_iter().zip(b) {
+            assert!((reference - candidate).abs() <= 1e-8 * (1. + reference.abs()));
+        }
+        let mut g = [0.; 5];
+        assert_eq!(
+            direct.logp_grad(&q, &mut g).unwrap().to_bits(),
+            guarded_value.to_bits()
+        );
+        assert_eq!(b, g);
+        selected |= a != b || authored.to_bits() != guarded_value.to_bits();
+    }
+    assert!(selected, "the joint route ran with retained priors");
+}
+
+#[test]
 fn timed_state_bank_validates_every_coordinate_before_evaluation() {
     assert_eq!(
         parse_state_bank("1 2\n3 4", 2).unwrap(),

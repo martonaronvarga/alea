@@ -118,6 +118,21 @@ or scalar callbacks require frozen export if they have source rules. Law
 constants remain in the source. Native evaluation can still use other
 preparation recipes. The existing `codegen::source` keeps its frozen-data API.
 
+An eligible structural first-order request can use an ordered fused
+Bernoulli-logit likelihood. It covers one isolated typed factor with
+two identity-chart coefficients, 128–512 Boolean observations, a named
+real design leaf, no offset, and compensated reference matrix arithmetic.
+The first-order source reads the design directly from the binding and
+uses the native scalar logit law and authored score order. Both density
+and objective requests are supported. The value entry still uses the
+authored source. Other graph forms keep their existing source route.
+
+Design values can change between bindings without recompilation.
+Observations remain typed Boolean constants in the compiled module.
+Changing an event changes the artifact identity. Coordinates and factor
+identity stay attached to the original model, whose native likelihood
+report still returns the original named rows.
+
 ## A complete small project
 
 Create these three files in an application directory. The model is a

@@ -1,13 +1,12 @@
 # Alea
 
-**Bayesian modeling and inference in Rust.**
+**Statistical modeling and fitting in Rust.**
 
 Use Alea when you want to build a statistical model and fit it from the same
-Rust program. Describe your priors and likelihoods, then use posterior draws
-to quantify uncertainty or optimize the model for a point estimate. Alea
-aims to make models straightforward to express, efficient to fit on a CPU,
-and easy to check with diagnostics. You can also bring your own log density
-and gradient.
+Rust program. Estimate parameters by maximum likelihood, or add priors to find
+a posterior mode (MAP) or draw posterior samples with NUTS. Alea aims to make
+models straightforward to express, efficient to fit on a CPU, and easy to
+check with diagnostics. You can also bring your own log density and gradient.
 
 Alea is under active development. The example below runs on stable Rust.
 
@@ -78,7 +77,7 @@ The posterior mean should be close to 1.08. Check the run status and
 
 - [Fit a hierarchical logistic model](crates/alea/examples/hierarchical_logistic.rs) with partial pooling across groups.
 - [Supply your own log density and gradient](docs/getting-started.md) and use the same NUTS interface.
-- [Fit a regression or find a posterior mode](docs/modeling.md#maximum-likelihood-and-posterior-modes).
+- [Fit a model by maximum likelihood or find a posterior mode](docs/modeling.md#maximum-likelihood-and-posterior-modes).
 - [Model reaction times and choices](docs/wiener.md) with the Wiener diffusion model.
 
 See the [user guide](docs/README.md) for sampling, diagnostics and exporting draws,

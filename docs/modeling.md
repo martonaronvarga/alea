@@ -716,7 +716,54 @@ estimate. Pathfinder shares the numerical inverse-BFGS action but retains its
 separate approximation selection and resampling workflow; see the
 [Pathfinder reference](https://mc-stan.org/docs/reference-manual/pathfinder.html).
 
+## Fit vector observations with a shared covariance
+
+Use `multivariate_normal_cholesky_likelihood` for independent multivariate
+Normal observations that share a mean and a covariance Cholesky factor.
+Supply observations in row-major order, the mean coordinates, and the packed
+lower triangle. For a two-coordinate observation, the packed order is
+`[L00, L10, L11]`. Use positive parameter charts for the diagonals when
+they are estimated.
+
+```rust,ignore
+use alea::distributions::modeling::ModelBuilderExt;
+
+builder.multivariate_normal_cholesky_likelihood(
+    "paired observations",
+    &[0.3, -0.5, 1.2, 0.7],
+    &[mu0.expr(), mu1.expr()],
+    &[l00.expr(), l10.expr(), l11.expr()],
+)?;
+```
+
+The builder selects the native Cholesky batch. It shares factor preparation
+across the rows and evaluates the likelihood and its analytic scores together.
+Batch likelihood reporting returns one log probability per vector observation
+in input order.
+Use the `CholeskyNormalBatch` descriptor when you need the expression handle
+for same-shape rebinding. The lowering currently supports native first-order
+evaluation and declines source export and HVPs.
+
+For a model already expressed as two typed conditional Normal likelihoods,
+use `Executable::into_target_with_reuse` in the chain target factory. It takes
+an expected evaluation count per target and binding, plus an absolute and
+relative tolerance for the density and each unconstrained gradient coordinate.
+The covariance policy covers a recognized bivariate model with 128–2,048
+paired observations, a forecast of at least 1,024 calls, and tolerances of
+at least `1e-8` in each entry. The fitter checks each point against the
+supplied budget and uses the authored evaluation when the bound fails.
+Likelihood and MAP objectives use their existing objective constructor.
+Predictive reports for the conditional model retain the authored factors.
+
 ## Batch regression likelihoods
+
+The reuse-aware sampling constructor can also prepare two typed affine Normal
+likelihoods together. The initial policy covers two 256-row likelihoods with
+two coefficients, scalar positive scales and at least 1,024 anticipated calls.
+The cuts can share coefficients and fixed data. The sampler checks the combined
+value and mapped gradient against one budget. A failed check sends the entire
+point to authored evaluation. With `NativeModel::batch_likelihood()`, each
+checked affine row keeps its original factor name and row index.
 
 `alea::distributions::modeling::regression` supplies three analytic batch factors:
 
@@ -733,12 +780,52 @@ linear predictor; Poisson exposure `e > 0` is supplied as `ln(e)`, not `e`. Empt
 data, shape mismatches and nonfinite inputs are rejected rather than dropped.
 Zero columns permit an offset-only likelihood.
 
+For one checked affine Normal factor, the reuse-aware sampler can select the
+compensated fused row evaluator. The initial lane covers two coefficients and
+128–512 rows with a fixed or directly parameterized positive scale, optional
+fixed offsets, and reference matrix arithmetic. It requires a forecast of at
+least 1,024 evaluations and explicit tolerances of at least `1e-8`.
+The existing qualified square-root route takes priority where it applies.
+When the pointwise check declines, the sampler evaluates the authored graph.
+
+The reuse-aware sampler can also fuse one checked Bernoulli-logit likelihood
+with two identity-chart coefficients, 128–512 Boolean observations and an
+optional fixed scalar or row offset. This route requires compensated reference
+matrix arithmetic and at least 1,024 anticipated evaluations. It uses the
+scalar Bernoulli-logit law, with the same compensated predictor dot and ordered
+score updates as the authored tensor graph. It accepts a zero numerical budget.
+Shared predictor consumers and unsupported offsets stay on the authored
+path. Nonfinite dots or logits retry that path, and pointwise reports keep
+the original observations, names and row indices.
+
+When at most one eighth of the complete predictors are distinct, the same
+reuse-aware Bernoulli-logit route can prepare success and failure counts for
+each group. Every design entry and fixed offset must match bit-for-bit. The
+grouped route requires an absolute tolerance of at least `1e-8` for the
+density and each score. It evaluates only the classes present in each group
+and sums the original Bernoulli log probabilities, with no binomial
+coefficient. The compiled binding retains each observation's group membership
+and reports the original rows. Rebinding rebuilds the groups. When rounding
+bounds exceed the budget at a point, evaluation retries the authored graph.
+A zero-budget request remains eligible for the ordered row kernel.
+
+The same reuse-aware sampler can select a fused Poisson-log row evaluator
+for one checked affine likelihood with two identity-chart coefficients,
+128–512 observations, optional fixed log-exposure offsets and compensated
+reference matrix arithmetic. It takes exact unsigned counts through
+`2^53`, prepares the original log-factorial constants once, and preserves
+the authored predictor, scalar exponential and ordered score accumulation.
+The route accepts a zero numerical budget and requires a forecast of at
+least 1,024 evaluations. The original rows supply pointwise reports and
+handle points that the fused evaluation declines.
+
 Eligible tall Gaussian batches use prepared square-root sufficient statistics.
 This also applies to conditional mixed effects expressed as fixed group-indicator
 columns with deterministic coefficient expressions such as `tau * z_group`;
-latent coordinates and their priors are not integrated out. Poisson batches with
-exactly identical design rows **and offsets** use count sufficient statistics,
-retaining the full log-factorial constants. Distinct predictors retain their
+latent coordinates and their priors are not integrated out. Direct Poisson
+regression batches with exactly identical design rows **and offsets** use
+count sufficient statistics and retain the full log-factorial constants.
+Distinct predictors retain their
 fused row kernel. Both optimizations retry original rows at numerical limits;
 rebinding refreshes preparation, while pointwise reporting/source keep all rows.
 Preparation depends on the bound design, responses and offsets, not the current
@@ -772,6 +859,43 @@ validates both formats and rejects missing/overlapping rows, inconsistent counts
 and ambiguous conditioning. Older readers reject version three rather than
 silently interpreting repeated factor names. Chunked batches produce the same mathematical
 likelihood, with ordinary floating-point reduction differences.
+
+### Marginalize grouped Gaussian random intercepts
+
+Call `modeling::regression::plan_grouped_normal_elimination` on a bound
+executable with a `GroupedNormalEliminationRequest` and the `Posterior`
+objective. The planner finds one checked affine Normal likelihood with
+grouped random intercepts. Declare one typed, centered scalar Normal
+prior per effect. They must share a fixed positive scale or refer to the
+same directly positive scalar parameter. A prior on a surviving
+coefficient, or another independent likelihood, stays in the reduced
+target in its original factor order.
+
+Set the preparation limit in augmented row and group cells, with one
+cell per coefficient plus the response. The planner also checks an
+estimate of the numerical factorization and kernel buffer bytes before
+preparing the marginal. A joint MAP request, an extra consumer of an
+effect, an ambiguous match, or a request to protect an eliminated
+coordinate declines the reduction. Use the authored model when you need
+the full joint objective. The explicit `eliminate_grouped_normal` route
+accepts the likelihood and effect-prior handles for the same reduction.
+
+Run inference with the returned model and call `descriptor.recovery(&reduced)`
+to obtain conditional moments or draws for the original effects. For a
+prediction with multiple rows in a group, recovery uses one effect draw
+for the whole group. The descriptor identifies the authored binding and
+the specific reduced executable. Replan after rebinding data.
+
+Use `descriptor.pointwise_likelihood` for one marginal likelihood per
+occupied group, evaluated in the reduced coordinates. Use
+`descriptor.conditional_pointwise_likelihood` with the authored binding
+for one likelihood per original row, evaluated at the full joint point,
+including its recovered effect. Both take observation IDs in authored
+row order and report the matched likelihood. The group report
+conditions on the coefficients and any parameterized scales. The row
+report conditions on the coefficients, any parameterized residual scale
+and the row's effect. These reports have different predictive units and
+answer different leave-out questions.
 
 ### Inspect or diagnose native CPU execution
 

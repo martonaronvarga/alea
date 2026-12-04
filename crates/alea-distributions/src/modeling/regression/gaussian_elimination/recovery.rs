@@ -88,7 +88,17 @@ impl GroupedNormalReconstruction {
         if observations.len() != self.groups.len() {
             return Err(E::Shape.into());
         }
-        let conditioned_on: Vec<_> = model.coordinates().iter().map(|c| c.name.clone()).collect();
+        let conditioned_on = model
+            .coordinates()
+            .iter()
+            .enumerate()
+            .filter(|(slot, _)| {
+                self.coefficients.contains(slot)
+                    || self.residual_scale == MarginalScale::Parameter(*slot)
+                    || self.effect_scale == MarginalScale::Parameter(*slot)
+            })
+            .map(|(_, coordinate)| coordinate.name.clone())
+            .collect::<Vec<_>>();
         let mut members = vec![Vec::new(); self.effects.len()];
         for (&group, observation) in self.groups.iter().zip(observations) {
             members[group].push(observation.clone());
@@ -111,7 +121,70 @@ impl GroupedNormalReconstruction {
                 row,
             }]);
         }
-        PointwiseLikelihood::from_batch(model.batch_likelihood()?, units, rows)
+        PointwiseLikelihood::from_batch(
+            model.batch_likelihood_for_factor(&self.factor)?,
+            units,
+            rows,
+        )
+    }
+
+    /// Reports each original observation conditional on its recovered effect.
+    /// Evaluate at the authored joint coordinates with observation IDs in row order.
+    /// # Errors
+    /// Rejects a different authored binding, invalid IDs or report construction failure.
+    pub fn conditional_pointwise_likelihood(
+        &self,
+        model: NativeModel,
+        observations: &[String],
+    ) -> Result<PointwiseLikelihood, PointwiseError> {
+        if model.binding().identity() != self.authored.identity() {
+            return Err(E::ContextMismatch.into());
+        }
+        if observations.len() != self.groups.len() {
+            return Err(E::Shape.into());
+        }
+        let authored_slot = |slot| {
+            if slot >= self.effects.start {
+                slot + self.effects.len()
+            } else {
+                slot
+            }
+        };
+        let mut common = self
+            .coefficients
+            .clone()
+            .map(|slot| self.authored_coordinates[authored_slot(slot)].name.clone())
+            .collect::<Vec<_>>();
+        if let MarginalScale::Parameter(slot) = self.residual_scale {
+            common.push(self.authored_coordinates[authored_slot(slot)].name.clone());
+        }
+        let mut units = Vec::with_capacity(observations.len());
+        let mut rows = Vec::with_capacity(observations.len());
+        for (row, (observation, &group)) in observations.iter().zip(self.groups.iter()).enumerate()
+        {
+            let mut conditioned_on = common.clone();
+            conditioned_on.push(
+                self.authored_coordinates[self.effects.start + group]
+                    .name
+                    .clone(),
+            );
+            units.push(PredictiveUnit {
+                name: observation.clone(),
+                factors: vec![self.factor.clone()],
+                observations: vec![observation.clone()],
+                conditioned_on,
+                integrated_out: Vec::new(),
+            });
+            rows.push(vec![BatchUnit {
+                factor: self.factor.clone(),
+                row,
+            }]);
+        }
+        PointwiseLikelihood::from_batch(
+            model.batch_likelihood_for_factor(&self.factor)?,
+            units,
+            rows,
+        )
     }
 }
 

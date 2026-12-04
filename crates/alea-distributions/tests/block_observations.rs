@@ -2201,18 +2201,22 @@ fn compensated_regression_is_not_a_substitute_for_ordered_tensor_scores() {
 #[test]
 fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts() {
     use alea_core::model::tensor::BinaryOp;
-    use modeling::regression::{MarginalScale, eliminate_grouped_normal};
+    use modeling::regression::{
+        GroupedNormalEliminationRequest, GroupedNormalObjective, MarginalScale,
+        eliminate_grouped_normal, plan_grouped_normal_elimination,
+    };
 
     let original_design = [1., -1., 2.];
     let new_design = [2., 0.25, -1.];
     let events = [0.7, -0.2, 1.1];
     let groups = [1, 0, 1];
-    for (stray, nonzero_center, fixed_effect_scale) in [
-        (false, false, None),
-        (false, false, Some(0.6)),
-        (true, false, None),
-        (false, true, None),
-        (false, false, Some(-0.6)),
+    for (external, nonzero_center, fixed_effect_scale) in [
+        (0, false, None),
+        (0, false, Some(0.6)),
+        (1, false, None),
+        (2, false, None),
+        (0, true, None),
+        (0, false, Some(-0.6)),
     ] {
         let fixed_scale = fixed_effect_scale.is_some();
         let mut b = ModelBuilder::new();
@@ -2226,6 +2230,9 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
             b.positive("tau").unwrap().expr()
         };
         let beta = b.real_vector("beta", &["b"]).unwrap();
+        let beta_output = beta.expressions()[0];
+        let coefficient_prior = modeling::normal(&mut b, beta_output, 0.3, 1.7).unwrap();
+        b.prior("coefficient prior", coefficient_prior).unwrap();
         let residual_scale = b.positive("sigma").unwrap().expr();
         let packed = b.vector_value(&effect, shape(&[3])).unwrap();
         let beta = b.vector_value(&beta, shape(&[1, 1])).unwrap();
@@ -2281,11 +2288,33 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
             b.prior(&format!("prior {i}"), prior).unwrap();
             priors.push(prior);
         }
-        if stray {
-            let _ = b.exp(effect.expressions()[0]).unwrap();
+        // The extra prior shares a survivor dependency and appears after the likelihood.
+        let prior_mean = b.multiply(beta_output, 0.5).unwrap();
+        let log_sigma = b.log(residual_scale).unwrap();
+        let log_scale_prior = modeling::normal(&mut b, log_sigma, prior_mean, 2.).unwrap();
+        let jacobian = b.multiply(-1., log_sigma).unwrap();
+        let scale_prior = b.add(log_scale_prior, jacobian).unwrap();
+        b.prior("scale prior", scale_prior).unwrap();
+        if external != 0 {
+            let input = b.exp(effect.expressions()[0]).unwrap();
+            if external == 2 {
+                let opaque = b
+                    .custom(&[input], |x, g| {
+                        g[0] = 1.;
+                        Ok(x[0])
+                    })
+                    .unwrap();
+                b.prior("opaque dependent factor", opaque).unwrap();
+            }
         }
         let binding = b.finish().unwrap().bind();
         let original = binding.compile().unwrap();
+        let request = GroupedNormalEliminationRequest {
+            objective: GroupedNormalObjective::Posterior,
+            protected_outputs: &[beta_output],
+            max_preparation_work: 12,
+            max_scratch_bytes: 4096,
+        };
         if fixed_effect_scale.is_some_and(|value| value <= 0.) {
             assert!(matches!(
                 eliminate_grouped_normal(&original, total, &priors),
@@ -2293,7 +2322,11 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
             ));
             continue;
         }
-        if stray || nonzero_center {
+        if external != 0 || nonzero_center {
+            assert!(matches!(
+                plan_grouped_normal_elimination(&original, request),
+                Err(E::Shape)
+            ));
             assert!(matches!(
                 eliminate_grouped_normal(&original, total, &priors),
                 Err(E::Shape)
@@ -2317,6 +2350,60 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
             .unwrap();
         let (old, old_metadata) = eliminate_grouped_normal(&original, total, &priors).unwrap();
         let (new, new_metadata) = eliminate_grouped_normal(&rebound, total, &priors).unwrap();
+        let (automatic, automatic_metadata) =
+            plan_grouped_normal_elimination(&original.clone().select_posterior().unwrap(), request)
+                .unwrap();
+        assert_eq!(
+            automatic
+                .factors()
+                .iter()
+                .map(|metadata| metadata.name())
+                .collect::<Vec<_>>(),
+            [
+                Some("coefficient prior"),
+                Some("grouped"),
+                Some("scale prior")
+            ],
+        );
+        assert!(matches!(
+            old_metadata.recovery(&automatic),
+            Err(E::ContextMismatch)
+        ));
+        for request in [
+            GroupedNormalEliminationRequest {
+                max_preparation_work: 11,
+                ..request
+            },
+            GroupedNormalEliminationRequest {
+                max_scratch_bytes: 0,
+                ..request
+            },
+        ] {
+            assert!(matches!(
+                plan_grouped_normal_elimination(&original, request),
+                Err(E::EliminationBudget { .. })
+            ));
+        }
+        assert!(matches!(
+            plan_grouped_normal_elimination(
+                &original,
+                GroupedNormalEliminationRequest {
+                    objective: GroupedNormalObjective::JointMap,
+                    ..request
+                }
+            ),
+            Err(E::EliminationObjective)
+        ));
+        assert!(matches!(
+            plan_grouped_normal_elimination(
+                &original,
+                GroupedNormalEliminationRequest {
+                    protected_outputs: &effect.expressions()[..1],
+                    ..request
+                }
+            ),
+            Err(E::Shape)
+        ));
         assert!(!old.source_capabilities().supports_rust_primal());
         assert!(matches!(
             eliminate_grouped_normal(
@@ -2340,7 +2427,7 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
         for (reduced, metadata, design) in [
             (&old, &old_metadata, original_design),
             (&new, &new_metadata, new_design),
-            (&old, &old_metadata, original_design),
+            (&automatic, &automatic_metadata, original_design),
         ] {
             assert_eq!(metadata.executable_identity(), reduced.identity());
             assert_eq!(metadata.authored_effects(), 0..3);
@@ -2382,6 +2469,13 @@ fn explicit_grouped_gaussian_elimination_matches_marginal_covariance_and_charts(
                     + 3. * std::f64::consts::TAU.ln())
                     + q[beta_slot + 1]
                     + if fixed_scale { 0. } else { q[0] }
+                    - 0.5 * ((beta - 0.3) / 1.7).powi(2)
+                    - 0.5 * std::f64::consts::TAU.ln()
+                    - 1.7_f64.ln()
+                    - 0.5 * ((q[beta_slot + 1] - beta * 0.5) / 2.).powi(2)
+                    - q[beta_slot + 1]
+                    - 0.5 * std::f64::consts::TAU.ln()
+                    - 2_f64.ln()
             };
             let target = reduced.executable().clone().into_target().unwrap();
             let q = if fixed_scale {
@@ -2551,6 +2645,1887 @@ fn csr_normal_jvp_and_vjp_match_dense_rows_across_weight_rebinds() {
             close(model.logp_grad(&beta, &mut scores).unwrap(), joint_value);
             for (got, expected) in scores.into_iter().zip(unit_scores) {
                 close(got, expected);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum CovarianceSpelling {
+    Typed,
+    Opaque,
+    Reordered,
+    DynamicData,
+    DifferentScale,
+    WrongChart,
+    Weighted,
+    WrongRole,
+    Duplicate,
+    Escaping,
+    OpaqueOperand,
+    OpaquePrior,
+    UnequalRows,
+    ZeroRows,
+    RepeatedRows,
+}
+
+fn covariance_composition(
+    variant: CovarianceSpelling,
+) -> (
+    alea_core::model::assembly::DataBinding,
+    alea_core::model::assembly::Value,
+    [alea_core::model::assembly::Value; 2],
+) {
+    use alea_core::model::{assembly::Value, tensor::BinaryOp};
+
+    fn binary(b: &mut ModelBuilder, op: BinaryOp, a: Value, c: Value) -> Value {
+        let mut r = b.region();
+        let left = r.input("left", b.value_shape(a).unwrap()).unwrap();
+        let right = r.input("right", b.value_shape(c).unwrap()).unwrap();
+        let out = r.binary(op, left, right).unwrap();
+        b.call_region(&[a, c], r.compile(out).unwrap().bind(&[]).unwrap())
+            .unwrap()
+    }
+
+    fn rows(
+        b: &mut ModelBuilder,
+        events: Vec<f64>,
+        mean: Value,
+        scale: Value,
+        opaque: bool,
+    ) -> Value {
+        if opaque {
+            return observations::<Normal, _, _>(b, events, &[mean, scale], |p| {
+                Normal::new(p[0], p[1])
+            })
+            .unwrap();
+        }
+        let mut r = b.region();
+        let m = r.input("mean", b.value_shape(mean).unwrap()).unwrap();
+        let s = r.input("scale", Shape::scalar()).unwrap();
+        let out = modeling::normal_region_observations(&mut r, events, m, s).unwrap();
+        b.call_region(&[mean, scale], r.compile(out).unwrap().bind(&[]).unwrap())
+            .unwrap()
+    }
+
+    let mut b = ModelBuilder::new();
+    let mu0 = b.real("mu0").unwrap().expr();
+    let mu1 = b.real("mu1").unwrap().expr();
+    let s0 = if matches!(variant, CovarianceSpelling::WrongChart) {
+        b.real("s0").unwrap().expr()
+    } else {
+        b.positive("s0").unwrap().expr()
+    };
+    let s1 = b.positive("s1").unwrap().expr();
+    let loading = b.real("loading").unwrap().expr();
+
+    let (a, c) = if matches!(variant, CovarianceSpelling::ZeroRows) {
+        ([0.; 3], [0.; 3])
+    } else {
+        ([0.5, -0.75, 1.25], [0.25, 1.5, -0.5])
+    };
+    let repeats = if matches!(variant, CovarianceSpelling::RepeatedRows) {
+        86
+    } else {
+        1
+    };
+    let a = a.repeat(repeats);
+    let c = c.repeat(repeats);
+    let mut data = b.region();
+    let x = data.data("first", shape(&[a.len()])).unwrap();
+    let fixed = b
+        .call_region(
+            &[],
+            data.compile(x).unwrap().bind(&[("first", &a)]).unwrap(),
+        )
+        .unwrap();
+    let predictor_data = if matches!(variant, CovarianceSpelling::DynamicData) {
+        binary(&mut b, BinaryOp::Add, fixed, mu1)
+    } else {
+        fixed
+    };
+    let log = b
+        .log(if matches!(variant, CovarianceSpelling::DifferentScale) {
+            s1
+        } else {
+            s0
+        })
+        .unwrap();
+    let negative = b.multiply(log, -1.).unwrap();
+    let inverse = b.exp(negative).unwrap();
+    let slope = b.multiply(loading, inverse).unwrap();
+    let negative_mu0 = b.multiply(mu0, -1.).unwrap();
+    let negative_mu0 = if matches!(variant, CovarianceSpelling::OpaqueOperand) {
+        b.custom(&[negative_mu0], |x, g| {
+            g[0] = 1.;
+            Ok(x[0])
+        })
+        .unwrap()
+    } else {
+        negative_mu0
+    };
+    let delta = binary(&mut b, BinaryOp::Add, predictor_data, negative_mu0);
+    let scaled = binary(&mut b, BinaryOp::Multiply, delta, slope);
+    let conditional = if matches!(variant, CovarianceSpelling::Reordered) {
+        binary(&mut b, BinaryOp::Add, scaled, mu1)
+    } else {
+        binary(&mut b, BinaryOp::Add, mu1, scaled)
+    };
+    let first_rows = rows(
+        &mut b,
+        if matches!(variant, CovarianceSpelling::UnequalRows) {
+            a[..2].to_vec()
+        } else {
+            a.to_vec()
+        },
+        mu0,
+        s0,
+        matches!(variant, CovarianceSpelling::Opaque),
+    );
+    let first = b.sum_value(first_rows).unwrap();
+    b.likelihood("first", first).unwrap();
+    if matches!(variant, CovarianceSpelling::Duplicate) {
+        b.likelihood("duplicate", first).unwrap();
+    }
+    let second_rows = rows(&mut b, c.to_vec(), conditional, s1, false);
+    let mut second = b.sum_value(second_rows).unwrap();
+    if matches!(variant, CovarianceSpelling::Weighted) {
+        second = b.multiply(second, 0.5).unwrap();
+    }
+    if matches!(variant, CovarianceSpelling::WrongRole) {
+        b.prior("second", second).unwrap();
+    } else {
+        b.likelihood("second", second).unwrap();
+    }
+    if matches!(variant, CovarianceSpelling::Escaping) {
+        let extra = b.sum_value(conditional).unwrap();
+        b.potential("additional consumer", extra).unwrap();
+    }
+    if matches!(variant, CovarianceSpelling::OpaquePrior) {
+        let prior = b
+            .custom(&[mu0], |_, score| {
+                score[0] = 0.;
+                Ok(0.)
+            })
+            .unwrap();
+        b.prior("opaque prior", prior).unwrap();
+    }
+    (b.finish().unwrap().bind(), fixed, [first, second])
+}
+
+#[test]
+fn covariance_pattern_retains_authored_roots_and_matches_the_explicit_kernel() {
+    use alea_distributions::modeling::{CholeskyNormalBatch, CholeskyNormalMatch};
+
+    let (binding, data, roots) = covariance_composition(CovarianceSpelling::Typed);
+    let executable = binding.compile().unwrap();
+    let (cut, matched) = executable
+        .likelihood_pattern::<CholeskyNormalMatch>(roots[0])
+        .unwrap();
+    assert_eq!(cut.roots.as_ref(), &roots);
+    assert_eq!(cut.operands[5], Some(data));
+    assert!(!cut.absorbed.contains(&data));
+    assert_eq!(cut.reverse_destinations.len(), 7);
+    assert_eq!(matched.slots, [0, 1, 2, 4, 3]);
+    assert_eq!(matched.first.as_ref(), [0.5, -0.75, 1.25]);
+    assert_eq!(matched.second.as_ref(), [0.25, 1.5, -0.5]);
+    assert_eq!(executable.factors()[0].name(), Some("first"));
+    assert_eq!(executable.factors()[1].name(), Some("second"));
+
+    let mut reference = ModelBuilder::new();
+    let mu0 = reference.real("mu0").unwrap().expr();
+    let mu1 = reference.real("mu1").unwrap().expr();
+    let s0 = reference.positive("s0").unwrap().expr();
+    let s1 = reference.positive("s1").unwrap().expr();
+    let loading = reference.real("loading").unwrap().expr();
+    let batch = CholeskyNormalBatch::observed(
+        2,
+        matched
+            .first
+            .iter()
+            .zip(matched.second.iter())
+            .flat_map(|(&x, &y)| [x, y])
+            .collect(),
+    )
+    .unwrap();
+    let joint = reference
+        .primitive(&[mu0, mu1, s0, loading, s1], batch)
+        .unwrap();
+    reference.likelihood("joint", joint).unwrap();
+    let reference = reference.compile().unwrap().into_target().unwrap();
+    let authored = executable.clone().into_target().unwrap();
+    let guarded =
+        CholeskyNormalMatch::sampling_target(&executable, roots[0], &[[1e-8; 2]; 6]).unwrap();
+    let exact = CholeskyNormalMatch::sampling_target(&executable, roots[0], &[[0.; 2]; 6]).unwrap();
+    let mut selected = false;
+    for point in [
+        [0.; 5],
+        [0.12, -0.23, 0.31, -0.42, -0.17],
+        [-0.4, 0.6, -0.2, 0.5, 0.9],
+    ] {
+        let mut expected = [0.; 5];
+        let mut actual = [0.; 5];
+        let authored_value = authored.logp_grad(&point, &mut actual).unwrap();
+        let joint_value = reference.logp_grad(&point, &mut expected).unwrap();
+        close(authored_value, joint_value);
+        for (a, b) in actual.into_iter().zip(expected) {
+            close(a, b);
+        }
+        let mut scores = [0.; 5];
+        assert_eq!(
+            guarded.logp_grad(&point, &mut scores).unwrap().to_bits(),
+            joint_value.to_bits()
+        );
+        // Ignore signed zero when comparing the final constrained score additions.
+        assert_eq!(scores, expected);
+        selected |= scores != actual || authored_value.to_bits() != joint_value.to_bits();
+        assert_eq!(
+            exact.logp_grad(&point, &mut scores).unwrap().to_bits(),
+            authored_value.to_bits()
+        );
+        assert_eq!(scores.map(f64::to_bits), actual.map(f64::to_bits));
+    }
+    assert!(selected, "at least one point distinguishes the joint route");
+    let (opaque, _, opaque_roots) = covariance_composition(CovarianceSpelling::OpaquePrior);
+    let opaque = opaque.compile().unwrap();
+    assert!(
+        opaque
+            .likelihood_pattern::<CholeskyNormalMatch>(opaque_roots[0])
+            .is_some()
+    );
+    assert!(
+        CholeskyNormalMatch::sampling_target(&opaque, opaque_roots[0], &[[1e-8; 2]; 6]).is_none()
+    );
+
+    let mut sentinel = [19.; 5];
+    for invalid in [
+        [0., 0., -710., 0., 0.], // Authored reciprocal overflows before multiplying by zero.
+        [0., 0., -350., 0., 0.], // A finite log probability may have an overflowing scale score.
+    ] {
+        let error = authored.logp_grad(&invalid, &mut sentinel).unwrap_err();
+        let guarded_error = guarded.logp_grad(&invalid, &mut sentinel).unwrap_err();
+        assert_eq!(error.to_string(), guarded_error.to_string());
+        assert_eq!(sentinel, [19.; 5]);
+    }
+    let difficult = [0.25, 1e16, 0., 0.1, 0.];
+    let mut ordinary = [0.; 5];
+    let value = authored.logp_grad(&difficult, &mut ordinary).unwrap();
+    let strict =
+        CholeskyNormalMatch::sampling_target(&executable, roots[0], &[[1e-12, 0.]; 6]).unwrap();
+    assert_eq!(
+        strict
+            .logp_grad(&difficult, &mut sentinel)
+            .unwrap()
+            .to_bits(),
+        value.to_bits()
+    );
+    assert_eq!(sentinel.map(f64::to_bits), ordinary.map(f64::to_bits));
+    assert_eq!(
+        guarded.logp_grad(&[0.; 5], &mut sentinel).unwrap(),
+        reference.logp_grad(&[0.; 5], &mut ordinary).unwrap()
+    );
+    assert_eq!(sentinel, ordinary);
+
+    use alea_core::model::assembly::{PointwiseLikelihood, PredictiveUnit};
+    let units = ["first", "second"].map(|name| PredictiveUnit {
+        name: name.into(),
+        factors: vec![name.into()],
+        observations: vec![name.into()],
+        conditioned_on: vec![],
+        integrated_out: vec![],
+    });
+    let original_capabilities = authored.model().source_capabilities();
+    assert_eq!(
+        guarded.model().source_capabilities().supports_rust_primal(),
+        original_capabilities.supports_rust_primal()
+    );
+    assert_eq!(
+        guarded.model().target_with_hvp().is_ok(),
+        authored.model().target_with_hvp().is_ok()
+    );
+    let report = PointwiseLikelihood::new(guarded.into_model(), units.to_vec()).unwrap();
+    let original = PointwiseLikelihood::new(authored.into_model(), units.to_vec()).unwrap();
+    let mut actual = [0.; 2];
+    let mut expected = [0.; 2];
+    let q = [0.12, -0.23, 0.31, -0.42, -0.17];
+    report.evaluate(&q, &mut actual).unwrap();
+    original.evaluate(&q, &mut expected).unwrap();
+    assert_eq!(actual.map(f64::to_bits), expected.map(f64::to_bits));
+
+    let rebound = binding
+        .rebind_region(data, "first", &[1.25, -0.75, 0.5])
+        .unwrap()
+        .compile()
+        .unwrap();
+    assert!(
+        rebound
+            .likelihood_pattern::<CholeskyNormalMatch>(roots[0])
+            .is_none()
+    );
+    let refreshed = binding
+        .rebind_region(data, "first", &matched.first)
+        .unwrap()
+        .compile()
+        .unwrap();
+    let (_, fresh_match) = refreshed
+        .likelihood_pattern::<CholeskyNormalMatch>(roots[0])
+        .unwrap();
+    assert!(!std::ptr::eq(fresh_match, matched));
+    assert!(
+        executable
+            .likelihood_pattern::<CholeskyNormalMatch>(roots[0])
+            .is_some()
+    );
+    let (other, _, other_roots) = covariance_composition(CovarianceSpelling::Typed);
+    assert!(
+        executable
+            .likelihood_pattern::<CholeskyNormalMatch>(other_roots[0])
+            .is_none()
+    );
+    assert!(matches!(
+        binding.definition().compile(&other),
+        Err(E::ForeignHandle)
+    ));
+}
+
+#[test]
+fn covariance_pattern_rejects_unqualified_spellings() {
+    use alea_distributions::modeling::CholeskyNormalMatch;
+
+    for variant in [
+        CovarianceSpelling::Opaque,
+        CovarianceSpelling::Reordered,
+        CovarianceSpelling::DynamicData,
+        CovarianceSpelling::DifferentScale,
+        CovarianceSpelling::WrongChart,
+        CovarianceSpelling::Weighted,
+        CovarianceSpelling::WrongRole,
+        CovarianceSpelling::Duplicate,
+        CovarianceSpelling::Escaping,
+        CovarianceSpelling::OpaqueOperand,
+        CovarianceSpelling::UnequalRows,
+    ] {
+        let (binding, _, roots) = covariance_composition(variant);
+        let executable = binding.compile().unwrap();
+        assert!(
+            executable
+                .likelihood_pattern::<CholeskyNormalMatch>(roots[0])
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn guarded_covariance_preserves_overflow_before_a_zero_product() {
+    use alea_distributions::modeling::CholeskyNormalMatch;
+
+    let (binding, _, roots) = covariance_composition(CovarianceSpelling::ZeroRows);
+    let executable = binding.compile().unwrap();
+    let guarded =
+        CholeskyNormalMatch::sampling_target(&executable, roots[0], &[[1e-8; 2]; 6]).unwrap();
+    let authored = executable.into_target().unwrap();
+
+    let mut g = [19.; 5];
+    let q = [0., 0., -500., 0., 1e100];
+    // The joint solve has two zero residuals on every row. The authored
+    // model's loading * reciprocal overflows before the zero row product.
+    assert!(matches!(
+        guarded.logp_grad(&q, &mut g),
+        Err(alea_core::model::ModelError::Evaluation(
+            alea_core::target::EvaluationError::Model(E::Numerical)
+        ))
+    ));
+    assert_eq!(g, [19.; 5]);
+    let q = [0., 0., 0., 0., 1.];
+    let mut expected = [0.; 5];
+    close(
+        guarded.logp_grad(&q, &mut g).unwrap(),
+        authored.logp_grad(&q, &mut expected).unwrap(),
+    );
+    assert_eq!(g, expected);
+    assert_eq!(g[4], 0.);
+
+    // Huge scale makes the reciprocal subnormal. The first-coordinate
+    // score and its chart still agree after admission or authored retry.
+    let q = [0., 0., 709., 0., 1.];
+    close(
+        guarded.logp_grad(&q, &mut g).unwrap(),
+        authored.logp_grad(&q, &mut expected).unwrap(),
+    );
+    for (actual, expected) in g.into_iter().zip(expected) {
+        close(actual, expected);
+    }
+}
+
+#[test]
+fn covariance_reuse_retains_private_scratch_and_reuses_binding_preparation() {
+    let (binding, _, _) = covariance_composition(CovarianceSpelling::RepeatedRows);
+    let executable = binding.compile().unwrap();
+    let budget = [[1e-8; 2]; 6];
+    let measure = |reuse| {
+        let mut target = None;
+        let allocation = allocation_counter::measure(|| {
+            target = Some(
+                executable
+                    .clone()
+                    .into_target_with_reuse(reuse, &budget)
+                    .unwrap(),
+            );
+        });
+        let target = target.unwrap();
+        let mut scores = [0.; 5];
+        let evaluate = allocation_counter::measure(|| {
+            target.logp_grad(&[0.; 5], &mut scores).unwrap();
+        });
+        assert_eq!(evaluate.count_total, 0);
+        (
+            allocation.bytes_current,
+            target.probe_likelihood_replacement(&[0.; 5]),
+        )
+    };
+    let authored = measure(0);
+    let first = measure(1024);
+    let later = measure(1024);
+    assert_eq!(
+        (authored.1, first.1, later.1),
+        (None, Some(true), Some(true))
+    );
+    assert!(first.0 > later.0 && later.0 > authored.0);
+    eprintln!(
+        "retained heap bytes: authored={}, first={}, later={}",
+        authored.0, first.0, later.0
+    );
+}
+
+const PAIRED_ROWS: usize = 256;
+const PAIRED_NAMES: [&str; 2] = ["first batch", "second batch"];
+
+#[derive(Clone, Copy)]
+enum PairSpelling {
+    Separate,
+    SharedData,
+    SharedScale,
+    SharedPredictor,
+    RetainedConsumer,
+    OpaquePrior,
+}
+
+fn paired_rows(piece: usize) -> (Vec<f64>, Vec<f64>) {
+    let sign = if piece == 0 { 1. } else { -1. };
+    let design = (0..PAIRED_ROWS)
+        .flat_map(|i| [1., sign * ((i % 7) as f64 / 8. - 0.375)])
+        .collect();
+    let events = (0..PAIRED_ROWS)
+        .map(|i| sign * ((i % 13) as f64 / 8. - 0.625))
+        .collect();
+    (design, events)
+}
+
+fn paired_model(
+    include: [bool; 2],
+    spelling: PairSpelling,
+) -> (
+    alea_core::model::assembly::DataBinding,
+    [Option<alea_core::model::assembly::Value>; 2],
+    alea_core::model::assembly::Value,
+) {
+    let mut builder = ModelBuilder::new();
+    let beta = builder.real_vector("beta", &["first", "second"]).unwrap();
+    let coefficients = builder.vector_value(&beta, shape(&[2, 1])).unwrap();
+    let first_scale = builder.positive("first scale").unwrap().expr();
+    let second_scale = if matches!(spelling, PairSpelling::SharedScale) {
+        first_scale
+    } else {
+        builder.positive("second scale").unwrap().expr()
+    };
+    let scales = [first_scale, second_scale];
+    let design_block = |builder: &mut ModelBuilder, design: &[f64]| {
+        let mut region = builder.region();
+        let data = region.data("design", shape(&[PAIRED_ROWS, 2])).unwrap();
+        let program = region
+            .compile(data)
+            .unwrap()
+            .bind(&[("design", design)])
+            .unwrap();
+        builder.call_region(&[], program).unwrap()
+    };
+    let first_design = design_block(&mut builder, &paired_rows(0).0);
+    let mut roots = [None; 2];
+    let mut first_predictor = None;
+    for piece in 0..2 {
+        if include[piece] {
+            let (design, events) = paired_rows(piece);
+            let predictor = if piece == 1 && matches!(spelling, PairSpelling::SharedPredictor) {
+                first_predictor.unwrap()
+            } else {
+                let design = if piece == 0 || matches!(spelling, PairSpelling::SharedData) {
+                    first_design
+                } else {
+                    design_block(&mut builder, &design)
+                };
+                let product = builder.matmul(design, coefficients).unwrap();
+                builder.reshape(product, shape(&[PAIRED_ROWS])).unwrap()
+            };
+            first_predictor.get_or_insert(predictor);
+            let mut region = builder.region();
+            let eta = region.input("eta", shape(&[PAIRED_ROWS])).unwrap();
+            let sigma = region.input("scale", Shape::scalar()).unwrap();
+            let rows =
+                modeling::normal_region_observations(&mut region, events, eta, sigma).unwrap();
+            let program = region.compile(rows).unwrap().bind(&[]).unwrap();
+            let rows = builder
+                .call_region(&[predictor, scales[piece]], program)
+                .unwrap();
+            let root = builder.sum_value(rows).unwrap();
+            builder.likelihood(PAIRED_NAMES[piece], root).unwrap();
+            roots[piece] = Some(root);
+        }
+        // Deliberately interleave a retained contribution in authored order.
+        if piece == 0 && include == [true, true] {
+            let parameter = beta.expressions()[0];
+            let prior = match spelling {
+                PairSpelling::OpaquePrior => builder
+                    .custom(&[parameter], |_, score| {
+                        score[0] = 0.;
+                        Ok(0.)
+                    })
+                    .unwrap(),
+                PairSpelling::RetainedConsumer => {
+                    builder.sum_value(first_predictor.unwrap()).unwrap()
+                }
+                _ => modeling::normal(&mut builder, parameter, 0., 2.).unwrap(),
+            };
+            builder.prior("retained", prior).unwrap();
+        }
+    }
+    (builder.finish().unwrap().bind(), roots, first_design)
+}
+
+fn paired_answer(q: [f64; 4], design: [&[f64]; 2]) -> (f64, [f64; 4], Vec<f64>) {
+    let [a, b, s, t] = q;
+    let c = 0.5 * std::f64::consts::TAU.ln();
+    let mut value = s + t - (a / 2.).powi(2) / 2. - 2_f64.ln() - c;
+    let mut scores = [-a / 4., 0., 1., 1.];
+    let mut rows = Vec::new();
+    for piece in 0..2 {
+        let log_scale = q[piece + 2];
+        let scale = log_scale.exp();
+        for (x, y) in design[piece].chunks_exact(2).zip(paired_rows(piece).1) {
+            let z = (y - x[0] * a - x[1] * b) / scale;
+            let density = -0.5 * z * z - log_scale - c;
+            value += density;
+            rows.push(density);
+            scores[0] += x[0] * z / scale;
+            scores[1] += x[1] * z / scale;
+            scores[piece + 2] += z * z - 1.;
+        }
+    }
+    (value, scores, rows)
+}
+
+#[test]
+fn two_affine_cuts_preserve_authored_scores_reports_and_binding_identity() {
+    let q = [0.27, -0.19, -0.22, 0.31];
+    let budget = [[1e-8; 2]; 5];
+    let first = paired_rows(0).0;
+    let second = paired_rows(1).0;
+    for (spelling, second) in [
+        (PairSpelling::Separate, &second),
+        (PairSpelling::SharedData, &first),
+    ] {
+        let (binding, _, first_design) = paired_model([true, true], spelling);
+        let executable = binding.compile().unwrap();
+        let target = executable
+            .clone()
+            .into_target_with_reuse(1024, &budget)
+            .unwrap();
+        let other = executable
+            .clone()
+            .into_target_with_reuse(1024, &budget)
+            .unwrap();
+        assert_eq!(target.probe_likelihood_replacement(&q), Some(true));
+        assert_eq!(other.probe_likelihood_replacement(&q), Some(true));
+        let authored = executable.clone().into_target().unwrap();
+        let mut gradient = [0.; 4];
+        let mut reference = [0.; 4];
+        let (expected, scores, rows) = paired_answer(q, [&first, second]);
+        let value = target.logp_grad(&q, &mut gradient).unwrap();
+        close(value, authored.logp_grad(&q, &mut reference).unwrap());
+        close(value, expected);
+        for ((got, reference), expected) in gradient.into_iter().zip(reference).zip(scores) {
+            close(got, reference);
+            close(got, expected);
+        }
+        let allocations = allocation_counter::measure(|| {
+            assert_eq!(other.logp_grad(&q, &mut gradient).unwrap(), value);
+        });
+        assert_eq!(allocations.count_total, 0);
+        let report = target.into_model().batch_likelihood().unwrap();
+        let reference = authored.into_model().batch_likelihood().unwrap();
+        assert_eq!(report.units(), reference.units());
+        assert_eq!(report.units().len(), 2 * PAIRED_ROWS);
+        let mut reported = vec![0.; rows.len()];
+        let mut original = reported.clone();
+        report.evaluate(&q, &mut reported).unwrap();
+        reference.evaluate(&q, &mut original).unwrap();
+        for (i, ((got, expected), unit)) in
+            reported.iter().zip(&rows).zip(report.units()).enumerate()
+        {
+            close(*got, *expected);
+            assert_eq!(got.to_bits(), original[i].to_bits());
+            assert_eq!(unit.factor, PAIRED_NAMES[i / PAIRED_ROWS]);
+            assert_eq!(unit.row, i % PAIRED_ROWS);
+        }
+        let mut invalid = q;
+        invalid[3] = -360.;
+        assert!(report.evaluate(&invalid, &mut reported).is_err());
+        assert!(
+            reported
+                .iter()
+                .zip(&original)
+                .all(|(got, expected)| got.to_bits() == expected.to_bits())
+        );
+
+        let changed: Vec<_> = first.iter().map(|x| x * 1.25).collect();
+        let rebound = binding
+            .rebind_region(first_design, "design", &changed)
+            .unwrap()
+            .compile()
+            .unwrap();
+        let target = rebound.into_target_with_reuse(1024, &budget).unwrap();
+        assert_eq!(target.probe_likelihood_replacement(&q), Some(true));
+        let second_after_rebind = if matches!(spelling, PairSpelling::SharedData) {
+            &changed
+        } else {
+            second
+        };
+        close(
+            target.logp_grad(&q, &mut gradient).unwrap(),
+            paired_answer(q, [&changed, second_after_rebind]).0,
+        );
+        close(other.logp_grad(&q, &mut gradient).unwrap(), expected);
+    }
+}
+
+#[test]
+fn two_affine_cuts_decline_conflicts_and_recheck_selected_factors() {
+    let q = [0.27, -0.19, -0.22, 0.31];
+    let budget = [[1e-8; 2]; 5];
+    for spelling in [
+        PairSpelling::SharedPredictor,
+        PairSpelling::RetainedConsumer,
+        PairSpelling::OpaquePrior,
+    ] {
+        let (binding, _, _) = paired_model([true, true], spelling);
+        let executable = binding.compile().unwrap();
+        let target = executable
+            .clone()
+            .into_target_with_reuse(1024, &budget)
+            .unwrap();
+        assert_eq!(target.probe_likelihood_replacement(&q), None);
+        let selected = executable
+            .select_likelihood()
+            .unwrap()
+            .into_target_with_reuse(1024, &budget)
+            .unwrap();
+        let expected = if matches!(spelling, PairSpelling::SharedPredictor) {
+            None
+        } else {
+            Some(true)
+        };
+        assert_eq!(selected.probe_likelihood_replacement(&q), expected);
+    }
+}
+
+#[test]
+fn two_affine_cuts_pull_back_a_shared_scale_once() {
+    let (binding, _, _) = paired_model([true, true], PairSpelling::SharedScale);
+    let target = binding
+        .compile()
+        .unwrap()
+        .into_target_with_reuse(1024, &[[1e-8; 2]; 4])
+        .unwrap();
+    let q = [0.27, -0.19, 0.31];
+    assert_eq!(target.probe_likelihood_replacement(&q), Some(true));
+    let (value, g, _) = paired_answer(
+        [q[0], q[1], q[2], q[2]],
+        [&paired_rows(0).0, &paired_rows(1).0],
+    );
+    let mut scores = [0.; 3];
+    close(target.logp_grad(&q, &mut scores).unwrap(), value - q[2]);
+    for (got, expected) in scores.into_iter().zip([g[0], g[1], g[2] + g[3] - 1.]) {
+        close(got, expected);
+    }
+}
+
+#[test]
+fn two_affine_cuts_retry_the_whole_authored_query_transactionally() {
+    let q: [f64; 4] = [0.27, -0.19, -0.22, 0.31];
+    let budget = [[1e-8; 2]; 5];
+    let (binding, _, _) = paired_model([true, true], PairSpelling::Separate);
+    let executable = binding.compile().unwrap();
+    let authored = executable.clone().into_target().unwrap();
+    let target = executable
+        .clone()
+        .into_target_with_reuse(1024, &budget)
+        .unwrap();
+    let singles = [0, 1].map(|piece| {
+        let (binding, roots, _) = paired_model([piece == 0, piece == 1], PairSpelling::Separate);
+        (
+            binding.compile().unwrap().select_likelihood().unwrap(),
+            roots[piece].unwrap(),
+        )
+    });
+    let local = |piece: usize, budget: &[[f64; 2]]| {
+        let (model, root) = &singles[piece];
+        modeling::AffineRows::<Normal>::square_root_target(model, *root, budget).unwrap()
+    };
+    let prepared = singles.each_ref().map(|(model, root)| {
+        modeling::AffineRows::<Normal>::prepare_square_root_candidate(model, *root).unwrap()
+    });
+
+    for piece in 0..2 {
+        let mut difficult = q;
+        // The large coefficient bounds of only one branch exceed its proof
+        // range. The original forward and score still fit at the witness.
+        let witness = [-228., -229., -230., -231., -232., -233., -234., -235.]
+            .into_iter()
+            .find(|&log_scale| {
+                difficult[piece + 2] = log_scale;
+                let [a, b, s, t] = difficult;
+                let point = [a, b, s.exp(), t.exp()];
+                prepared[piece]
+                    .evaluate(&point, &mut [0.; 3], &mut [0.; 3], &[[f64::MAX, 0.]; 4])
+                    .is_none()
+                    && authored.logp_grad(&difficult, &mut [0.; 4]).is_ok()
+            });
+        assert!(
+            witness.is_some(),
+            "guard decline with a valid authored point for cut {piece}"
+        );
+        assert_eq!(
+            local(1 - piece, &budget).probe_likelihood_replacement(&difficult),
+            Some(true)
+        );
+        assert_eq!(target.probe_likelihood_replacement(&difficult), Some(false));
+        let mut actual = [13.; 4];
+        let mut reference = [0.; 4];
+        assert_eq!(
+            target.logp_grad(&difficult, &mut actual).unwrap().to_bits(),
+            authored
+                .logp_grad(&difficult, &mut reference)
+                .unwrap()
+                .to_bits()
+        );
+        assert_eq!(actual.map(f64::to_bits), reference.map(f64::to_bits));
+    }
+
+    let mut actual = [13.; 4];
+    let mut reference = [0.; 4];
+    // Both local bounds can pass a strict density or shared-score budget
+    // that the single composed enclosure would exceed.
+    for output in [0, 1] {
+        let mut budget = [[1.; 2]; 5];
+        let (mut low, mut high) = (0., 1.);
+        for _ in 0..48 {
+            let middle = (low + high) / 2.;
+            budget[output] = [middle, 0.];
+            if (0..2)
+                .all(|piece| local(piece, &budget).probe_likelihood_replacement(&q) == Some(true))
+            {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        budget[output] = [high, 0.];
+        assert!(
+            (0..2)
+                .all(|piece| local(piece, &budget).probe_likelihood_replacement(&q) == Some(true))
+        );
+        let combined_decline = executable
+            .clone()
+            .into_target_with_reuse(1024, &budget)
+            .unwrap();
+        assert_eq!(
+            combined_decline.probe_likelihood_replacement(&q),
+            Some(false),
+            "shared budget entry {output}"
+        );
+        assert_eq!(
+            combined_decline
+                .logp_grad(&q, &mut actual)
+                .unwrap()
+                .to_bits(),
+            authored.logp_grad(&q, &mut reference).unwrap().to_bits()
+        );
+        assert_eq!(actual.map(f64::to_bits), reference.map(f64::to_bits));
+    }
+
+    let mut invalid = q;
+    invalid[3] = -360.;
+    actual.fill(13.);
+    let error = target.logp_grad(&invalid, &mut actual).unwrap_err();
+    let reference_error = authored.logp_grad(&invalid, &mut reference).unwrap_err();
+    assert_eq!(error.to_string(), reference_error.to_string());
+    assert_eq!(actual, [13.; 4]);
+    assert_eq!(target.probe_likelihood_replacement(&q), Some(true));
+    close(
+        target.logp_grad(&q, &mut actual).unwrap(),
+        authored.logp_grad(&q, &mut reference).unwrap(),
+    );
+}
+
+#[test]
+fn fused_affine_normal_selection_reuses_the_row_kernel_and_authored_cut() {
+    use alea_core::model::tensor::BinaryOp;
+    use modeling::regression::{NormalRegression, RegressionData};
+
+    let n = 129;
+    let (design, events, _) = data(n);
+    let varying_offsets = poisson_offsets(n);
+    let chosen = [0.27_f64, -0.19, 0.31];
+    let budget = [[1e-8; 2]; 4];
+    for case in [
+        "plain",
+        "prior",
+        "scalar offset",
+        "row offsets",
+        "fixed scale",
+        "real scale",
+        "weighted",
+        "unused operand",
+        "shared reader",
+    ] {
+        let mut builder = ModelBuilder::new();
+        let beta = builder.real_vector("beta", &["first", "second"]).unwrap();
+        let coefficient = beta.expressions()[0];
+        let beta = builder.vector_value(&beta, shape(&[2, 1])).unwrap();
+        if case == "prior" {
+            let prior = modeling::normal(&mut builder, coefficient, 0., 2.).unwrap();
+            builder.prior("retained", prior).unwrap();
+        }
+        let scale = match case {
+            "fixed scale" => builder.constant(1.25).unwrap(),
+            "real scale" => builder.real("scale").unwrap().expr(),
+            _ => builder.positive("scale").unwrap().expr(),
+        };
+        let mut region = builder.region();
+        let fixed = region.data("design", shape(&[n, 2])).unwrap();
+        let block = region
+            .compile(fixed)
+            .unwrap()
+            .bind(&[("design", &design)])
+            .unwrap();
+        let fixed = builder.call_region(&[], block).unwrap();
+        let eta = builder.matmul(fixed, beta).unwrap();
+        let mut eta = builder.reshape(eta, shape(&[n])).unwrap();
+        let mut offsets = vec![0.; n];
+        if matches!(case, "scalar offset" | "row offsets") {
+            let (offset, offset_shape) = if case == "scalar offset" {
+                offsets.fill(0.125);
+                (builder.constant(0.125).unwrap(), Shape::scalar())
+            } else {
+                offsets.clone_from(&varying_offsets);
+                (
+                    builder
+                        .constant_block(shape(&[n]), offsets.clone())
+                        .unwrap(),
+                    shape(&[n]),
+                )
+            };
+            let mut add = builder.region();
+            let predictor = add.input("eta", shape(&[n])).unwrap();
+            let offset_operand = add.input("offset", offset_shape).unwrap();
+            let result = add
+                .binary(BinaryOp::Add, offset_operand, predictor)
+                .unwrap();
+            eta = builder
+                .call_region(
+                    &[eta, offset],
+                    add.compile(result).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap();
+        }
+        let mut law = builder.region();
+        let location = law.input("location", shape(&[n])).unwrap();
+        let sigma = law.input("scale", Shape::scalar()).unwrap();
+        let rows = modeling::normal_region_observations(&mut law, events.clone(), location, sigma)
+            .unwrap();
+        let rows = builder
+            .call_region(&[eta, scale], law.compile(rows).unwrap().bind(&[]).unwrap())
+            .unwrap();
+        let root = if case == "unused operand" {
+            let mut sum = builder.region();
+            let input = sum.input("rows", shape(&[n])).unwrap();
+            let _ = sum.input("unused", Shape::scalar()).unwrap();
+            let total = sum.sum(input).unwrap();
+            let spare = builder.constant(7.).unwrap();
+            builder
+                .call_region(
+                    &[rows, spare],
+                    sum.compile(total).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap()
+        } else {
+            builder.sum_value(rows).unwrap()
+        };
+        let root = if case == "weighted" {
+            builder.multiply(0.5, root).unwrap()
+        } else {
+            root
+        };
+        builder.likelihood("measurements", root).unwrap();
+        if case == "shared reader" {
+            let extra = builder.sum_value(eta).unwrap();
+            builder.potential("retained predictor use", extra).unwrap();
+        }
+        let binding = builder.finish().unwrap().bind();
+        let executable = binding.compile().unwrap();
+        let dimension = executable.layout().unconstrained_dimension();
+        let q = &chosen[..dimension];
+        let budget = &budget[..=dimension];
+        let target = executable
+            .clone()
+            .into_target_with_reuse(1024, budget)
+            .unwrap();
+        if matches!(
+            case,
+            "real scale" | "weighted" | "shared reader" | "unused operand"
+        ) {
+            assert_eq!(target.probe_likelihood_replacement(q), None, "{case}");
+            if case == "unused operand" {
+                assert!(
+                    executable
+                        .likelihood_lowering::<modeling::AffineRows<Normal>>(root)
+                        .is_some()
+                );
+            }
+            continue;
+        }
+        assert_eq!(target.probe_likelihood_replacement(q), Some(true), "{case}");
+        for (calls, policy) in [(1, budget), (1024, &[[0.; 2]; 4][..=dimension])] {
+            let declined = executable
+                .clone()
+                .into_target_with_reuse(calls, policy)
+                .unwrap();
+            assert_eq!(declined.probe_likelihood_replacement(q), None);
+        }
+
+        let changed: Vec<_> = design.iter().map(|x| x * 1.25).collect();
+        let rebound = binding
+            .rebind_region(fixed, "design", &changed)
+            .unwrap()
+            .compile()
+            .unwrap();
+        for (model, design) in [(executable, &design), (rebound, &changed)] {
+            let sigma = if dimension == 2 {
+                1.25
+            } else {
+                chosen[2].exp()
+            };
+            let regression = NormalRegression::new(
+                RegressionData::new(2, design.clone(), events.clone())
+                    .unwrap()
+                    .with_offsets(offsets.clone())
+                    .unwrap(),
+            )
+            .unwrap();
+            let mut direct = [0.; 3];
+            let direct_value = regression
+                .evaluate(
+                    &[chosen[0], chosen[1], sigma],
+                    &mut direct,
+                    &mut regression.workspace(),
+                )
+                .unwrap();
+            let authored = model.clone().into_target().unwrap();
+            let selected = model.clone().into_target_with_reuse(1024, budget).unwrap();
+            assert_eq!(selected.probe_likelihood_replacement(q), Some(true));
+            let (mut actual, mut reference) = (vec![0.; dimension], vec![0.; dimension]);
+            let value = selected.logp_grad(q, &mut actual).unwrap();
+            let authored_value = authored.logp_grad(q, &mut reference).unwrap();
+            let jac = if dimension == 2 { 0. } else { chosen[2] };
+            let prior = if case == "prior" {
+                direct[0] -= chosen[0] / 4.;
+                -0.5 * (chosen[0] / 2.).powi(2) - 2_f64.ln() - 0.5 * std::f64::consts::TAU.ln()
+            } else {
+                0.
+            };
+            close(value, authored_value);
+            close(value, direct_value + prior + jac);
+            if dimension == 3 {
+                direct[2] = sigma * direct[2] + 1.;
+            }
+            for ((fused, authored), direct) in actual.iter().zip(&reference).zip(direct) {
+                close(*fused, *authored);
+                close(*fused, direct);
+            }
+            assert!(
+                value.to_bits() != authored_value.to_bits()
+                    || actual
+                        .iter()
+                        .zip(&reference)
+                        .any(|(a, b)| a.to_bits() != b.to_bits()),
+                "{case}"
+            );
+
+            let report = selected.into_model().batch_likelihood().unwrap();
+            let mut reported = vec![0.; n];
+            report.evaluate(q, &mut reported).unwrap();
+            let mut expected = jac + prior;
+            let mut independent = [0., 0., 1.];
+            if case == "prior" {
+                independent[0] = -chosen[0] / 4.;
+            }
+            for (i, (&row_value, x)) in reported.iter().zip(design.chunks_exact(2)).enumerate() {
+                let residual = events[i] - (x[0] * chosen[0] + x[1] * chosen[1] + offsets[i]);
+                let z = residual / sigma;
+                let normalized = -0.5 * z * z - sigma.ln() - 0.5 * std::f64::consts::TAU.ln();
+                close(row_value, normalized);
+                expected += normalized;
+                independent[0] += x[0] * z / sigma;
+                independent[1] += x[1] * z / sigma;
+                independent[2] += z * z - 1.;
+                assert_eq!(report.units()[i].factor, "measurements");
+                assert_eq!(report.units()[i].row, i);
+            }
+            close(value, expected);
+            for (actual, expected) in actual.iter().zip(independent) {
+                close(*actual, expected);
+            }
+            if dimension == 3 {
+                let selected = model.into_target_with_reuse(1024, budget).unwrap();
+                // There are representable authored points outside the proof budget.
+                let stress = [-225., -229., -231., -233., -234.]
+                    .into_iter()
+                    .find_map(|s| {
+                        let point = [chosen[0], chosen[1], s];
+                        (selected.probe_likelihood_replacement(&point) == Some(false)
+                            && authored.logp_grad(&point, &mut reference).is_ok())
+                        .then_some(point)
+                    })
+                    .expect("authored retry witness");
+                assert_eq!(
+                    selected.logp_grad(&stress, &mut actual).unwrap().to_bits(),
+                    authored
+                        .logp_grad(&stress, &mut reference)
+                        .unwrap()
+                        .to_bits()
+                );
+                assert!(
+                    actual
+                        .iter()
+                        .zip(&reference)
+                        .all(|(a, b)| a.to_bits() == b.to_bits())
+                );
+                assert_eq!(selected.probe_likelihood_replacement(q), Some(true));
+            }
+        }
+        assert_eq!(target.probe_likelihood_replacement(q), Some(true));
+    }
+}
+
+#[test]
+fn fused_affine_logit_preserves_authored_admission_and_order() {
+    use alea_core::model::tensor::BinaryOp;
+    use alea_math::gemm::{MatrixProvider, MatrixRequest};
+    use modeling::regression::{BernoulliLogitRegression, RegressionData};
+
+    let n = 129;
+    let (design, _, events) = data(n);
+    let zero_budget = [[0.; 2]; 3];
+    let standard = MatrixRequest::standard(MatrixProvider::Auto);
+    for case in [
+        "plain",
+        "prior",
+        "fixed scalar",
+        "rows",
+        "dynamic offset",
+        "shared",
+        "weighted",
+        "charted",
+        "matrix policy",
+    ] {
+        if case == "matrix policy" && standard.resolve().is_err() {
+            continue;
+        }
+        let mut b = ModelBuilder::new();
+        let names = &["first", "second"];
+        let beta = if case == "charted" {
+            let beta = b.positive_vector("beta", names).unwrap();
+            b.vector_value(&beta, shape(&[2, 1])).unwrap()
+        } else {
+            let beta = b.real_vector("beta", names).unwrap();
+            if case == "prior" {
+                let prior = modeling::normal(&mut b, beta.expressions()[0], 0., 2.).unwrap();
+                b.prior("retained", prior).unwrap();
+            }
+            b.vector_value(&beta, shape(&[2, 1])).unwrap()
+        };
+        let mut x = b.region();
+        let design_input = x.data("design", shape(&[n, 2])).unwrap();
+        let x = b
+            .call_region(
+                &[],
+                x.compile(design_input)
+                    .unwrap()
+                    .bind(&[("design", &design)])
+                    .unwrap(),
+            )
+            .unwrap();
+        let eta = if case == "matrix policy" {
+            let mut predictor = b.region();
+            let design = predictor.input("design", shape(&[n, 2])).unwrap();
+            let coefficients = predictor.input("beta", shape(&[2, 1])).unwrap();
+            let product = predictor
+                .matmul_with_request(design, coefficients, standard)
+                .unwrap();
+            b.call_region(
+                &[x, beta],
+                predictor.compile(product).unwrap().bind(&[]).unwrap(),
+            )
+            .unwrap()
+        } else {
+            b.matmul(x, beta).unwrap()
+        };
+        let mut eta = b.reshape(eta, shape(&[n])).unwrap();
+        let offsets = match case {
+            "rows" => {
+                let offsets = poisson_offsets(n);
+                eta = add_offsets(&mut b, eta, offsets.clone());
+                offsets
+            }
+            "fixed scalar" | "dynamic offset" => {
+                let offset = if case == "fixed scalar" {
+                    b.constant(0.125).unwrap()
+                } else {
+                    b.real("offset").unwrap().expr()
+                };
+                let mut add = b.region();
+                let a = add.input("eta", shape(&[n])).unwrap();
+                let o = add.input("offset", Shape::scalar()).unwrap();
+                let total = add.binary(BinaryOp::Add, o, a).unwrap();
+                eta = b
+                    .call_region(
+                        &[eta, offset],
+                        add.compile(total).unwrap().bind(&[]).unwrap(),
+                    )
+                    .unwrap();
+                vec![0.125; n]
+            }
+            _ => vec![0.; n],
+        };
+        let mut law = b.region();
+        let logits = law.input("logits", shape(&[n])).unwrap();
+        let rows = modeling::bernoulli_logit_region_observations(&mut law, events.clone(), logits)
+            .unwrap();
+        let rows = b
+            .call_region(&[eta], law.compile(rows).unwrap().bind(&[]).unwrap())
+            .unwrap();
+        let mut factor = b.sum_value(rows).unwrap();
+        if case == "weighted" {
+            factor = b.multiply(0.25, factor).unwrap();
+        }
+        b.likelihood("responses", factor).unwrap();
+        if case == "shared" {
+            let use_eta = b.sum_value(eta).unwrap();
+            b.potential("retained predictor use", use_eta).unwrap();
+        }
+
+        let binding = b.finish().unwrap().bind();
+        let executable = binding.compile().unwrap();
+        if matches!(
+            case,
+            "dynamic offset" | "shared" | "weighted" | "charted" | "matrix policy"
+        ) {
+            let n = executable.layout().unconstrained_dimension();
+            let selected = executable
+                .into_target_with_reuse(1024, &vec![[1e-8; 2]; n + 1])
+                .unwrap();
+            assert_eq!(
+                selected.probe_likelihood_replacement(&vec![0.2; n]),
+                None,
+                "{case}"
+            );
+            continue;
+        }
+        let short = executable
+            .clone()
+            .into_target_with_reuse(1, &zero_budget)
+            .unwrap();
+        assert_eq!(short.probe_likelihood_replacement(&[0.3, -0.2]), None);
+        let rebound_design = design.iter().map(|x| x * 1.25).collect::<Vec<_>>();
+        let rebound = binding
+            .rebind_region(x, "design", &rebound_design)
+            .unwrap()
+            .compile()
+            .unwrap();
+        for (executable, design) in [(executable, &design), (rebound, &rebound_design)] {
+            let selected = executable
+                .clone()
+                .into_target_with_reuse(1024, &zero_budget)
+                .unwrap();
+            let authored = executable.clone().into_target().unwrap();
+            let report = executable
+                .into_target_with_reuse(1024, &zero_budget)
+                .unwrap()
+                .into_model()
+                .batch_likelihood()
+                .unwrap();
+            let mut rows = vec![0.; n];
+            let direct = BernoulliLogitRegression::new(
+                RegressionData::new(2, design.clone(), events.clone())
+                    .unwrap()
+                    .with_offsets(offsets.clone())
+                    .unwrap(),
+            )
+            .unwrap();
+            for q in [
+                [0.3, -0.2],
+                [40., 0.1],
+                [-40., 0.1],
+                [760., 0.],
+                [-760., 0.],
+            ] {
+                assert_eq!(
+                    selected.probe_likelihood_replacement(&q),
+                    Some(true),
+                    "{case} {q:?}"
+                );
+                let mut scores = [0.; 2];
+                let value = selected.logp_grad(&q, &mut scores).unwrap();
+                let mut reference = [0.; 2];
+                let expected = authored.logp_grad(&q, &mut reference).unwrap();
+                assert_eq!(value.to_bits(), expected.to_bits());
+                assert_eq!(scores.map(f64::to_bits), reference.map(f64::to_bits));
+                let prior = if case == "prior" {
+                    -q[0].powi(2) / 8. - 2_f64.ln() - 0.5 * std::f64::consts::TAU.ln()
+                } else {
+                    0.
+                };
+                let prior_score = if case == "prior" { -q[0] / 4. } else { 0. };
+                let mut direct_scores = [0.; 2];
+                let direct_value = direct
+                    .evaluate(&q, &mut direct_scores, &mut direct.workspace())
+                    .unwrap();
+                close(value, direct_value + prior);
+                close(scores[0], direct_scores[0] + prior_score);
+                close(scores[1], direct_scores[1]);
+
+                report.evaluate(&q, &mut rows).unwrap();
+                let mut total = prior;
+                let mut gradient = [prior_score, 0.];
+                for (i, row) in design.chunks_exact(2).enumerate() {
+                    let eta = row[0] * q[0] + row[1] * q[1] + offsets[i];
+                    let sign = if events[i] { 1. } else { -1. };
+                    let margin = sign * eta;
+                    let e = (-margin.abs()).exp();
+                    let expected_row = margin.min(0.) - e.ln_1p();
+                    let expected_residual = sign
+                        * if margin >= 0. {
+                            e / (1. + e)
+                        } else {
+                            1. / (1. + e)
+                        };
+                    if expected_row != 0. {
+                        assert!((rows[i] / expected_row - 1.).abs() < 3e-11);
+                    } else {
+                        assert_eq!(rows[i], 0.);
+                    }
+                    total += expected_row;
+                    for (g, x) in gradient.iter_mut().zip(row) {
+                        *g += x * expected_residual;
+                    }
+                    assert_eq!(report.units()[i].factor, "responses");
+                    assert_eq!(report.units()[i].row, i);
+                }
+                close(value, total);
+                for (g, expected) in scores.into_iter().zip(gradient) {
+                    close(g, expected);
+                }
+            }
+
+            let failed = [f64::MAX, f64::MAX];
+            assert_eq!(
+                selected.probe_likelihood_replacement(&failed),
+                Some(false),
+                "{case}"
+            );
+            let mut sentinel = [13., 17.];
+            let failure = selected.logp_grad(&failed, &mut sentinel).unwrap_err();
+            let reference = authored.logp_grad(&failed, &mut sentinel).unwrap_err();
+            assert_eq!(format!("{failure:?}"), format!("{reference:?}"));
+            assert_eq!(sentinel, [13., 17.]);
+            assert_eq!(
+                selected.probe_likelihood_replacement(&[0.3, -0.2]),
+                Some(true)
+            );
+        }
+    }
+}
+
+#[test]
+fn grouped_affine_logit_rebind_keys_complete_predictors_and_retries_cancellation() {
+    use alea_core::model::tensor::BinaryOp;
+    use modeling::AffineRows;
+    let n = 128;
+    let design: Vec<_> = (0..n)
+        .flat_map(|i| [1., if i % 2 == 0 { 1e8 } else { -1e8 }])
+        .collect();
+    let offsets: Vec<_> = (0..n).map(|i| if i % 4 < 2 { 0. } else { -0. }).collect();
+    let events = (0..n).map(|i| i % 8 < 4).collect::<Vec<_>>();
+    let mut b = ModelBuilder::new();
+    let beta = b.real_vector("beta", &["a", "b"]).unwrap();
+    let beta = b.vector_value(&beta, shape(&[2, 1])).unwrap();
+    let x = b.constant_block(shape(&[n, 2]), design).unwrap();
+    let eta = b.matmul(x, beta).unwrap();
+    let eta = b.reshape(eta, shape(&[n])).unwrap();
+    let mut fixed = b.region();
+    let input = fixed.data("offset", shape(&[n])).unwrap();
+    let offset = b
+        .call_region(
+            &[],
+            fixed
+                .compile(input)
+                .unwrap()
+                .bind(&[("offset", &offsets)])
+                .unwrap(),
+        )
+        .unwrap();
+    let mut add = b.region();
+    let x = add.input("predictor", shape(&[n])).unwrap();
+    let o = add.input("offset", shape(&[n])).unwrap();
+    let out = add.binary(BinaryOp::Add, x, o).unwrap();
+    let eta = b
+        .call_region(&[eta, offset], add.compile(out).unwrap().bind(&[]).unwrap())
+        .unwrap();
+    let mut law = b.region();
+    let logits = law.input("logits", shape(&[n])).unwrap();
+    let rows =
+        modeling::bernoulli_logit_region_observations(&mut law, events.clone(), logits).unwrap();
+    let rows = b
+        .call_region(&[eta], law.compile(rows).unwrap().bind(&[]).unwrap())
+        .unwrap();
+    let factor = b.sum_value(rows).unwrap();
+    b.likelihood("observations", factor).unwrap();
+    let binding = b.finish().unwrap().bind();
+    let original = binding.compile().unwrap();
+    let budget = [[1e-8, 0.]; 3];
+    let broad = [[0.1, 0.]; 3];
+    let q = [0., 0.];
+    let selected = original
+        .clone()
+        .into_target_with_reuse(1024, &budget)
+        .unwrap();
+    assert_eq!(selected.probe_likelihood_replacement(&q), Some(false));
+    let (mut got, mut reference) = ([7.; 2], [0.; 2]);
+    let value = selected.logp_grad(&q, &mut got).unwrap();
+    let authored = original
+        .clone()
+        .into_target()
+        .unwrap()
+        .logp_grad(&q, &mut reference)
+        .unwrap();
+    assert_eq!(got.map(f64::to_bits), reference.map(f64::to_bits));
+    assert_eq!(value.to_bits(), authored.to_bits());
+    let broad_target = original
+        .clone()
+        .into_target_with_reuse(1024, &broad)
+        .unwrap();
+    assert_eq!(broad_target.probe_likelihood_replacement(&q), Some(true));
+    close(broad_target.logp_grad(&q, &mut got).unwrap(), authored);
+    assert_eq!(got, [0.; 2]);
+    let unequal: Vec<_> = (0..n).map(|i| (i / 2) as f64 / 32.).collect();
+    for (compiled, expected_groups, offsets) in [
+        (original, Some(4), &offsets),
+        (
+            binding
+                .rebind_region(offset, "offset", &unequal)
+                .unwrap()
+                .compile()
+                .unwrap(),
+            None,
+            &unequal,
+        ),
+    ] {
+        let target = compiled
+            .clone()
+            .into_target_with_reuse(1024, &broad)
+            .unwrap();
+        assert_eq!(target.probe_likelihood_replacement(&q), Some(true));
+        let (_, recipe) = compiled
+            .likelihood_lowering::<AffineRows<BernoulliLogit>>(factor)
+            .unwrap();
+        assert_eq!(
+            recipe.prepared_group_storage().map(|(n, _)| n),
+            expected_groups
+        );
+        let report = target.into_model().batch_likelihood().unwrap();
+        let mut values = vec![0.; n];
+        report.evaluate(&q, &mut values).unwrap();
+        for (i, ((&row, &offset), &event)) in values.iter().zip(offsets).zip(&events).enumerate() {
+            let signed = if event { -offset } else { offset };
+            close(row, -(1. + signed.exp()).ln());
+            assert_eq!(report.units()[i].row, i);
+            assert_eq!(report.units()[i].factor, "observations");
+        }
+    }
+    assert_eq!(selected.probe_likelihood_replacement(&q), Some(false));
+}
+
+#[test]
+fn fused_affine_poisson_preserves_count_precision_offsets_and_ordered_scores() {
+    use alea_core::model::tensor::BinaryOp;
+    use modeling::regression::{PoissonLogRegression, RegressionData};
+
+    let n = 129;
+    let budget = [[0.; 2]; 3];
+    for case in [
+        "heterogeneous",
+        "common",
+        "cancellation",
+        "imprecise count",
+        "shared",
+    ] {
+        let design: Vec<_> = (0..n)
+            .flat_map(|i| {
+                let x = match case {
+                    "common" => 0.25,
+                    "cancellation" => [1e16, 1., -1e16][i % 3],
+                    _ => (i as f64 / n as f64) - 0.5,
+                };
+                [1., x]
+            })
+            .collect();
+        let offsets: Vec<_> = (0..n)
+            .map(|i| match case {
+                "common" => 0.25,
+                "cancellation" => 0.,
+                _ => (0.25 + (i % 5) as f64).ln(),
+            })
+            .collect();
+        let mut counts = if case == "cancellation" {
+            vec![2; n]
+        } else {
+            poisson_counts(n)
+        };
+        if case == "heterogeneous" {
+            counts[0] = 1 << 53;
+        } else if case == "imprecise count" {
+            counts[0] = (1 << 53) + 1;
+        }
+
+        let mut b = ModelBuilder::new();
+        let beta = b.real_vector("beta", &["first", "second"]).unwrap();
+        let beta = b.vector_value(&beta, shape(&[2, 1])).unwrap();
+        let mut design_region = b.region();
+        let input = design_region.data("design", shape(&[n, 2])).unwrap();
+        let frozen_design = b
+            .call_region(
+                &[],
+                design_region
+                    .compile(input)
+                    .unwrap()
+                    .bind(&[("design", &design)])
+                    .unwrap(),
+            )
+            .unwrap();
+        let eta = b.matmul(frozen_design, beta).unwrap();
+        let eta = b.reshape(eta, shape(&[n])).unwrap();
+        let mut offset_region = b.region();
+        let input = offset_region.data("exposures", shape(&[n])).unwrap();
+        let frozen_offsets = b
+            .call_region(
+                &[],
+                offset_region
+                    .compile(input)
+                    .unwrap()
+                    .bind(&[("exposures", &offsets)])
+                    .unwrap(),
+            )
+            .unwrap();
+        let mut add = b.region();
+        let x = add.input("predictor", shape(&[n])).unwrap();
+        let o = add.input("log exposure", shape(&[n])).unwrap();
+        let sum = add.binary(BinaryOp::Add, o, x).unwrap();
+        let eta = b
+            .call_region(
+                &[eta, frozen_offsets],
+                add.compile(sum).unwrap().bind(&[]).unwrap(),
+            )
+            .unwrap();
+        let mut law = b.region();
+        let log_rate = law.input("log rate", shape(&[n])).unwrap();
+        let rows =
+            modeling::poisson_log_region_observations(&mut law, counts.clone(), log_rate).unwrap();
+        let rows = b
+            .call_region(&[eta], law.compile(rows).unwrap().bind(&[]).unwrap())
+            .unwrap();
+        let total = b.sum_value(rows).unwrap();
+        b.likelihood("counts", total).unwrap();
+        if case == "shared" {
+            let other = b.sum_value(eta).unwrap();
+            b.potential("retained use", other).unwrap();
+        }
+        let binding = b.finish().unwrap().bind();
+        let model = binding.compile().unwrap();
+        let selected = model.clone().into_target_with_reuse(1024, &budget).unwrap();
+        let normal_point = [0.2, -0.3];
+        if matches!(case, "imprecise count" | "shared") {
+            assert_eq!(
+                selected.probe_likelihood_replacement(&normal_point),
+                None,
+                "{case}"
+            );
+            if case == "imprecise count" {
+                assert!(selected.logp_grad(&normal_point, &mut [0.; 2]).is_err());
+            }
+            continue;
+        }
+        let short = model.clone().into_target_with_reuse(1, &budget).unwrap();
+        assert_eq!(short.probe_likelihood_replacement(&normal_point), None);
+        if case == "cancellation" {
+            let q = [0.; 2];
+            let mut scores = [0.; 2];
+            assert_eq!(selected.probe_likelihood_replacement(&q), Some(true));
+            let value = selected.logp_grad(&q, &mut scores).unwrap();
+            close(value, -(n as f64) * (1. + 2_f64.ln()));
+            // The authored transpose loses the middle addition in every triple.
+            assert_eq!(scores, [n as f64, 0.]);
+            continue;
+        }
+
+        let changed_offsets: Vec<_> = offsets.iter().map(|x| x + 0.125).collect();
+        let changed_design: Vec<_> = design.iter().map(|x| x * 0.75).collect();
+        let rebound = binding
+            .rebind_region(frozen_offsets, "exposures", &changed_offsets)
+            .unwrap()
+            .rebind_region(frozen_design, "design", &changed_design)
+            .unwrap()
+            .compile()
+            .unwrap();
+        for (model, design, offsets) in [
+            (model, &design, &offsets),
+            (rebound, &changed_design, &changed_offsets),
+        ] {
+            let selected = model.clone().into_target_with_reuse(1024, &budget).unwrap();
+            let authored = model.clone().into_target().unwrap();
+            let report = model
+                .into_target_with_reuse(1024, &budget)
+                .unwrap()
+                .into_model()
+                .batch_likelihood()
+                .unwrap();
+            let mut reported = vec![0.; n];
+            for q in [normal_point, [700., 0.], [-760., 0.]] {
+                assert_eq!(
+                    selected.probe_likelihood_replacement(&q),
+                    Some(true),
+                    "{case} {q:?}"
+                );
+                let (mut scores, mut reference) = ([0.; 2], [0.; 2]);
+                let value = selected.logp_grad(&q, &mut scores).unwrap();
+                let baseline = authored.logp_grad(&q, &mut reference).unwrap();
+                assert_eq!(value.to_bits(), baseline.to_bits());
+                assert_eq!(scores.map(f64::to_bits), reference.map(f64::to_bits));
+                report.evaluate(&q, &mut reported).unwrap();
+                let mut expected = 0.;
+                let mut gradient = [0.; 2];
+                for (i, ((x, &offset), &count)) in
+                    design.chunks_exact(2).zip(offsets).zip(&counts).enumerate()
+                {
+                    let eta = x[0] * q[0] + x[1] * q[1] + offset;
+                    let rate = eta.exp();
+                    let k = count as f64;
+                    let log_factorial = if count > 100 {
+                        // Stirling remainder is below 1/(12k) for this large-count fixture.
+                        (k + 0.5) * k.ln() - k + 0.5 * std::f64::consts::TAU.ln()
+                    } else {
+                        log_factorial(count)
+                    };
+                    let row = k * eta - rate - log_factorial;
+                    close(reported[i], row);
+                    expected += row;
+                    for (g, &x) in gradient.iter_mut().zip(x) {
+                        *g += x * (k - rate);
+                    }
+                    assert_eq!(report.units()[i].factor, "counts");
+                    assert_eq!(report.units()[i].row, i);
+                }
+                close(value, expected);
+                for (a, b) in scores.into_iter().zip(gradient) {
+                    close(a, b);
+                }
+                if case == "common" && q == normal_point {
+                    let direct = PoissonLogRegression::new(
+                        RegressionData::new(2, design.clone(), counts.clone())
+                            .unwrap()
+                            .with_offsets(offsets.clone())
+                            .unwrap(),
+                    )
+                    .unwrap();
+                    let mut direct_scores = [0.; 2];
+                    let direct_value = direct
+                        .evaluate(&q, &mut direct_scores, &mut direct.workspace())
+                        .unwrap();
+                    close(value, direct_value);
+                    for (a, b) in scores.into_iter().zip(direct_scores) {
+                        close(a, b);
+                    }
+                }
+            }
+
+            for failed in [[1_000., 0.], [-f64::MAX, 0.]] {
+                assert_eq!(selected.probe_likelihood_replacement(&failed), Some(false));
+                let mut scores = [13., 17.];
+                let failure = selected.logp_grad(&failed, &mut scores).unwrap_err();
+                let original = authored.logp_grad(&failed, &mut scores).unwrap_err();
+                assert_eq!(format!("{failure:?}"), format!("{original:?}"));
+                assert_eq!(scores, [13., 17.]);
+            }
+            assert_eq!(
+                selected.probe_likelihood_replacement(&normal_point),
+                Some(true)
+            );
+        }
+    }
+}
+
+#[test]
+fn checked_affine_spellings_share_selection_rebinding_and_authored_reports() {
+    use alea_core::model::{
+        assembly::{AffineOffset, AffinePredictor, Executable, LikelihoodScalar, Value},
+        tensor::BinaryOp,
+    };
+    use modeling::AffineRows;
+
+    fn predictor(model: &Executable, root: Value, family: usize) -> Option<&AffinePredictor> {
+        match family {
+            0 => model
+                .likelihood_lowering::<AffineRows<Normal>>(root)
+                .map(|(p, _)| p),
+            1 => model
+                .likelihood_lowering::<AffineRows<BernoulliLogit>>(root)
+                .map(|(p, _)| p),
+            _ => model
+                .likelihood_lowering::<AffineRows<PoissonLog>>(root)
+                .map(|(p, _)| p),
+        }
+    }
+
+    let n = 129;
+    let (design, normal_events, binary_events) = data(n);
+    let count_events = poisson_counts(n);
+    for family in 0..3 {
+        for case in [
+            "split",
+            "compound",
+            "weighted",
+            "permuted",
+            "repeated axes",
+            "row scale",
+            "deep",
+        ] {
+            if case == "row scale" && family != 0 {
+                continue;
+            }
+            let mut b = ModelBuilder::new();
+            let beta = b.real_vector("beta", &["first", "second"]).unwrap();
+            let beta = b.vector_value(&beta, shape(&[2])).unwrap();
+            let scale = (family == 0).then(|| b.positive("scale").unwrap().expr());
+            let mut design_region = b.region();
+            let d = design_region.data("design", shape(&[1, n, 2])).unwrap();
+            let frozen_design = b
+                .call_region(
+                    &[],
+                    design_region
+                        .compile(d)
+                        .unwrap()
+                        .bind(&[("design", &design)])
+                        .unwrap(),
+                )
+                .unwrap();
+
+            let mut region = b.region();
+            let x = region.input("design", shape(&[1, n, 2])).unwrap();
+            let x = region.reshape(x, shape(&[n, 2])).unwrap();
+            let coefficients = region.input("beta", shape(&[2])).unwrap();
+            let coefficients = region.reshape(coefficients, shape(&[2, 1])).unwrap();
+            let dot = region.matmul(x, coefficients).unwrap();
+            let offset = if case == "repeated axes" {
+                region
+                    .constant(shape(&[1, 2]), vec![0.125, -0.125])
+                    .unwrap()
+            } else {
+                region.constant(shape(&[1, 1]), vec![0.125]).unwrap()
+            };
+            let eta = region.binary(BinaryOp::Add, offset, dot).unwrap();
+            let row_count = if case == "repeated axes" { 2 * n } else { n };
+            let mut eta = region.reshape(eta, shape(&[row_count])).unwrap();
+            if case == "deep" {
+                for _ in 0..129 {
+                    eta = region.reshape(eta, shape(&[row_count])).unwrap();
+                }
+            }
+            if case == "permuted" {
+                eta = region
+                    .gather(eta, shape(&[n]), (0..n).rev().collect())
+                    .unwrap();
+            }
+
+            let mut arguments = vec![frozen_design, beta];
+            if case == "split" {
+                let bound = region.compile(eta).unwrap().bind(&[]).unwrap();
+                eta = b.call_region(&arguments, bound).unwrap();
+                // The same whole-operand identities can be named across calls.
+                eta = b.reshape(eta, shape(&[1, n])).unwrap();
+                eta = b.reshape(eta, shape(&[n])).unwrap();
+                arguments = vec![eta];
+                region = b.region();
+                eta = region.input("predictor", shape(&[n])).unwrap();
+            }
+
+            let rows = match family {
+                0 => {
+                    let local_scale = if case == "row scale" {
+                        // This changes the native scale transpose even when
+                        // the authored row values happen to share a scale.
+                        region.constant(shape(&[n]), vec![1.; n]).unwrap()
+                    } else {
+                        arguments.push(b.reshape(scale.unwrap(), shape(&[1])).unwrap());
+                        let local = region.input("scale", shape(&[1])).unwrap();
+                        region.reshape(local, Shape::scalar()).unwrap()
+                    };
+                    let events = normal_events
+                        .iter()
+                        .copied()
+                        .cycle()
+                        .take(row_count)
+                        .collect();
+                    modeling::normal_region_observations(&mut region, events, eta, local_scale)
+                        .unwrap()
+                }
+                1 => {
+                    let events = binary_events
+                        .iter()
+                        .copied()
+                        .cycle()
+                        .take(row_count)
+                        .collect();
+                    modeling::bernoulli_logit_region_observations(&mut region, events, eta).unwrap()
+                }
+                _ => {
+                    let events = count_events
+                        .iter()
+                        .copied()
+                        .cycle()
+                        .take(row_count)
+                        .collect();
+                    modeling::poisson_log_region_observations(&mut region, events, eta).unwrap()
+                }
+            };
+            let rows = region.reshape(rows, shape(&[1, row_count])).unwrap();
+            let factor = if case == "split" {
+                let bound = region.compile(rows).unwrap().bind(&[]).unwrap();
+                let rows = b.call_region(&arguments, bound).unwrap();
+                let sum = b.sum_value(rows).unwrap();
+                let alias = b.reshape(sum, shape(&[1])).unwrap();
+                b.reshape(alias, Shape::scalar()).unwrap()
+            } else {
+                let rows = if case == "weighted" {
+                    let weight = region.constant(Shape::scalar(), vec![0.5]).unwrap();
+                    region.binary(BinaryOp::Multiply, rows, weight).unwrap()
+                } else {
+                    rows
+                };
+                let sum = region.sum(rows).unwrap();
+                let alias = region.reshape(sum, shape(&[1])).unwrap();
+                let scalar = region.reshape(alias, Shape::scalar()).unwrap();
+                let bound = region.compile(scalar).unwrap().bind(&[]).unwrap();
+                b.call_region(&arguments, bound).unwrap()
+            };
+            b.likelihood("responses", factor).unwrap();
+            let binding = b.finish().unwrap().bind();
+            let original = binding.compile().unwrap();
+            let dimension = original.layout().unconstrained_dimension();
+            let q = &[0.2, -0.3, 0.1][..dimension];
+            let budget = vec![[if family == 0 { 1e-8 } else { 0. }; 2]; dimension + 1];
+            if !matches!(case, "split" | "compound") {
+                assert!(
+                    predictor(&original, factor, family).is_none(),
+                    "{family} {case}"
+                );
+                let target = original.into_target_with_reuse(1024, &budget).unwrap();
+                assert_eq!(target.probe_likelihood_replacement(q), None);
+                assert!(target.logp_grad(q, &mut vec![0.; dimension]).is_ok());
+                continue;
+            }
+
+            let changed: Vec<_> = design.iter().map(|x| x * 1.25).collect();
+            let rebound = binding
+                .rebind_region(frozen_design, "design", &changed)
+                .unwrap()
+                .compile()
+                .unwrap();
+            for (model, design) in [(original, &design), (rebound, &changed)] {
+                let p = predictor(&model, factor, family).expect("same affine operation");
+                assert_eq!(&*p.design, design.as_slice());
+                assert_eq!(p.rows, n);
+                assert_eq!(p.coefficients, 0..2);
+                assert!(matches!(
+                    p.offset,
+                    AffineOffset::Scalar(LikelihoodScalar::Fixed(0.125))
+                ));
+                let selected = model.clone().into_target_with_reuse(1024, &budget).unwrap();
+                let authored = model.clone().into_target().unwrap();
+                assert_eq!(
+                    selected.probe_likelihood_replacement(q),
+                    Some(true),
+                    "{family} {case}"
+                );
+                let (mut reference, mut actual) = (vec![0.; dimension], vec![0.; dimension]);
+                let value = selected.logp_grad(q, &mut actual).unwrap();
+                let expected = authored.logp_grad(q, &mut reference).unwrap();
+                close(value, expected);
+                for (a, b) in actual.iter().zip(&reference) {
+                    close(*a, *b);
+                }
+                if family == 2 {
+                    assert_eq!(
+                        selected.probe_likelihood_replacement(&[1000., 0.]),
+                        Some(false)
+                    );
+                    assert!(selected.logp_grad(&[1000., 0.], &mut actual).is_err());
+                    assert_eq!(selected.probe_likelihood_replacement(q), Some(true));
+                }
+                let report = model
+                    .into_target()
+                    .unwrap()
+                    .into_model()
+                    .batch_likelihood()
+                    .unwrap();
+                let mut values = vec![0.; n];
+                report.evaluate(q, &mut values).unwrap();
+                for (i, (&row, x)) in values.iter().zip(design.chunks_exact(2)).enumerate() {
+                    let eta = x[0] * q[0] + x[1] * q[1] + 0.125;
+                    let wanted = match family {
+                        0 => {
+                            -0.5 * ((normal_events[i] - eta) / q[2].exp()).powi(2)
+                                - q[2]
+                                - 0.5 * std::f64::consts::TAU.ln()
+                        }
+                        1 => -(1. + if binary_events[i] { -eta } else { eta }.exp()).ln(),
+                        _ => {
+                            count_events[i] as f64 * eta
+                                - eta.exp()
+                                - log_factorial(count_events[i])
+                        }
+                    };
+                    close(row, wanted);
+                    assert_eq!(report.units()[i].factor, "responses");
+                    assert_eq!(report.units()[i].row, i);
+                }
             }
         }
     }

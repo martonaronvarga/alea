@@ -519,6 +519,59 @@ pub fn structural_normal(
     model.compile()
 }
 
+#[allow(dead_code)]
+pub const AFFINE_LOGIT_ROWS: usize = 129;
+
+#[allow(dead_code)]
+pub fn affine_logit_design(rebound: bool) -> Vec<f64> {
+    (0..AFFINE_LOGIT_ROWS)
+        .flat_map(|i| {
+            let x = (i as f64 - 64.) / 64.;
+            [1., if rebound { x * 0.75 + 0.25 } else { x }]
+        })
+        .collect()
+}
+
+#[allow(dead_code)]
+pub fn structural_logit(
+    design: &[f64],
+    offset: bool,
+    flip_event: bool,
+) -> Result<NativeModel, AssemblyError> {
+    use alea::distributions::modeling::bernoulli_logit_region_observations;
+    use alea::model::tensor::{BinaryOp, Shape};
+
+    let rows = AFFINE_LOGIT_ROWS;
+    let design_shape = Shape::new([rows, 2])?;
+    let mut model = ModelBuilder::new();
+    let mut data = model.region();
+    let leaf = data.data("design", design_shape.clone())?;
+    let design = model.call_region(&[], data.compile(leaf)?.bind(&[("design", design)])?)?;
+    let beta = model.real_vector("beta", &["intercept", "slope"])?;
+    let coefficients = Shape::new([2, 1])?;
+    let beta = model.vector_value(&beta, coefficients.clone())?;
+
+    let mut region = model.region();
+    let x = region.input("x", design_shape)?;
+    let b = region.input("coefficients", coefficients)?;
+    let eta = region.matmul(x, b)?;
+    let eta = region.reshape(eta, Shape::new([rows])?)?;
+    let eta = if offset {
+        let shift = region.constant(Shape::scalar(), vec![0.25])?;
+        region.binary(BinaryOp::Add, eta, shift)?
+    } else {
+        eta
+    };
+    let events = (0..rows)
+        .map(|i| (i % 3 != 1) ^ (i == 0 && flip_event))
+        .collect();
+    let terms = bernoulli_logit_region_observations(&mut region, events, eta)?;
+    let sum = region.sum(terms)?;
+    let likelihood = model.call_region(&[design, beta], region.compile(sum)?.bind(&[])?)?;
+    model.likelihood("responses", likelihood)?;
+    model.compile()
+}
+
 pub fn tensor_registered_observations() -> Result<NativeModel, AssemblyError> {
     use alea::distributions::modeling::{
         bernoulli_logit_region_observations, normal_region_observations,

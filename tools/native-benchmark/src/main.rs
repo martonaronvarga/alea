@@ -142,8 +142,41 @@ fn parse_input(path: &str) -> Result<Input, Box<dyn Error>> {
 }
 
 fn build_model(name: &str, input: &Input) -> Result<NativeModel, AssemblyError> {
+    if let Ok(route) = env::var("ALEA_BENCH_COVARIANCE_ROUTE") {
+        if name != "covariance"
+            || input.k != 2
+            || env::var_os("ALEA_BENCH_COVARIANCE_CHOLESKY").is_some()
+            || env::var_os("ALEA_BENCH_REPRESENTATION").is_some()
+            || !(route == "typed" || route == "guarded" || route == "reuse")
+        {
+            return Err(AssemblyError::Shape);
+        }
+        return conformance::covariance_typed(&input.x, &input.y);
+    }
     let execution = regression_execution(env::var("ALEA_BENCH_REGRESSION").ok().as_deref())?;
     build_model_with_execution(name, input, execution)
+}
+
+fn sampling_target(
+    model: NativeModel,
+) -> Result<alea::model::TransformedTarget<NativeModel>, alea::model::ModelError<AssemblyError>> {
+    use alea::distributions::modeling::CholeskyNormalMatch;
+    let budget = [[1e-8; 2]; 6];
+    match env::var("ALEA_BENCH_COVARIANCE_ROUTE").as_deref() {
+        Ok("reuse") => model
+            .into_executable()
+            .into_target_with_reuse(1024, &budget),
+        Ok("guarded") => {
+            let executable = model.executable();
+            if let Some(target) = executable.graph().find_map(|node| {
+                CholeskyNormalMatch::sampling_target(executable, node.expression, &budget)
+            }) {
+                return Ok(target);
+            }
+            model.into_target()
+        }
+        _ => model.into_target(),
+    }
 }
 
 fn build_model_with_execution(
@@ -151,6 +184,15 @@ fn build_model_with_execution(
     input: &Input,
     execution: RegressionExecution,
 ) -> Result<NativeModel, AssemblyError> {
+    if env::var_os("ALEA_BENCH_COVARIANCE_CHOLESKY").is_some() {
+        if name != "covariance"
+            || env::var("ALEA_BENCH_COVARIANCE_CHOLESKY").as_deref() != Ok("1")
+            || !composition_blocks(env::var("ALEA_BENCH_REPRESENTATION").ok().as_deref())?
+        {
+            return Err(AssemblyError::Shape);
+        }
+        return conformance::covariance_cholesky(input.n, input.k, &input.x, &input.y);
+    }
     if matches!(name, "schools" | "schools_nc" | "covariance") {
         return if composition_blocks(env::var("ALEA_BENCH_REPRESENTATION").ok().as_deref())? {
             conformance::native(name, input.n, input.k, &input.x, &input.y)
@@ -428,9 +470,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let start = Instant::now();
         let states = state_bank(dimension)?;
-        let target = build_model(name, &input)?
-            .select_posterior()?
-            .into_target()?;
+        let target = sampling_target(build_model(name, &input)?.select_posterior()?)?;
         let construction = start.elapsed().as_secs_f64();
         let mut q = vec![0.; dimension];
         let mut g = vec![0.; dimension];
@@ -452,10 +492,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             std::hint::black_box(&g);
         }
-        println!(
-            "{}",
-            serde_json::json!({"evaluations":count,"evaluation_seconds":start.elapsed().as_secs_f64(),"construction_seconds":construction,"checksum":checksum,"gradient_checksum":gradient_checksum,"logp":value,"gradient":g,"q":q})
-        );
+        let mut result = serde_json::json!({"evaluations":count,"evaluation_seconds":start.elapsed().as_secs_f64(),"construction_seconds":construction,"checksum":checksum,"gradient_checksum":gradient_checksum,"logp":value,"gradient":g,"q":q});
+        if env::var_os("ALEA_BENCH_COVARIANCE_ROUTE").is_some() {
+            let mut admitted = 0;
+            let mut retried = 0;
+            // Count route outcomes on the state bank outside the timer.
+            for state in states.as_deref().unwrap_or(&q).chunks_exact(dimension) {
+                match target.probe_likelihood_replacement(state) {
+                    Some(true) => admitted += 1,
+                    Some(false) => retried += 1,
+                    None => {}
+                }
+            }
+            result["replacement"] = serde_json::json!({"installed":admitted + retried > 0,"admitted":admitted,"retried":retried});
+        }
+        println!("{result}");
         return Ok(());
     }
     sample_model(
@@ -538,7 +589,7 @@ fn sample_model(
             let model = model
                 .select_posterior()
                 .expect("named prior/likelihood factors");
-            let target = model.into_target().expect("valid parameter layout");
+            let target = sampling_target(model).expect("valid parameter layout");
             let metrics = &factory_metrics[usize::try_from(chain.0).expect("bounded chain index")];
             metrics.lock().expect("metrics lock").construction_ns += start.elapsed().as_nanos();
             Ok(Observed {

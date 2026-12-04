@@ -60,6 +60,13 @@ pub mod structural_normal {
     }
 }
 
+pub mod structural_logit {
+    include!(concat!(env!("OUT_DIR"), "/structural_logit.rs"));
+    pub mod composition {
+        include!(concat!(env!("OUT_DIR"), "/structural_logit_objective.rs"));
+    }
+}
+
 macro_rules! generated {
     (first: $($name:ident),* $(,)?) => {$(
         pub mod $name {

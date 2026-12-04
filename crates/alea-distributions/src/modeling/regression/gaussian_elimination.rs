@@ -1,4 +1,4 @@
-//! Explicit elimination of independent centered Gaussian random intercepts.
+//! Elimination of independent centered Gaussian random intercepts.
 use super::{E, error};
 use crate::{
     modeling::{AffineRows, NormalFactor},
@@ -6,9 +6,9 @@ use crate::{
 };
 use alea_core::{
     model::assembly::{
-        AffineOffset, ArgumentShape, BatchRule, DataBinding, Executable, GraphNode,
-        LikelihoodScalar, NativeModel, NativeRules, OperationDescriptor, OperationKind,
-        PrimitiveArgument, PrimitiveSignature, Value,
+        AffineOffset, ArgumentShape, BatchRule, DataBinding, Executable, FactorRole,
+        LikelihoodScalar, NativeModel, NativeRules, OperationDescriptor, PrimitiveArgument,
+        PrimitiveSignature, Value,
     },
     transform::Transform,
 };
@@ -89,6 +89,75 @@ impl GroupedNormalReconstruction {
     }
 }
 
+/// Inferential objective for the grouped elimination query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupedNormalObjective {
+    /// Integrate the effects and attach their conditional recovery.
+    Posterior,
+    /// Optimize the joint density over all authored coordinates.
+    JointMap,
+}
+
+/// Admission limits for the opt-in grouped Normal posterior planner.
+#[derive(Debug, Clone, Copy)]
+pub struct GroupedNormalEliminationRequest<'a> {
+    /// Requested inferential objective.
+    pub objective: GroupedNormalObjective,
+    /// Authored outputs that must remain direct coordinates. Only surviving
+    /// parameter handles are admitted. Effects are available via recovery.
+    pub protected_outputs: &'a [Value],
+    /// Maximum augmented row/group cells processed by the Helmert factorization.
+    pub max_preparation_work: usize,
+    /// Maximum estimated numerical factorization and kernel buffer bytes.
+    /// Existing model data, graph metadata and caller-sized predictions are excluded.
+    pub max_scratch_bytes: usize,
+}
+
+/// Finds one checked grouped Gaussian elimination in a declared posterior.
+///
+/// The returned model preserves the surviving coordinate charts and the order
+/// of the surviving factor roots. This query is opt-in.
+/// # Errors
+/// Rejects joint MAP, unsupported factor incidence, incompatible outputs and
+/// a factorization exceeding the given limits.
+pub fn plan_grouped_normal_elimination(
+    executable: &Executable,
+    request: GroupedNormalEliminationRequest<'_>,
+) -> Result<(NativeModel, GroupedNormalReconstruction), E> {
+    if request.objective != GroupedNormalObjective::Posterior {
+        return Err(E::EliminationObjective);
+    }
+    let mut matched = None;
+    for (factor, metadata) in executable.grouped_elimination_roots()? {
+        if metadata.role() != FactorRole::Likelihood {
+            continue;
+        }
+        if let Some((predictor, _)) = executable.likelihood_lowering::<AffineRows<Normal>>(factor)
+            && matches!(predictor.offset, AffineOffset::Grouped { .. })
+        {
+            if matched.is_some() {
+                return Err(E::Shape);
+            }
+            matched = Some((factor, metadata.name().ok_or(E::Name)?, predictor));
+        }
+    }
+    let (likelihood, name, predictor) = matched.ok_or(E::Shape)?;
+    let AffineOffset::Grouped { effects, .. } = &predictor.offset else {
+        return Err(E::Shape);
+    };
+    let effect_priors = executable
+        .grouped_elimination_roots()?
+        .filter(|(prior, metadata)| {
+            metadata.role() == FactorRole::Prior
+                && executable
+                    .direct_prior_event(*prior)
+                    .is_some_and(|slot| effects.contains(&slot))
+        })
+        .map(|(prior, _)| prior)
+        .collect::<Vec<_>>();
+    lower_grouped_normal(executable, likelihood, name, &effect_priors, request)
+}
+
 /// Integrates one declared vector of centered Normal random intercepts.
 ///
 /// The executable must contain a reference-matrix grouped Normal likelihood
@@ -104,6 +173,32 @@ pub fn eliminate_grouped_normal(
     likelihood: Value,
     effect_priors: &[Value],
 ) -> Result<(NativeModel, GroupedNormalReconstruction), E> {
+    let name = executable
+        .grouped_elimination_roots()?
+        .find(|(root, metadata)| *root == likelihood && metadata.role() == FactorRole::Likelihood)
+        .and_then(|(_, metadata)| metadata.name())
+        .ok_or(E::Shape)?;
+    lower_grouped_normal(
+        executable,
+        likelihood,
+        name,
+        effect_priors,
+        GroupedNormalEliminationRequest {
+            objective: GroupedNormalObjective::Posterior,
+            protected_outputs: &[],
+            max_preparation_work: usize::MAX,
+            max_scratch_bytes: usize::MAX,
+        },
+    )
+}
+
+fn lower_grouped_normal(
+    executable: &Executable,
+    likelihood: Value,
+    name: &str,
+    effect_priors: &[Value],
+    request: GroupedNormalEliminationRequest<'_>,
+) -> Result<(NativeModel, GroupedNormalReconstruction), E> {
     let (predictor, law) = executable
         .grouped_likelihood_lowering::<AffineRows<Normal>>(likelihood)
         .ok_or(E::Shape)?;
@@ -113,30 +208,26 @@ pub fn eliminate_grouped_normal(
     if predictor.matrix.is_accelerated() {
         return Err(E::Shape);
     }
-    let (mut builder, parameters) =
-        executable.grouped_elimination_builder(likelihood, effect_priors)?;
-    let graph = executable.graph().collect::<Vec<_>>();
-    let node = |value| {
-        graph
-            .iter()
-            .find(|node| node.expression == value)
-            .ok_or(E::Shape)
-    };
+    check_budget(
+        law.events.len(),
+        effects.len(),
+        predictor.coefficients.len(),
+        request,
+    )?;
+    let mut plan = executable.grouped_elimination_builder(
+        likelihood,
+        effect_priors,
+        request.protected_outputs,
+    )?;
     let mut shared = None;
     for &prior in effect_priors {
-        let prior = node(prior)?;
-        let [_, center, scale] = *prior.inputs else {
-            return Err(E::Shape);
-        };
-        if prior
-            .primitive
-            .and_then(|rule| rule.descriptor::<NormalFactor>())
-            .is_none()
-            || node(center)?.constant != Some(0.)
-        {
+        let (center, scale) = executable
+            .scalar_elimination_prior::<NormalFactor>(prior)
+            .ok_or(E::Shape)?;
+        if center != 0. {
             return Err(E::Shape);
         }
-        let scale = authored_scale(executable, node(scale)?)?;
+        let scale = authored_scale(scale)?;
         if shared.is_some_and(|old| old != scale) {
             return Err(E::Shape);
         }
@@ -151,26 +242,18 @@ pub fn eliminate_grouped_normal(
     let mut inputs = predictor
         .coefficients
         .clone()
-        .map(|slot| parameters[slot].ok_or(E::Shape))
+        .map(|slot| plan.parameters[slot].ok_or(E::Shape))
         .collect::<Result<Vec<_>, _>>()?;
     for scale in [residual_scale, effect_scale] {
         let value = match scale {
-            MarginalScale::Fixed(value) => builder.constant(value)?,
-            MarginalScale::Parameter(slot) => parameters[slot].ok_or(E::Shape)?,
+            MarginalScale::Fixed(value) => plan.builder.constant(value)?,
+            MarginalScale::Parameter(slot) => plan.parameters[slot].ok_or(E::Shape)?,
         };
         if inputs.contains(&value) {
             return Err(E::Shape);
         }
         inputs.push(value);
     }
-    let active_scales = [residual_scale, effect_scale]
-        .into_iter()
-        .filter(|scale| matches!(scale, MarginalScale::Parameter(_)))
-        .count();
-    if executable.layout().constrained_dimension() != effects.len() + columns + active_scales {
-        return Err(E::Shape);
-    }
-
     let kernel = MarginalRows::prepare(
         &predictor.design,
         &law.events,
@@ -178,11 +261,8 @@ pub fn eliminate_grouped_normal(
         effects.len(),
         columns,
     )?;
-    let factor = builder.primitive(&inputs, kernel.clone())?;
-    let original = node(likelihood)?;
-    let name = original.factors[0].name().ok_or(E::Shape)?;
-    builder.likelihood(name, factor)?;
-    let model = builder.compile()?;
+    let factor = plan.builder.primitive(&inputs, kernel.clone())?;
+    let model = plan.finish(factor)?;
     let reduced = |slot| {
         if slot >= effects.end {
             slot - effects.len()
@@ -212,22 +292,51 @@ pub fn eliminate_grouped_normal(
     Ok((model, descriptor))
 }
 
-fn authored_scale(executable: &Executable, node: &GraphNode<'_>) -> Result<MarginalScale, E> {
-    match node.operation {
-        OperationKind::Constant => {
-            let value = node.constant.ok_or(E::Shape)?;
+fn authored_scale(scale: LikelihoodScalar) -> Result<MarginalScale, E> {
+    match scale {
+        LikelihoodScalar::Fixed(value) => {
             let _ = Normal::new(0., value).map_err(error)?;
             Ok(MarginalScale::Fixed(value))
         }
-        OperationKind::Parameter(slot)
-            if executable.layout().blocks().iter().any(|block| {
-                block.constrained_range() == (slot..slot + 1)
-                    && Transform::positive(1).is_ok_and(|chart| *block.transform() == chart)
-            }) =>
-        {
+        LikelihoodScalar::Parameter { slot, chart } if chart == Transform::positive(1)? => {
             Ok(MarginalScale::Parameter(slot))
         }
         _ => Err(E::Shape),
+    }
+}
+
+fn check_budget(
+    rows: usize,
+    groups: usize,
+    columns: usize,
+    request: GroupedNormalEliminationRequest<'_>,
+) -> Result<(), E> {
+    let estimate = || {
+        let width = columns.checked_add(1)?;
+        let work = rows.checked_add(groups)?.checked_mul(width)?;
+        let centers = groups.checked_mul(width)?.checked_mul(size_of::<f64>())?;
+        // Reserve for both the staging vectors and their immutable kernel copies.
+        let row_bytes = width
+            .checked_mul(size_of::<f64>())?
+            .checked_add(size_of::<Direction>() + 2 * size_of::<usize>())?;
+        let packed = rows.checked_mul(row_bytes)?.checked_mul(2)?;
+        let group_bytes = size_of::<u32>() + size_of::<CompensatedSum>();
+        let scratch = groups.checked_mul(group_bytes)?.checked_add(
+            columns
+                .checked_add(3)?
+                .checked_mul(size_of::<CompensatedSum>())?,
+        )?;
+        Some((work, centers.checked_add(packed)?.checked_add(scratch)?))
+    };
+    if estimate().is_some_and(|(work, bytes)| {
+        work <= request.max_preparation_work && bytes <= request.max_scratch_bytes
+    }) {
+        Ok(())
+    } else {
+        Err(E::EliminationBudget {
+            max_work: request.max_preparation_work,
+            max_bytes: request.max_scratch_bytes,
+        })
     }
 }
 
@@ -336,7 +445,7 @@ impl MarginalRows {
             directions.push(Direction::Contrast);
             group_indices.push(group);
         }
-        let mut observed_groups = Vec::new();
+        let mut observed_groups = Vec::with_capacity(events.len().min(group_count));
         for (group, (center, count)) in centers
             .chunks_exact(width)
             .zip(counts)
