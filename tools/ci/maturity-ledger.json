@@ -353,6 +353,24 @@
       "promotion_gate": "Broaden independent downstream, compiler-diagnostic and ergonomic validation; retain explicit model measure, transform and numerical contracts."
     },
     {
+      "path": "crates/alea-distributions/src/modeling/gaussian_lpa.rs",
+      "profile": "research_component",
+      "summary": "Scoped normalized masked Gaussian mixture likelihood and analytic first-order scores for four indicators and one to eight profiles.",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "path": "crates/alea-distributions/src/modeling/gaussian_lpa/em.rs",
+      "profile": "research_component",
+      "summary": "Plain Gaussian EM with weighted, centered pattern moments and conditional missing-data updates.",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "path": "crates/alea-distributions/src/modeling/gaussian_lpa/information.rs",
+      "profile": "research_component",
+      "summary": "Analytic observed information and streamed cluster sums of likelihood scores and sample deviation influences.",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
       "path": "crates/alea-distributions/src/modeling/normal.rs",
       "profile": "research_component",
       "summary": "Typed semantic primitive registration/inspection or scoped model composition; existing numerical kernels and explicit backend capability contracts.",
@@ -13049,6 +13067,30 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::gaussian_lpa::LpaEm<'_>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl alea_distributions::modeling::regression::BernoulliLogitRegression",
       "profile": "research_component",
       "promotion_gate": "Qualify fixed-shape tensor/control-flow, rebinding and explicit lowering independently; source availability is not a backend AD or performance guarantee."
@@ -13642,6 +13684,30 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::GaussianLpaData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::clone::Clone for alea_distributions::modeling::regression::CoefficientStandardization",
       "profile": "research_component",
       "promotion_gate": "Qualify reversible regression coordinates and derivative accuracy on declared workloads; no automatic priors, convergence, identification or uncertainty guarantee."
@@ -14179,6 +14245,18 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::cmp::Eq for alea_distributions::modeling::regression::PredictionGroup",
       "profile": "research_component",
       "promotion_gate": "Qualify additional latent structures and export workflows before promotion."
@@ -14268,6 +14346,24 @@
       "crate": "alea-distributions",
       "item": "impl core::cmp::PartialEq for alea_distributions::latent::LatentFrame",
       "profile": "validated_component_opt_in"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
     },
     {
       "crate": "alea-distributions",
@@ -14870,6 +14966,24 @@
       "item": "impl core::fmt::Debug for alea_distributions::modeling::NormalFactor",
       "profile": "research_component",
       "promotion_gate": "Broaden independent semantic-model and backend-capability conformance; retain explicit measure, shape, numerical and ownership contracts."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
     },
     {
       "crate": "alea-distributions",
@@ -15521,6 +15635,24 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "impl core::marker::Copy for alea_distributions::modeling::regression::MarginalScale",
       "profile": "research_component",
       "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
@@ -15966,6 +16098,24 @@
       "crate": "alea-distributions",
       "item": "impl core::marker::StructuralPartialEq for alea_distributions::latent::LatentFrame",
       "profile": "validated_component_opt_in"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
     },
     {
       "crate": "alea-distributions",
@@ -16680,6 +16830,72 @@
       "item": "pub alea_distributions::latent::WienerObservationModel::map: M",
       "profile": "research_component",
       "promotion_gate": "Retain documented measure, coordinate, numerical and exactness limits; broaden independent validation before promotion."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::EqualDiagonal",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::EqualFull",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::VaryingDiagonal",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::VaryingFull",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::count: u64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::mean: f64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::sample_sd: core::option::Option<f64>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaInformation::cluster_scores: alloc::collections::btree::map::BTreeMap<usize, alloc::vec::Vec<f64>>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaInformation::information: alloc::vec::Vec<f64>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaInformation::log_likelihood: f64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub alea_distributions::modeling::gaussian_lpa::LpaInformation::score: alloc::vec::Vec<f64>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
     },
     {
       "crate": "alea-distributions",
@@ -17521,6 +17737,12 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "pub enum alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "pub enum alea_distributions::modeling::regression::MarginalScale",
       "profile": "research_component",
       "promotion_gate": "Qualify supported marginal models and conditional recovery before promotion."
@@ -18306,6 +18528,204 @@
       "crate": "alea-distributions",
       "item": "pub fn alea_distributions::modeling::ddm_upper_probability(alpha: f64, beta: f64, drift: f64) -> core::result::Result<f64, alea_core::distribution::DistributionError>",
       "profile": "validated_component_opt_in"
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::clone(&self) -> alea_distributions::modeling::gaussian_lpa::GaussianLpaData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::compile(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::indicator_summaries(&self) -> core::result::Result<[alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary; 4], alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::new(rows: &[[core::option::Option<f64>; 4]]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observation_count(&self) -> u64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observed_information(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, point: &[f64], clusters: &[usize]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaInformation, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::pattern_count(&self) -> usize",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::sample_sd_cluster_influences(&self, clusters: &[usize]) -> core::result::Result<alloc::collections::btree::map::BTreeMap<usize, [f64; 4]>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::standardized(&self) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaStandardizedData, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::with_frequencies(&self, frequencies: &[u64]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::clone(&self) -> alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> bool",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::new(profiles: usize, covariance: alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::parameter_count(self) -> usize",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaCovariance",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> bool",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::evaluations(&self) -> usize",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::log_likelihood(&self) -> f64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::point(&self) -> &[f64]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::rejected_extrapolations(&self) -> usize",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::squarem_step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary) -> bool",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::centers(&self) -> &[f64; 4]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::compile(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::scales(&self) -> &[f64; 4]",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::training_log_jacobian(&self) -> f64",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
     },
     {
       "crate": "alea-distributions",
@@ -24709,6 +25129,12 @@
     },
     {
       "crate": "alea-distributions",
+      "item": "pub mod alea_distributions::modeling::gaussian_lpa",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
       "item": "pub mod alea_distributions::modeling::regression",
       "profile": "research_component",
       "promotion_gate": "Retain documented measure, coordinate, numerical and exactness limits; broaden independent validation before promotion."
@@ -24824,6 +25250,42 @@
       "item": "pub struct alea_distributions::modeling::NormalFactor",
       "profile": "research_component",
       "promotion_gate": "Broaden independent semantic-model and backend-capability conformance; retain explicit measure, shape, numerical and ownership contracts."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec",
+      "profile": "research_component",
+      "promotion_gate": "Qualify matched full-grid starts and retries, expanded frequency weights, and independent downstream outputs before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::LpaEm<'a>",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stopping, restart behavior, full-budget start-bank results and end-to-end throughput before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary",
+      "profile": "research_component",
+      "promotion_gate": "Qualify representative start banks and full bootstrap grids against expanded rows before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::LpaInformation",
+      "profile": "research_component",
+      "promotion_gate": "Qualify stationary fits, family and site covariance, contrast parity and repeated-sampling coverage before primary use."
+    },
+    {
+      "crate": "alea-distributions",
+      "item": "pub struct alea_distributions::modeling::gaussian_lpa::LpaStandardizedData",
+      "profile": "research_component",
+      "promotion_gate": "Qualify independent raw and standardized fits on representative full-budget grids before primary use."
     },
     {
       "crate": "alea-distributions",

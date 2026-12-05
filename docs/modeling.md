@@ -860,6 +860,96 @@ and ambiguous conditioning. Older readers reject version three rather than
 silently interpreting repeated factor names. Chunked batches produce the same mathematical
 likelihood, with ordinary floating-point reduction differences.
 
+### Fit a masked Gaussian latent profile likelihood
+
+`alea::distributions::modeling::gaussian_lpa` supplies an observed-data
+likelihood for four Gaussian indicators and one to eight profiles. Choose
+equal or varying covariance, with diagonal or full covariance blocks.
+`GaussianLpaData::new` takes four `Option<f64>` values per row and packs
+the observed coordinates by missingness pattern. Apply eligibility rules
+before calling it. Each retained row needs an observed indicator, and
+each indicator needs at least one observation in the supplied dataset.
+
+Compile the prepared rows with a `GaussianLpaSpec` and use
+`executable.into_native_model().into_objective()` for L-BFGS. Construct
+starting points with the model's parameter layout. Its constrained order
+is the mixing weights (omitted for one profile), the four means per
+profile, and the shared or profile-specific covariance blocks. Diagonal
+blocks contain variances. Full blocks contain row-major symmetric
+covariances. Use `spec.parameter_count()` for the number of free parameters.
+
+The likelihood factors the observed covariance submatrix for each mask and
+evaluates its normalized density and analytic first-order score. The
+prepared data can be shared across candidate models and independent fit
+contexts. Callers supply random starts and apply their own convergence,
+identification, and model-selection criteria.
+
+For a resample, call `data.with_frequencies(&counts)` with one integer
+count per row in the original input order. The returned sample reuses the
+prepared rows and skips zero counts. `observation_count()` counts all
+occurrences. `indicator_summaries()` gives observed counts, weighted means
+and sample SDs on that resample. The denominator for each sample SD is
+its observed count minus one. To convert a log likelihood fitted on
+standardized rows back to raw units, subtract the sum of each observed
+count times the log of its scale. Supply site, family and resample rules
+through the caller that constructs the frequency vector.
+
+Call `weighted.standardized()` to prepare a separate likelihood in
+standardized outcome coordinates. It uses the sampled rows' observed
+means and sample SDs and rejects an undefined or zero deviation. Map
+physical starting means by subtracting the center and dividing by the
+scale. Divide each starting covariance entry by both of its indicator
+scales. Fit via the returned sample's `compile` method, then reverse these
+transformations for reporting. Subtract `training_log_jacobian()` from
+the standardized training likelihood to report it on the raw scale.
+Prepare a new standardized sample when the frequency binding changes.
+
+Use `data.em(spec, &initial)` for plain EM on the same weighted
+likelihood, or call `em` on a prepared standardized sample. Supply
+starting parameters in the constrained order described above.
+`step()` advances only when the observed log likelihood increases.
+Inspect `point()` and `log_likelihood()` to apply the iteration limit
+and stopping tolerance for your analysis. Empty profiles, singular
+updates and numerical failures leave the last accepted fit available.
+Full covariance requires positive-frequency joint observations of every
+indicator pair. Passing that check is an eligibility condition and
+does not establish identification of the mixture.
+
+Each step aggregates centered observed moments by mask and profile.
+It projects each aggregate through the fitted Gaussian conditional
+mean and adds the conditional covariance for missing values. Shared
+covariance pools within-profile scatters. The state caches the accepted
+likelihood and moments for the next update. It uses fixed-size scratch
+for up to eight profiles and four indicators, independent of the number
+of observations.
+
+Call `squarem_step()` for safeguarded SQUAREM acceleration. It tests a
+bounded extrapolation against two ordinary EM updates in the same
+coordinates. The proposal must pass the same parameter and numerical
+checks and reach at least the baseline likelihood. A rejected proposal
+uses the ordinary EM updates. Use `evaluations()` to count E-step
+attempts and `rejected_extrapolations()` to count safeguard rejections.
+Check the score separately before treating a stalled iteration as
+convergence.
+
+For inference diagnostics on the original outcome scale, call
+`data.observed_information(spec, &point, &cluster_ids)` with the fitted
+constrained parameters and one cluster ID per input row. It returns the
+observed log likelihood, the negative Hessian and cluster score sums.
+The information coordinates are the first K−1 mixture weights, profile
+means, and the unique covariance entries in lower-triangular row order.
+A full covariance's off-diagonal coordinate represents both entries.
+Shared covariance uses a single block. The likelihood contains no chart
+Jacobian.
+
+Call `data.sample_sd_cluster_influences(&cluster_ids)` to support
+contrasts that divide by estimated sample SDs. Match its cluster IDs
+with the score sums, retaining their cross-covariance in a joint
+sandwich calculation. Both methods use the bound integer frequencies.
+A Hessian at a valid point can be indefinite or singular. Interval
+construction requires separate stationarity, information and
+study-specific covariance checks.
+
 ### Marginalize grouped Gaussian random intercepts
 
 Call `modeling::regression::plan_grouped_normal_elimination` on a bound

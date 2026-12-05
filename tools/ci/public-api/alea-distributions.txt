@@ -225,6 +225,83 @@ pub fn alea_distributions::mixture::FiniteMixture<D>::event_score(&self, x: f64)
 impl<D: core::fmt::Debug> core::fmt::Debug for alea_distributions::mixture::FiniteMixture<D>
 pub fn alea_distributions::mixture::FiniteMixture<D>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod alea_distributions::modeling
+pub mod alea_distributions::modeling::gaussian_lpa
+pub enum alea_distributions::modeling::gaussian_lpa::LpaCovariance
+pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::EqualDiagonal
+pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::EqualFull
+pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::VaryingDiagonal
+pub alea_distributions::modeling::gaussian_lpa::LpaCovariance::VaryingFull
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaCovariance
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> bool
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::compile(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::indicator_summaries(&self) -> core::result::Result<[alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary; 4], alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::new(rows: &[[core::option::Option<f64>; 4]]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observation_count(&self) -> u64
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::pattern_count(&self) -> usize
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::standardized(&self) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaStandardizedData, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::with_frequencies(&self, frequencies: &[u64]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
+impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observed_information(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, point: &[f64], clusters: &[usize]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaInformation, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::sample_sd_cluster_influences(&self, clusters: &[usize]) -> core::result::Result<alloc::collections::btree::map::BTreeMap<usize, [f64; 4]>, alea_core::model::assembly::AssemblyError>
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::clone(&self) -> alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+impl alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::new(profiles: usize, covariance: alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::parameter_count(self) -> usize
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::clone(&self) -> alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> bool
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub struct alea_distributions::modeling::gaussian_lpa::LpaEm<'a>
+impl alea_distributions::modeling::gaussian_lpa::LpaEm<'_>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::evaluations(&self) -> usize
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::log_likelihood(&self) -> f64
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::point(&self) -> &[f64]
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::rejected_extrapolations(&self) -> usize
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::squarem_step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>
+pub struct alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::count: u64
+pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::mean: f64
+pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::sample_sd: core::option::Option<f64>
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary) -> bool
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+pub fn alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
+pub struct alea_distributions::modeling::gaussian_lpa::LpaInformation
+pub alea_distributions::modeling::gaussian_lpa::LpaInformation::cluster_scores: alloc::collections::btree::map::BTreeMap<usize, alloc::vec::Vec<f64>>
+pub alea_distributions::modeling::gaussian_lpa::LpaInformation::information: alloc::vec::Vec<f64>
+pub alea_distributions::modeling::gaussian_lpa::LpaInformation::log_likelihood: f64
+pub alea_distributions::modeling::gaussian_lpa::LpaInformation::score: alloc::vec::Vec<f64>
+pub struct alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
+impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::centers(&self) -> &[f64; 4]
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::compile(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::scales(&self) -> &[f64; 4]
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::training_log_jacobian(&self) -> f64
+impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
 pub mod alea_distributions::modeling::regression
 pub mod alea_distributions::modeling::regression::diagnostics
 pub use alea_distributions::modeling::regression::diagnostics::ConeSearchOptions

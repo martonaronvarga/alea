@@ -330,3 +330,56 @@ fn named_glm_helpers_preserve_native_offsets_scores_and_factor_selection() {
             .all(|f| f.role() == FactorRole::Likelihood)
     );
 }
+
+#[test]
+fn masked_lpa_objective_fits_a_single_diagonal_profile() {
+    use alea::{
+        distributions::modeling::gaussian_lpa::{GaussianLpaData, GaussianLpaSpec, LpaCovariance},
+        optimize::{
+            LbfgsOptions, ObjectiveDescription, ObjectiveKind, OptimizationTermination, maximize,
+        },
+    };
+
+    let rows = (0..4)
+        .flat_map(|column| {
+            [0., 2.].map(move |offset| {
+                std::array::from_fn(|j| (j == column).then_some(j as f64 + offset))
+            })
+        })
+        .collect::<Vec<_>>();
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let spec = GaussianLpaSpec::new(1, LpaCovariance::EqualDiagonal).unwrap();
+    let executable = data.compile(spec).unwrap();
+    let objective = executable.into_native_model().into_objective().unwrap();
+    let result = maximize(
+        &objective,
+        &[0.; 8],
+        ObjectiveDescription {
+            kind: ObjectiveKind::Likelihood,
+            measure: "observed Gaussian indicators".into(),
+            model: "one diagonal profile".into(),
+            data: "synthetic partial rows".into(),
+            source: "native LPA conformance".into(),
+        },
+        LbfgsOptions::new(200, 1_000)
+            .unwrap()
+            .with_score_tolerance(1e-8)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result.termination, OptimizationTermination::ScoreTolerance);
+    let candidate = result.candidate.unwrap();
+    let layout = objective.layout();
+    let mut fitted = [0.; 8];
+    layout
+        .constrain_values(
+            &candidate.position,
+            &mut fitted,
+            &mut vec![0.; layout.scratch_dimension()],
+        )
+        .unwrap();
+    for (&actual, expected) in fitted.iter().zip([1., 2., 3., 4., 1., 1., 1., 1.]) {
+        assert!((actual - expected).abs() < 1e-7, "{actual} != {expected}");
+    }
+    close(candidate.value, -4. * (std::f64::consts::TAU.ln() + 1.));
+}

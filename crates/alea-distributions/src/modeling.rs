@@ -9,6 +9,7 @@ pub use observations::{
     __observation_block, bernoulli_logit_region_observations, normal_observation_block,
     normal_region_observations, observations, poisson_log_region_observations,
 };
+pub mod gaussian_lpa;
 pub mod regression;
 use crate::{
     scalar::Bernoulli,

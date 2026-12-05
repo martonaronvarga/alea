@@ -28,8 +28,8 @@
     },
     "alea-distributions": {
       "file": "alea-distributions.txt",
-      "items": 4895,
-      "sha256": "d2fb75b9f9c70ecd52bb99a47796e67f0910cd1b88eafa5f55c32a0902b573de"
+      "items": 4972,
+      "sha256": "9fe9af5ecdbe4c05aa15c2bb6fe4905a0725d5d615ae290b3bd1d7842552ed99"
     },
     "alea-ffi": {
       "file": "alea-ffi.txt",
@@ -202,8 +202,8 @@
     },
     "alea-distributions+faer": {
       "file": "alea-distributions+faer.txt",
-      "items": 4970,
-      "sha256": "826cd376e907c33abe588c7fdd59cd465d17bdc7155671f2dacc219de45509ef"
+      "items": 5047,
+      "sha256": "d955c54c0f8f4dfc49315f7077042c1a6be910f4599b44989f6d6500830df079"
     },
     "alea-math+faer": {
       "file": "alea-math+faer.txt",
