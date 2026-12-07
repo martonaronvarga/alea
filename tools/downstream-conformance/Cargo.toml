@@ -1,5 +1,5 @@
 [package]
-name = "alea-downstream-conformance"
+name = "alkat-downstream-conformance"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.95"
@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-alea = { path = "../../crates/alea", features = ["distributions", "analysis"] }
+alkat = { path = "../../crates/alkat", features = ["distributions", "analysis"] }
 rand = "0.10.1"
 tokio-util = { version = "0.7", features = ["rt"] }
 rayon = "1.12"
@@ -18,8 +18,8 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 
 [features]
 default = []
-faer = ["alea/faer"]
-tracing = ["alea/tracing", "dep:tracing", "dep:tracing-subscriber"]
+faer = ["alkat/faer"]
+tracing = ["alkat/tracing", "dep:tracing", "dep:tracing-subscriber"]
 
 [[example]]
 name = "gaussian_workflow"

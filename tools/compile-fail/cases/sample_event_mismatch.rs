@@ -1,4 +1,4 @@
-use alea::distribution::{
+use alkat::distribution::{
     Distribution, DistributionError, EventShape, ReferenceMeasure, Sample, Support,
 };
 use rand::Rng;
@@ -16,7 +16,7 @@ impl Distribution for Law {
         ReferenceMeasure::Lebesgue { dimension: 1 }
     }
     fn log_prob(&self, x: &f64) -> Result<f64, Self::Error> {
-        alea::distributions::scalar::Normal::new(0., 1.)?.log_prob(x)
+        alkat::distributions::scalar::Normal::new(0., 1.)?.log_prob(x)
     }
 }
 impl Sample for Law {

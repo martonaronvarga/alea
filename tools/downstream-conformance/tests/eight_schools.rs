@@ -1,6 +1,6 @@
 //! Independent measure/score checks for the centered eight-schools review case.
 //! These are target checks, not evidence that a sampling policy converges.
-use alea::{
+use alkat::{
     model::assembly::{AssemblyError, NativeModel},
     target::LogDensityGradient,
 };
@@ -213,10 +213,10 @@ fn covariance_block_orientation_full_density_and_all_scores_match_independent_ch
 
 #[test]
 fn radon_block_full_density_scores_coordinates_and_conditional_reporting() {
-    use alea::model::assembly::{PointwiseLikelihood, PredictiveUnit};
+    use alkat::model::assembly::{PointwiseLikelihood, PredictiveUnit};
     // The corpus remains external to source releases. Explicit opt-in exercises
     // the pinned actual data; the default fixture preserves repeated groups.
-    let data: serde_json::Value = if let Some(path) = std::env::var_os("ALEA_RADON_DATA") {
+    let data: serde_json::Value = if let Some(path) = std::env::var_os("ALKAT_RADON_DATA") {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     } else {
         serde_json::json!({"J":3,"N":5,"county_idx":[3,1,3,2,1],"floor_measure":[0.,1.,1.,0.,0.],"log_radon":[0.5,1.,-0.25,0.,0.75]})
@@ -360,7 +360,7 @@ fn radon_block_full_density_scores_coordinates_and_conditional_reporting() {
 
 #[test]
 fn joint_schools_and_covariance_reports_keep_conditional_units_and_exclude_priors_and_charts() {
-    use alea::model::assembly::{PointwiseLikelihood, PredictiveUnit};
+    use alkat::model::assembly::{PointwiseLikelihood, PredictiveUnit};
     for name in ["schools", "schools_nc", "covariance"] {
         let (n, k, x, y, q, factors) = if name == "covariance" {
             let (x, y) = conformance::covariance_data();

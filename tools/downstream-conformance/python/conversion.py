@@ -1,7 +1,7 @@
-"""Optional conversion of validated Alea artifacts to an ArviZ-compatible DataTree.
+"""Optional conversion of validated Alkat artifacts to an ArviZ-compatible DataTree.
 
 Qualified with the versions in requirements-analysis.txt / the locked Nix analysis
-shell. Native Alea and the strict CSV/JSON reader need none of these dependencies.
+shell. Native Alkat and the strict CSV/JSON reader need none of these dependencies.
 """
 from __future__ import annotations
 import json
@@ -12,7 +12,7 @@ from analysis import Artifact, load, require
 
 STAT_NAMES = {
     "accepted": "accepted", "acceptance_probability": "acceptance_rate",
-    # Alea records initial Hamiltonian, not accepted-proposal Hamiltonian.
+    # Alkat records initial Hamiltonian, not accepted-proposal Hamiltonian.
     "energy": "initial_energy", "divergent": "diverging",
     "depth_saturated": "reached_max_treedepth",
     # A macrostep need not be one leapfrog step for a nonreference integrator.
@@ -43,7 +43,7 @@ def to_datatree(artifact: Artifact, chains=None, include_warmup=True):
     m = artifact.manifest
     selected, indices, rows = artifact.rectangular(chains=chains)
     groups = {"/": xr.Dataset(attrs={
-        "creation_library": "alea", "creation_library_language": "Rust",
+        "creation_library": "alkat", "creation_library_language": "Rust",
         "alea_manifest_json": json.dumps(m, ensure_ascii=False, allow_nan=False),
         "alea_selection_json": json.dumps({"chains": [str(c) for c in selected],
                                             "include_warmup": include_warmup}),

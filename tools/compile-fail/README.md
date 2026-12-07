@@ -1,4 +1,4 @@
-# Alea compile-fail contracts
+# Alkat compile-fail contracts
 
 This standalone package compiles as an ordinary downstream consumer. Its seven
 examples are intentionally invalid and pin existing public type boundaries:

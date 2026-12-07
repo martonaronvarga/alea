@@ -1,11 +1,11 @@
-use alea::math::prelude::{EuclideanMetric, MetricError};
-use alea::prelude::LogDensityGradient;
-use alea::sampling::prelude::MarkovChain;
-use alea::{
+use alkat::math::prelude::{EuclideanMetric, MetricError};
+use alkat::prelude::LogDensityGradient;
+use alkat::sampling::prelude::MarkovChain;
+use alkat::{
     ensemble::{self, Chain, Execution, RunOptions, Termination, chain_rng},
     output::{ChainId, DiagnosticTransition, Draw, Phase, TransitionStats},
 };
-use alea_downstream_conformance::{
+use alkat_downstream_conformance::{
     TargetCase, assert_chain_conformance, assert_metric_conformance, assert_target_conformance,
 };
 use rand::{Rng, RngExt, SeedableRng, rngs::SmallRng};
@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 struct ExternalTarget;
 
-impl alea::target::TargetSpace for ExternalTarget {
+impl alkat::target::TargetSpace for ExternalTarget {
     type Error = std::convert::Infallible;
     fn dimension(&self) -> usize {
         2

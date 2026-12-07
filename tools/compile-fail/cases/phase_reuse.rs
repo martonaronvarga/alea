@@ -1,6 +1,6 @@
-use alea::math::metric::EuclideanMetric;
-use alea::sampling::hamiltonian::{Phase, SignedStep};
-use alea::target::LogDensityGradient;
+use alkat::math::metric::EuclideanMetric;
+use alkat::sampling::hamiltonian::{Phase, SignedStep};
+use alkat::target::LogDensityGradient;
 
 fn advance<T, M>(phase: Phase<'_, '_, T, M>)
 where

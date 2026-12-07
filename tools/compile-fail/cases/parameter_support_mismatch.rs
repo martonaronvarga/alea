@@ -1,5 +1,5 @@
-use alea::distributions::modeling::normal_observation;
-use alea::model::assembly::ModelBuilder;
+use alkat::distributions::modeling::normal_observation;
+use alkat::model::assembly::ModelBuilder;
 fn main() {
     let mut builder = ModelBuilder::new();
     let location = builder.real("location").unwrap();

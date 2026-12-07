@@ -2,7 +2,7 @@
 //! Run with the pinned autodiff shell and --release --features faer.
 #[path = "../models.rs"]
 mod models;
-use alea::{
+use alkat::{
     capability::PotentialHessianVector,
     distributions::modeling::regression::{
         RegressionData, diagnostics::GaussianIntervalOptions, normal_regression,
@@ -216,7 +216,7 @@ fn qualify<T: PotentialHessianVector>(
 }
 
 fn run(output: &mut impl Write) -> Result<(), Box<dyn Error>> {
-    use alea_enzyme_conformance::{uncertainty_base, uncertainty_large, uncertainty_small};
+    use alkat_enzyme_conformance::{uncertainty_base, uncertainty_large, uncertainty_small};
     qualify(
         "base",
         1.,
@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn rank_deficiency_perfect_fit_and_no_residual_df_do_not_qualify_uncertainty() {
-        use alea::distributions::modeling::regression::diagnostics::GaussianIssue;
+        use alkat::distributions::modeling::regression::diagnostics::GaussianIssue;
         let cases = [
             (
                 vec![1., 1., 1., 1., 1., 1.],

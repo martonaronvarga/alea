@@ -1,6 +1,6 @@
 //! Application qualification consumer: unknown-scale Gaussian hierarchy.
 //! Uses native laws, session NUTS, diagnostics and sealed analysis interchange.
-use alea::{
+use alkat::{
     analysis::{
         AnalysisSpec, AnalysisWriter, ArrayValues, ChainStatus, DataArray, DataAxis, ObservedData,
         Provenance,

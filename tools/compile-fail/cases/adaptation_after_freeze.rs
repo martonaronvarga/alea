@@ -1,5 +1,5 @@
-use alea::math::buffer::OwnedBuffer;
-use alea::sampling::{
+use alkat::math::buffer::OwnedBuffer;
+use alkat::sampling::{
     HmcOptions,
     adapt::{HmcWarmup, WarmupOptions},
 };

@@ -82,7 +82,7 @@ class MaturityGuardTests(unittest.TestCase):
             entry = next(
                 item
                 for item in ledger["api_namespaces"]
-                if item["path"] == "alea_mcmc::approximate"
+                if item["path"] == "alkat_mcmc::approximate"
             )
             entry["profile"] = "research_exact"
 
@@ -132,7 +132,7 @@ class MaturityGuardTests(unittest.TestCase):
             "maturity": "S3", "adoption": "reference", "guarantee": "component",
             "rationale": "Exercise the explicitly reviewed reference candidate boundary.",
         }
-        entry = next(e for e in ledger["api_namespaces"] if e["path"] == "alea_core::prelude")
+        entry = next(e for e in ledger["api_namespaces"] if e["path"] == "alkat_core::prelude")
         entry["profile"] = "test_candidate"
         with self.assertRaisesRegex(ValueError, "release qualification"):
             maturity.validate(self.root, ledger)
@@ -179,7 +179,7 @@ class MaturityGuardTests(unittest.TestCase):
     def test_restricted_visibility_is_not_a_public_export(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "crates/alea-test/src"
+            source = root / "crates/alkat-test/src"
             source.mkdir(parents=True)
             (source / "lib.rs").write_text(
                 "pub(crate) fn crate_only() {}\npub(super) struct ParentOnly;\n"
@@ -188,20 +188,20 @@ class MaturityGuardTests(unittest.TestCase):
             (source / "lib.rs").write_text("pub fn exported() {}\n")
             self.assertEqual(
                 maturity.discover_public_modules(root),
-                {"crates/alea-test/src/lib.rs"},
+                {"crates/alkat-test/src/lib.rs"},
             )
 
     def test_exported_macro_is_a_public_export(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "crates/alea-test/src"
+            source = root / "crates/alkat-test/src"
             source.mkdir(parents=True)
             (source / "lib.rs").write_text(
                 "#[macro_export]\nmacro_rules! exported { () => {}; }\n"
             )
             self.assertEqual(
                 maturity.discover_public_modules(root),
-                {"crates/alea-test/src/lib.rs"},
+                {"crates/alkat-test/src/lib.rs"},
             )
 
 

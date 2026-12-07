@@ -1,4 +1,4 @@
-use alea::{
+use alkat::{
     distributions::modeling::{normal, normal_observation},
     model::assembly::{ModelBuilder, NativeModel},
     optimize::{
@@ -122,7 +122,7 @@ fn posterior_mode_uses_declared_measure_and_prior_selection() {
 
 #[test]
 fn batch_fits_export_named_estimates_and_match_analytic_glm_solutions() {
-    use alea::{
+    use alkat::{
         distributions::modeling::regression::*, model::prediction::NamedOutput, optimize::NamedFit,
     };
     for family in 0..3 {

@@ -1,6 +1,6 @@
 # Wiener numerical methods
 
-Alea evaluates a joint density for reaction time and boundary choice. Reflecting
+Alkat evaluates a joint density for reaction time and boundary choice. Reflecting
 the lower response changes the drift sign and the relative starting point.
 The formulas below use `q` for distance to the selected boundary, `a` for
 boundary separation, `t` for decision time, and `u = t / a²`.
@@ -58,7 +58,7 @@ was about 19× faster. That small group cannot support a general speed claim.
 A separate scalar comparison used nine alternating pairs and 31 timing batches
 on 78 ordinary cases against Stan Math `68c6801`, which includes the October 9
 Wiener underflow fix. All 78 density pairs passed the same reference gate.
-On the selected six Wiener4 cases, Alea density was about 1.09× slower than
+On the selected six Wiener4 cases, Alkat density was about 1.09× slower than
 Stan; its fused evaluation was 5.90× faster. On twelve Wiener5 cases, density
 was 3.31× faster and fused evaluation 6.88× faster. For the selected joint
 Wiener7 groups, density speedups were 98–305× and fused speedups 146–376×.
@@ -99,7 +99,7 @@ r_n=\left(1+\frac1n\right)^p e^{-c(2n+1)}.
 
 It decreases with `n`. If `r_(K+1) < 1`, the first omitted term divided by
 `1 - r_(K+1)` bounds the tail. A second bound is the integral from `K` to
-infinity when `K² >= p / (2c)`. Alea uses the smaller valid candidate. Gaussian
+infinity when `K² >= p / (2c)`. Alkat uses the smaller valid candidate. Gaussian
 moments through order four suffice for density, time and start derivatives,
 including endpoint-aware sine bounds. The identity
 `|sin(nπq)| <= n |sin(πq)|` gives a second candidate for the density and time
@@ -158,7 +158,7 @@ C_k=-\frac{v^2t}{2\lambda}-\frac{2a^2k^2}{t}.
 \]
 
 Thus the coefficient of `q²` is strictly negative. Completing the square gives
-an error-function primitive. Alea evaluates definite moments instead of
+an error-function primitive. Alkat evaluates definite moments instead of
 subtracting two large primitive values. Write `q = m + h x`,
 `x in [-1/2, 1/2]`. The four moments of `exp(-A h² x² + (B_k-2Am)h x)`
 through order three supply the integrated density and all seven parameter
@@ -222,7 +222,7 @@ With time width `h > 0` and no drift or start variability,
 p_7(y)=\frac{F_b(y-\tau_0)-F_b(y-\tau_0-h)}{h}.
 \]
 
-Alea chooses a well-separated CDF or boundary-tail difference, tightening the
+Alkat chooses a well-separated CDF or boundary-tail difference, tightening the
 inner budget before subtraction. Narrow differences retain density cubature.
 The fused path differentiates the integrated image/spectral formulas. The width
 score is the lower endpoint density divided by interval mass, minus `1/h`.
@@ -418,7 +418,7 @@ used three alternating process pairs on the same CPU, with 11 timing batches per
 operation. Both engines were checked against the same independent enclosures at
 `1e-9 * (1 + |reference|)`; only passing pairs contribute to these ratios.
 
-| Evaluation | Qualified density cases | Stan / Alea density time | Qualified score cases | Stan / Alea score time |
+| Evaluation | Qualified density cases | Stan / Alkat density time | Qualified score cases | Stan / Alkat score time |
 |---|---:|---:|---:|---:|
 | Wiener4 | 6/6 | 0.79× | 6/6 | 5.68× |
 | Wiener5 | 12/12 | 2.91× | 12/12 | 6.90× |
@@ -427,23 +427,23 @@ operation. Both engines were checked against the same independent enclosures at
 | Wiener7, localized joint variability | 6/6 | 125× | 6/6 | 424× |
 | Wiener7, long-time joint variability | 6/6 | 98.1× | 6/6 | 327× |
 
-A ratio above one favors Alea. Stan was faster for Wiener4 density alone;
-Alea was faster for its analytic gradients and for the listed Wiener5/7 cases.
+A ratio above one favors Alkat. Stan was faster for Wiener4 density alone;
+Alkat was faster for its analytic gradients and for the listed Wiener5/7 cases.
 All 78 density comparisons qualified; 48 of 78 complete score comparisons
 qualified. Thirty zero-time-width score vectors failed the comparison gate and
 were retained as ineligible rather than counted as speed gains.
 
 This measures individual scalar likelihood calls. Stan's fused calls include
-constructing, differentiating and recovering a reverse-mode tape; Alea uses
+constructing, differentiating and recovering a reverse-mode tape; Alkat uses
 analytic scores. It is not a comparison of vectorized Stan models or complete
 fits. Wiener4's zero nondecision time uses an explicitly labeled smallest-positive
 normal adapter for Stan. Stan Wiener4 retains its built-in series precision;
-Wiener4/5 Alea requests were `1e-12`, and Wiener7 requests were `1e-9`.
+Wiener4/5 Alkat requests were `1e-12`, and Wiener7 requests were `1e-9`.
 
 ## Complete model fits
 
 SamplerConfig timings do not establish inference performance. A complete-fit comparison
-used the public `alea` modeling and session APIs on the HDDM Cavanagh dataset
+used the public `alkat` modeling and session APIs on the HDDM Cavanagh dataset
 (source commit `19feaa9849619931d306094b48d9803ef9c8d0bd`), retaining all 2,019
 unstimulated trials from 14 participants and both responses. Single-participant
 Wiener7 fits used all 148 unstimulated trials from participant zero.

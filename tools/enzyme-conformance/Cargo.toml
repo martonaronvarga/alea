@@ -1,5 +1,5 @@
 [package]
-name = "alea-enzyme-conformance"
+name = "alkat-enzyme-conformance"
 version = "0.0.0"
 edition = "2024"
 publish = false
@@ -10,10 +10,10 @@ publish = false
 bench = false
 
 [dependencies]
-alea = { path = "../../crates/alea", features = ["std-autodiff", "distributions"] }
+alkat = { path = "../../crates/alkat", features = ["std-autodiff", "distributions"] }
 
 [build-dependencies]
-alea = { path = "../../crates/alea", features = ["autodiff", "distributions"] }
+alkat = { path = "../../crates/alkat", features = ["autodiff", "distributions"] }
 
 [dev-dependencies]
 criterion = "0.5"
@@ -21,9 +21,9 @@ rand = "=0.10.1"
 allocation-counter = "=0.8.1"
 
 [features]
-faer = ["alea/faer"]
-openblas = ["alea/openblas"]
-simd = ["alea/simd"]
+faer = ["alkat/faer"]
+openblas = ["alkat/openblas"]
+simd = ["alkat/simd"]
 
 [[example]]
 name = "gaussian_uncertainty"
@@ -42,4 +42,4 @@ suspicious = { level = "warn", priority = -1 }
 perf = { level = "warn", priority = -1 }
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alea_probe_reverse)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(alkat_probe_reverse)'] }

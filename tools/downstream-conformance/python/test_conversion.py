@@ -10,7 +10,7 @@ import analysis
 import test_analysis as fixtures
 from test_analysis import bound_fixture
 
-EXTERNAL = os.environ.get("ALEA_ANALYSIS_EXTERNAL") == "1"
+EXTERNAL = os.environ.get("ALKAT_ANALYSIS_EXTERNAL") == "1"
 if EXTERNAL:
     import numpy as np
     import xarray as xr
@@ -18,7 +18,7 @@ if EXTERNAL:
     import conversion
 
 
-@unittest.skipUnless(EXTERNAL, "run in the locked analysis shell with ALEA_ANALYSIS_EXTERNAL=1")
+@unittest.skipUnless(EXTERNAL, "run in the locked analysis shell with ALKAT_ANALYSIS_EXTERNAL=1")
 class ConversionTests(unittest.TestCase):
     def setUp(self):
         self.base = fixtures.AnalysisTests()
@@ -100,15 +100,15 @@ class ConversionTests(unittest.TestCase):
         mp, cp = self.base.files(m, rows)
         directory = Path(__file__).resolve().parent
         code = r'''args <- commandArgs(TRUE)
-source(args[1]); x <- read_alea(args[2], args[3], args[4])
+source(args[1]); x <- read_alkat(args[2], args[3], args[4])
 stopifnot(nrow(x$posterior) == 2L, is.character(x$coordinates$chain))
 stopifnot(x$manifest$chains[[2]]$id == "18446744073709551615")
 stopifnot(x$manifest$constant_data[[1]]$values[[1]] == "-9223372036854775808")
 stopifnot(x$manifest$constant_data[[2]]$values[[1]] == "18446744073709551615")
 stopifnot(identical(names(x$posterior), "μ,\"x\"\r\nnext"))
 stopifnot(is.infinite(1/x$posterior[[1]][1]), 1/x$posterior[[1]][1] < 0)
-stopifnot(inherits(try(alea_rectangular(x), silent=TRUE), "try-error"))
-r <- alea_rectangular(x, chains="9")
+stopifnot(inherits(try(alkat_rectangular(x), silent=TRUE), "try-error"))
+r <- alkat_rectangular(x, chains="9")
 stopifnot(identical(r$draw, c("7","8")))
 '''
         result = subprocess.run(["Rscript", "-e", code, str(directory.parent / "r/analysis.R"), str(mp), str(cp), str(directory / "analysis.py")], capture_output=True, text=True)

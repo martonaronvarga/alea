@@ -24,8 +24,8 @@ are strongly correlated.
 A session selects the kernel with its corresponding checked options:
 
 ```rust
-use alea::sampling::{HmcOptions, NutsOptions, RwmhOptions};
-use alea::session::SamplerConfig;
+use alkat::sampling::{HmcOptions, NutsOptions, RwmhOptions};
+use alkat::session::SamplerConfig;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nuts = SamplerConfig::Nuts(NutsOptions::new(0.2, 8)?);
@@ -51,8 +51,8 @@ Warmup adjusts numerical settings before collecting draws. Covariance warmup
 learns a metric and tunes the step size toward a requested acceptance rate:
 
 ```rust
-use alea::sampling::adapt::MetricKind;
-use alea::session::Warmup;
+use alkat::sampling::adapt::MetricKind;
+use alkat::session::Warmup;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let warmup = Warmup::Covariance {
@@ -104,7 +104,7 @@ of the corresponding positive scale.
 
 ## Other methods
 
-Alea also exposes ChEES-HMC, persistent and delayed-rejection GHMC, MAMS, WALNUTS,
+Alkat also exposes ChEES-HMC, persistent and delayed-rejection GHMC, MAMS, WALNUTS,
 and specialized integration and geometry methods through their named modules.
 Their API documentation states the applicable assumptions and limitations.
 
@@ -115,6 +115,6 @@ in the methods, not alternative names for ordinary Euclidean HMC.
 
 `StepSize` describes a positive integration step. `ProposalScale` describes a
 positive random-walk proposal scale. Both are validated types in
-`alea::sampling::config`; `RwmhOptions::proposal_scale()` and
+`alkat::sampling::config`; `RwmhOptions::proposal_scale()` and
 `Rwmh::set_proposal_scale()` use the latter. Warmup adapts these quantities before
 retained sampling and reports the proposal scale separately for RWMH.

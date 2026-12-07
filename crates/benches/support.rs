@@ -84,7 +84,7 @@ pub mod fixed_work {
         let bank_id = identity(&bank_bytes);
         let mut gradient = vec![0.; dimension];
         let mut answers = Vec::with_capacity(5 * (dimension + 1));
-        let timing = std::env::var_os("ALEA_FIXED_WORK_TIMING").is_some();
+        let timing = std::env::var_os("ALKAT_FIXED_WORK_TIMING").is_some();
         if timing {
             assert!(std::env::var_os("SLURM_JOB_ID").is_some());
             assert!(std::env::var_os("SLURMD_NODENAME").is_some());

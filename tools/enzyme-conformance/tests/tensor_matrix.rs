@@ -1,11 +1,11 @@
 //! Regression for nested AD of mutable tensor intermediates (not scalarized).
-#![cfg_attr(alea_probe_reverse, feature(autodiff))]
-use alea::{
+#![cfg_attr(alkat_probe_reverse, feature(autodiff))]
+use alkat::{
     autodiff::autodiff::AutodiffError,
     capability::{PotentialHessianDerivative, PotentialHessianVector},
     target::LogDensityGradient,
 };
-use alea_enzyme_conformance::tensor_matrix;
+use alkat_enzyme_conformance::tensor_matrix;
 
 fn close(actual: f64, expected: f64) {
     assert!(
@@ -17,7 +17,7 @@ fn close(actual: f64, expected: f64) {
 #[test]
 fn matrix_density_score_curvature_and_third_match_independent_quadratic() {
     let target = tensor_matrix::target();
-    let checkpoint = alea_enzyme_conformance::tensor_checkpoint_matrix::target();
+    let checkpoint = alkat_enzyme_conformance::tensor_checkpoint_matrix::target();
     // Explicit first-order replay does not become the higher derivative rule.
     let source = include_str!(concat!(env!("OUT_DIR"), "/tensor_checkpoint_matrix.rs"));
     assert!(source.contains("autodiff_reverse(__higher_gradient"));
@@ -111,7 +111,7 @@ fn invalid_tensor_states_remain_typed_errors_and_do_not_poison_scratch() {
 #[cfg(any(feature = "faer", feature = "openblas"))]
 mod provider_probe {
     use super::close;
-    use alea::math::gemm::{MatrixProvider, MatrixRequest, try_gemm};
+    use alkat::math::gemm::{MatrixProvider, MatrixRequest, try_gemm};
 
     fn product(kernel: MatrixRequest, x: &[f64; 9]) -> f64 {
         let mut out = [0.; 2];
@@ -129,7 +129,7 @@ mod provider_probe {
 
     #[cfg(feature = "faer")]
     #[cfg_attr(
-        alea_probe_reverse,
+        alkat_probe_reverse,
         std::autodiff::autodiff_reverse(faer_reverse, Duplicated, Active)
     )]
     fn faer_primal(x: &[f64; 9]) -> f64 {
@@ -138,7 +138,7 @@ mod provider_probe {
 
     #[cfg(feature = "openblas")]
     #[cfg_attr(
-        alea_probe_reverse,
+        alkat_probe_reverse,
         std::autodiff::autodiff_reverse(blas_reverse, Duplicated, Active)
     )]
     fn blas_primal(x: &[f64; 9]) -> f64 {
@@ -153,7 +153,7 @@ mod provider_probe {
         }
     }
 
-    #[cfg(alea_probe_reverse)]
+    #[cfg(alkat_probe_reverse)]
     fn reverse_answers(reverse: fn(&[f64; 9], &mut [f64; 9], f64) -> f64) {
         let q = [1., 2., -1., 0.5, -2., 3., 2., -1., 0.5];
         // Independent derivatives of (a00+2*a10)*b0 +
@@ -178,7 +178,7 @@ mod provider_probe {
     fn faer_primal_has_independent_rectangular_answers() {
         primal_answers(faer_primal);
     }
-    #[cfg(all(feature = "faer", alea_probe_reverse))]
+    #[cfg(all(feature = "faer", alkat_probe_reverse))]
     #[test]
     fn faer_compiler_reverse_has_independent_operand_scores() {
         reverse_answers(faer_reverse);
@@ -188,7 +188,7 @@ mod provider_probe {
     fn blas_primal_has_independent_rectangular_answers() {
         primal_answers(blas_primal);
     }
-    #[cfg(all(feature = "openblas", alea_probe_reverse))]
+    #[cfg(all(feature = "openblas", alkat_probe_reverse))]
     #[test]
     fn blas_compiler_reverse_has_independent_operand_scores() {
         reverse_answers(blas_reverse);
@@ -309,7 +309,7 @@ fn generated_provider_first_order_matches_independent_operand_answers() {
     }
     macro_rules! case {
         ($name:ident,$variant:expr) => {{
-            use alea_enzyme_conformance::$name as model;
+            use alkat_enzyme_conformance::$name as model;
             const {
                 assert!(model::SOURCE_EXPLICIT_FIRST_ORDER);
             }
@@ -391,8 +391,8 @@ fn provider_first_order_preserves_ordinary_factor_compiler_route_and_admission()
             source.matches("autodiff_reverse(__factor_reverse").count(),
             1
         );
-        check(alea_enzyme_conformance::provider_faer_mixed::target());
-        check(alea_enzyme_conformance::provider_faer_mixed::composition::objective());
+        check(alkat_enzyme_conformance::provider_faer_mixed::target());
+        check(alkat_enzyme_conformance::provider_faer_mixed::composition::objective());
     }
     #[cfg(feature = "openblas")]
     {
@@ -401,8 +401,8 @@ fn provider_first_order_preserves_ordinary_factor_compiler_route_and_admission()
             source.matches("autodiff_reverse(__factor_reverse").count(),
             1
         );
-        check(alea_enzyme_conformance::provider_blas_mixed::target());
-        check(alea_enzyme_conformance::provider_blas_mixed::composition::objective());
+        check(alkat_enzyme_conformance::provider_blas_mixed::target());
+        check(alkat_enzyme_conformance::provider_blas_mixed::composition::objective());
     }
 }
 
@@ -438,9 +438,9 @@ fn frozen_prepared_design_and_rebinding_match_independent_scores_and_curvature()
         // Raw LogDensityGradient leaves failure scratch unspecified. The
         // transactional guarantee is provided by PointState, not that buffer.
         target.logp_grad(&[0.5, -1.], &mut g).unwrap();
-        let mut point = alea::target::PointState::new(
+        let mut point = alkat::target::PointState::new(
             &target,
-            alea::math::buffer::OwnedBuffer::from_fn(2, |i| [0.5, -1.][i]),
+            alkat::math::buffer::OwnedBuffer::from_fn(2, |i| [0.5, -1.][i]),
         )
         .unwrap();
         let before = (
@@ -448,7 +448,7 @@ fn frozen_prepared_design_and_rebinding_match_independent_scores_and_curvature()
             point.gradient().to_vec(),
             point.log_density(),
         );
-        let mut work = alea::target::EvaluationWorkspace::new(2);
+        let mut work = alkat::target::EvaluationWorkspace::new(2);
         assert!(point.try_update(&[f64::MAX; 2], &mut work).is_err());
         assert_eq!(
             (point.position(), point.gradient(), point.log_density()),
@@ -459,11 +459,11 @@ fn frozen_prepared_design_and_rebinding_match_independent_scores_and_curvature()
     // The independent matrices are A^T A for the two fixed designs; the
     // preparation/emitter code is not used to obtain these reference answers.
     check(
-        alea_enzyme_conformance::tensor_fixed::target(),
+        alkat_enzyme_conformance::tensor_fixed::target(),
         [296., 420., 420., 596.],
     );
     check(
-        alea_enzyme_conformance::tensor_fixed_rebound::target(),
+        alkat_enzyme_conformance::tensor_fixed_rebound::target(),
         [34., 42., 42., 90.],
     );
 }

@@ -1,6 +1,6 @@
 # Native-model numerical and performance investigation
 
-Baseline: Alea `3984ba6c3773a6542d48019d61a1f07594889526`. The revised
+Baseline: Alkat `3984ba6c3773a6542d48019d61a1f07594889526`. The revised
 implementation is that source plus the retained patch and benchmark source
 capsule; it has not been committed or pushed. This report distinguishes the
 historical supplied timings from fresh same-host measurements.
@@ -13,7 +13,7 @@ and deliberately remain separate from these newer performance measurements.
 ## Numerical root cause
 
 `TransformError::PrecisionLoss` is defined in
-`crates/alea-core/src/error.rs`. Its seven production sites are:
+`crates/alkat-core/src/error.rs`. Its seven production sites are:
 
 | Function / chart | Exact rejection condition |
 | --- | --- |
@@ -66,7 +66,7 @@ or arbitrary nested foreign errors.
 
 The original native archive SHA-256 is
 `dd9ba5858cb1dc348dcecb6551588c9f6a71504a16325efe1c54fe0c1d65d555`.
-Data were regenerated with its unchanged generator and seed 20261029; Alea uses
+Data were regenerated with its unchanged generator and seed 20261029; Alkat uses
 seed [17;32]. The earlier low-level benchmark archive also contains original data:
 all five regression/location text files match the regenerated native inputs
 byte for byte. The N=10000 Gaussian input SHA-256 is
@@ -120,7 +120,7 @@ pass. It is not evidence of a disagreement between the engines' analytic scores:
 the independent equations, finite differences and direct cross-engine score
 comparisons are separate evidence.
 
-`crates/alea-mcmc/tests/native_numerical.rs` checks typed transform errors in direct
+`crates/alkat-mcmc/tests/native_numerical.rs` checks typed transform errors in direct
 evaluation and initialization, integration divergence, cache/scratch recovery,
 and continued propagation of opaque backend errors. Existing callback/scalar/
 chunked regression, allocation-reuse and finite-difference tests remain unchanged.
@@ -167,7 +167,7 @@ none of the numerical-repair timings are relabeled as SIMD measurements.
 Fresh timing tables and limitations below are populated from final preserved
 cohorts. Early overlapping-build and profiling cohorts remain separate and are
 not used to claim speed improvements. All raw evidence lives externally in
-`../alea-inference-evidence/`, including the original archives, baseline checkout,
+`../alkat-inference-evidence/`, including the original archives, baseline checkout,
 saved executables, source patches/capsules, size-sweep JSONL, Stan checks and
 Callgrind output. No historical archive or user input was overwritten.
 
@@ -221,7 +221,7 @@ bulk/tail ESS>=100 and zero retained-divergence gates. Both funnels fail these
 diagnostics: their apparent timing/ESS advantages are ineligible for favorable
 inference-efficiency claims (†).
 
-| Workload | Alea seconds [range] | Stan seconds [range] | Alea min ESS/s | Stan min ESS/s |
+| Workload | Alkat seconds [range] | Stan seconds [range] | Alkat min ESS/s | Stan min ESS/s |
 | --- | ---: | ---: | ---: | ---: |
 | mean | 0.728 [0.708, 0.756] | 0.199 [0.192, 0.247] | 5104 | 17740 |
 | linear | 3.912 [3.819, 4.093] | 1.016 [1.016, 1.155] | 1681 | 5436 |
@@ -230,7 +230,7 @@ inference-efficiency claims (†).
 | logistic_large | 44.330 [43.969, 44.488] | 23.155 [22.210, 24.691] | 137 | 255 |
 | funnel † | 0.283 [0.282, 0.289] | 0.430 [0.425, 0.439] | 174 | 141 |
 
-Work and diagnostics are repeat-identical. Each A/S pair below is Alea / Stan.
+Work and diagnostics are repeat-identical. Each A/S pair below is Alkat / Stan.
 Evaluations include warmup and initialization/search; edges/depth/divergences
 are retained-phase statistics. Counts are measured, not inferred from depth.
 
@@ -243,7 +243,7 @@ are retained-phase statistics. Counts are measured, not inferred from depth.
 | logistic_large | 47506/54794 | 24502/24072 | 2.707/2.660 (3/3) | 1.0020/1.0027 | 0/0 |
 | funnel | 213904/271740 | 107104/185935 | 3.749/4.269 (9/10) | 1.0798/1.0515 | 32/18 |
 
-Alea uses fewer evaluations than Stan in every Gaussian/logistic case. Extra
+Alkat uses fewer evaluations than Stan in every Gaussian/logistic case. Extra
 gradient calls do not explain its slower wall time. Four large-Gaussian chains
 each encounter one recoverable transform failure during warmup; all other
 cases record zero returned target errors. Energy-cutoff warmup divergences are
@@ -258,7 +258,7 @@ separate from returned target errors.
 | logistic_large | 1074/2405 | 1072/2366 |
 | funnel | 1059436/2907896 | 754856/632020 |
 
-Posterior throughput has an explicit scope asymmetry: Alea times the transformed
+Posterior throughput has an explicit scope asymmetry: Alkat times the transformed
 target, while Stan profiles its posterior block after parameter transforms.
 Both observers add overhead, and none is subtracted. Standard deviations and
 per-repetition values remain in summary.json/records.jsonl.
@@ -267,7 +267,7 @@ All normal/regression retained maximum depths are 3 in both engines. Final
 frozen steps agree exactly with the preceding v2 trajectories. Stan values use
 full-precision stepsize__ output, not rounded adaptation comments:
 
-| Workload | Alea min–max step | Stan min–max step |
+| Workload | Alkat min–max step | Stan min–max step |
 | --- | ---: | ---: |
 | mean | 0.786329–1.066573 | 0.795275–0.857682 |
 | linear | 0.630510–0.662041 | 0.655182–0.701722 |
@@ -280,7 +280,7 @@ Serialization control (v2, three repeats/four chains, separate cohort): native
 17-digit parameter CSV costs median 2.44 ms (mean), 8.24 ms (linear), 7.81 ms
 (logistic). These are below 0.5% of process time and cannot explain 2–4x gaps.
 Unpaired cohort wall differences are not treated as causal serialization gains.
-Stan writes richer CSV; Alea diagnostics run inside its process, while Stan
+Stan writes richer CSV; Alkat diagnostics run inside its process, while Stan
 analysis runs outside measured processes. Workflows remain explicitly unequal.
 
 A real retention control runs the failing baseline large model first, then mean:
@@ -294,7 +294,7 @@ The earlier ZIP's original handwritten target was reused **externally**, with
 only counters and a fixed-work driver added. Its probability/score code was not
 rewritten and is not part of the native benchmark. It uses the identical
 archived logistic data (SHA-256 a1620b259ea7d43732bd310a17d0d5ce15306a110618670b749e40672c48e4d0)
-and the same current Alea sampler/seed. Seven alternating pairs on CPU 2 give:
+and the same current Alkat sampler/seed. Seven alternating pairs on CPU 2 give:
 
 | Logistic N=1000 control | Original low-level target | Native public target |
 | --- | ---: | ---: |
@@ -307,7 +307,7 @@ The native target takes about twice the time with slightly **less** trajectory
 work. This independently supports a kernel-cost explanation. The low-level
 target omits parameter-independent prior constants and uses ordinary sums and
 a different tail-score calculation, so it is a diagnostic reference, not a
-replacement for Alea's native distribution accuracy contracts. Instrumentation
+replacement for Alkat's native distribution accuracy contracts. Instrumentation
 also differs (an atomic call counter versus the native count/timer observer).
 Fixed-sigma Gaussian comparisons are deliberately not used. This control uses
 the saved v2 repair binary and is separate from final v3 cohorts; no timing is
@@ -325,7 +325,7 @@ tail-score expression. The Gaussian control additionally fixes sigma, so it is
 not the same posterior or trajectory workload.
 
 The follow-up changes only the normal and Bernoulli-logit batch implementation
-in `crates/alea-distributions/src/modeling/regression.rs`. Private `Scores`
+in `crates/alkat-distributions/src/modeling/regression.rs`. Private `Scores`
 stores heads and corrections separately; `Scores::add_scaled` uses existing
 Pulp runtime dispatch to update independent coefficients with SIMD masks.
 `NormalEval::with_simd` and `LogitEval::with_simd` dispatch once per batch
@@ -403,7 +403,7 @@ steps and non-timing R-hat/ESS summaries exactly match v3 in all 18 outcomes.
 There are no extra or missing gradient evaluations behind the gains. The
 following times cover **all four chains**, not the single-chain fits above.
 
-| Workload | SIMD Alea seconds [range] | Stan seconds [range] | Alea min bulk ESS/s | Stan min bulk ESS/s |
+| Workload | SIMD Alkat seconds [range] | Stan seconds [range] | Alkat min bulk ESS/s | Stan min bulk ESS/s |
 | --- | ---: | ---: | ---: | ---: |
 | mean | 0.595 [0.593, 0.611] | 0.191 [0.186, 0.199] | 6251 | 18452 |
 | linear | 2.448 [2.445, 2.457] | 1.094 [1.085, 1.114] | 2685 | 5048 |
@@ -414,7 +414,7 @@ following times cover **all four chains**, not the single-chain fits above.
 Both centered funnels still fail diagnostic gates (native/Stan retained
 divergences 32/18, max R-hat 1.080/1.052); their completed times are not eligible
 for a favorable efficiency claim. Full profile throughput, diagnostics, work,
-manifest and CSVs are in `native-four-chain-simd-score`. Alea still loses to Stan
+manifest and CSVs are in `native-four-chain-simd-score`. Alkat still loses to Stan
 on the five qualified cases; the SIMD change narrows that gap rather than proving
 parity. Earlier main.rs Gaussian times still cannot establish a same-model
 speed comparison.
@@ -459,7 +459,7 @@ The final evidence seal is `native-simd-score-evidence-final.sha256`.
   allocation counts or retained draw storage.
 - Rust and CmdStan were built from different pinned Nixpkgs trees. The installed
   CmdStan tree has an exact content pin but no available upstream Git revision.
-  Revised Alea is identified by baseline commit plus exact patch/source hashes;
+  Revised Alkat is identified by baseline commit plus exact patch/source hashes;
   there is no invented committed revision for an uncommitted worktree.
 
 The primary final cohorts are native-paired-v3 (54 outcomes, three expected

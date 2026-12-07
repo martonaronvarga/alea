@@ -1,5 +1,5 @@
 //! Complete native-model fits; datasets and measurements are supplied externally.
-use alea::{
+use alkat::{
     diagnostics::modern,
     distributions::{
         modeling::normal,
@@ -11,7 +11,7 @@ use alea::{
     ensemble::Execution,
     model::{
         ModelError, TransformedTarget,
-        assembly::{AssemblyError, NativeModel, Value, ModelBuilder},
+        assembly::{AssemblyError, ModelBuilder, NativeModel, Value},
     },
     sampling::{
         NutsOptions,
@@ -290,7 +290,7 @@ struct Counted {
     counter: Arc<AtomicU64>,
     errors: Arc<AtomicU64>,
 }
-impl alea::target::TargetSpace for Counted {
+impl alkat::target::TargetSpace for Counted {
     type Error = ModelError<AssemblyError>;
     fn dimension(&self) -> usize {
         self.inner.dimension()
@@ -404,7 +404,7 @@ fn fit(c: &Config, data: &[Trial], out: &Path) -> Result<(), AnyError> {
     let errors: Vec<_> = (0..4).map(|_| Arc::new(AtomicU64::new(0))).collect();
     let first = std::sync::Mutex::new(vec![None; 4]);
     let run_start = Instant::now();
-    let sink = Observer(|draw: &alea::session::OwnedDraw| {
+    let sink = Observer(|draw: &alkat::session::OwnedDraw| {
         if draw.index == 0 {
             first.lock().unwrap()[draw.chain.0 as usize] = Some(run_start.elapsed().as_secs_f64());
         }

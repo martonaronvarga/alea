@@ -1,0 +1,48 @@
+[package]
+name = "alkat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+description = "Bayesian modeling and Monte Carlo inference in Rust"
+keywords = ["bayesian", "statistics", "inference", "mcmc"]
+categories = ["science", "mathematics"]
+
+[lints]
+workspace = true
+
+[lib]
+bench = false
+
+[dependencies]
+alkat-core.workspace = true
+alkat-math.workspace = true
+alkat-mcmc.workspace = true
+alkat-runtime.workspace = true
+alkat-distributions = { workspace = true, optional = true }
+alkat-autodiff = { workspace = true, optional = true }
+
+[features]
+default = []
+tracing = ["alkat-runtime/tracing", "alkat-distributions?/tracing", "alkat-autodiff?/tracing"]
+analysis = ["alkat-runtime/analysis"]
+distributions = ["dep:alkat-distributions"]
+autodiff = ["dep:alkat-autodiff"]
+faer = ["alkat-math/faer", "alkat-core/faer", "alkat-mcmc/faer", "alkat-runtime/faer", "alkat-distributions?/faer"]
+openblas = ["alkat-math/openblas", "alkat-core/openblas", "alkat-mcmc/openblas"]
+simd = ["alkat-math/simd", "alkat-mcmc/simd", "alkat-distributions?/simd"]
+branch-hints = ["distributions", "alkat-distributions/branch-hints"]
+std-autodiff = ["autodiff", "alkat-autodiff/std-autodiff"]
+
+[dev-dependencies]
+rand.workspace = true
+
+[[example]]
+name = "hierarchical_logistic"
+required-features = ["distributions"]
+test = true

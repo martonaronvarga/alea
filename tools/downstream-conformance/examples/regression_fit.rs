@@ -1,5 +1,5 @@
 //! Fixed-design fitting and separate numerical/statistical assessment.
-use alea::{
+use alkat::{
     distributions::{
         modeling::{
             bernoulli_logit, normal_observation, observation,
@@ -206,7 +206,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut original_gradient = vec![f64::NAN; original_position.len()];
     let original_value = if map.is_some() {
-        use alea::target::LogDensityGradient;
+        use alkat::target::LogDensityGradient;
         let original = compile(family, mode, &rd, &bd, &pd)?.into_objective()?;
         original.logp_grad(&original_position, &mut original_gradient)?
     } else {

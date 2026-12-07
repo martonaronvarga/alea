@@ -1,4 +1,4 @@
-"""Strict, standard-library reader for Alea's point-estimation JSON reports.
+"""Strict, standard-library reader for Alkat's point-estimation JSON reports.
 
 Returns the entire validated record, including unsuccessful numerical outcomes
 and opaque caller assessments. Never creates posterior/chain axes or uncertainty.
@@ -33,7 +33,7 @@ def validate(record):
     finite_json(record)
     keys(record, ["format", "schema_version", "kind", "provenance", "objective",
                   "parameters", "unconstrained_dimension", "numerical", "candidate", "assessment"])
-    require(record["format"] == "alea-fit" and type(record["schema_version"]) is int
+    require(record["format"] == "alkat-fit" and type(record["schema_version"]) is int
             and record["schema_version"] == 1 and record["kind"] == "point_estimate",
             "unsupported fit format")
     provenance = record["provenance"]

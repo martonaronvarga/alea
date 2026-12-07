@@ -1,8 +1,8 @@
 //! Descriptive fused-gradient versus analytic-tape microbenchmark, not sampler ESS.
 #[path = "../models.rs"]
 mod models;
-use alea::{capability::PotentialHessianDerivative, target::LogDensityGradient};
-use alea_enzyme_conformance as generated;
+use alkat::{capability::PotentialHessianDerivative, target::LogDensityGradient};
+use alkat_enzyme_conformance as generated;
 use std::{hint::black_box, time::Instant};
 
 fn measure<T: LogDensityGradient>(target: &T, calls: usize) -> (f64, f64) {

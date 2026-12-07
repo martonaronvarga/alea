@@ -1,6 +1,6 @@
-use alea::capability::{PositionMetric, evaluate_position_metric};
-use alea::math::{buffer::OwnedBuffer, metric::IdentityMetric};
-use alea::sampling::{
+use alkat::capability::{PositionMetric, evaluate_position_metric};
+use alkat::math::{buffer::OwnedBuffer, metric::IdentityMetric};
+use alkat::sampling::{
     NutsOptions,
     adapt::{
         CurvatureProbeOptions, JointNutsWarmup, JointWarmupOptions, NutsWarmup, WarmupOptions,
@@ -8,7 +8,7 @@ use alea::sampling::{
     advanced::{AdvancedHmcOptions, ForceGradientHmc, ForceGradientMode},
     riemannian::{ExactnessPendingRmhmc, RmhmcOptions, SoftAbsMetric, SoftAbsOptions},
 };
-use alea_enzyme_conformance as generated;
+use alkat_enzyme_conformance as generated;
 use rand::{SeedableRng, rngs::SmallRng};
 
 #[test]

@@ -1,13 +1,13 @@
-//! Reusable downstream contract checks for Alea's open extension traits.
+//! Reusable downstream contract checks for Alkat's open extension traits.
 //!
-//! This package is intentionally outside Alea's production workspace. Its tests
+//! This package is intentionally outside Alkat's production workspace. Its tests
 //! compile as an ordinary dependent package and cannot access crate-private APIs.
 #![forbid(unsafe_code)]
 
-use alea::math::prelude::EuclideanMetric;
-use alea::output::DiagnosticTransition;
-use alea::prelude::{LogDensityGradient, evaluate};
-use alea::sampling::prelude::MarkovChain;
+use alkat::math::prelude::EuclideanMetric;
+use alkat::output::DiagnosticTransition;
+use alkat::prelude::{LogDensityGradient, evaluate};
+use alkat::sampling::prelude::MarkovChain;
 use rand::Rng;
 
 /// One independently known target value and gradient.
@@ -220,7 +220,7 @@ pub mod modeling;
 /// Panics on invalid fixtures/tolerance, errors, NaNs or disagreement.
 pub fn assert_distribution_conformance<D>(distribution: &D, cases: &[(f64, f64)], tolerance: f64)
 where
-    D: alea::distribution::Distribution<Event = f64>,
+    D: alkat::distribution::Distribution<Event = f64>,
 {
     assert!(!cases.is_empty());
     assert!(tolerance.is_finite() && tolerance >= 0.0);

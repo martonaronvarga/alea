@@ -2,7 +2,7 @@
 #![cfg(feature = "faer")]
 #[path = "../models.rs"]
 mod models;
-use alea::{
+use alkat::{
     capability::PotentialHessianVector,
     math::information::InformationOptions,
     model::prediction::NamedOutput,
@@ -12,7 +12,7 @@ use alea::{
         maximize,
     },
 };
-use alea_enzyme_conformance::selected_likelihood;
+use alkat_enzyme_conformance::selected_likelihood;
 
 #[test]
 fn native_gaussian_likelihood_has_unit_physical_information_without_prior_or_jacobian() {
@@ -70,7 +70,7 @@ fn native_unknown_location_and_scale_match_analytic_observed_information() {
         .find(|(name, _)| *name == "likelihood_location_scale")
         .unwrap();
     let names = NamedOutput::new(model.coordinates(), model.layout().clone(), ()).unwrap();
-    let target = alea_enzyme_conformance::likelihood_location_scale::composition::objective();
+    let target = alkat_enzyme_conformance::likelihood_location_scale::composition::objective();
     let result = maximize(
         &target,
         &[0., 0.],

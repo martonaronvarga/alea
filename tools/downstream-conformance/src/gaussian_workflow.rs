@@ -1,7 +1,7 @@
 //! Small fixed-effect Gaussian application consumer, not another inference API.
 //! Numerical termination, independent least-squares intervals and point forecasts
 //! remain separate. No distributions, gradients or optimizer are implemented here.
-use alea::{
+use alkat::{
     analysis::{Provenance, write_fit},
     distributions::modeling::regression::{
         RegressionData,
@@ -55,7 +55,7 @@ fn assessment(a: &GaussianAssessment) -> Value {
            "mle_sigma":a.scale_candidate,"issues":issues})
 }
 
-/// Writes one standalone alea-fit report with an explicitly versioned caller
+/// Writes one standalone alkat-fit report with an explicitly versioned caller
 /// assessment. Interval estimates belong to the separate OLS estimator even when
 /// native optimization stops early. Native forecasts require stationarity,
 /// admitted intervals and agreement with that reference under the stated policy.

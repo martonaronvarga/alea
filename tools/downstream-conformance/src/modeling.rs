@@ -1,9 +1,9 @@
-//! Downstream-owned examples using only public Alea APIs.
-use alea::distributions::{
+//! Downstream-owned examples using only public Alkat APIs.
+use alkat::distributions::{
     modeling,
     wiener::{WienerObservation, WienerOptions},
 };
-use alea::model::assembly::{ModelBuilder, NativeModel, Value};
+use alkat::model::assembly::{ModelBuilder, NativeModel, Value};
 
 #[derive(Clone, Copy)]
 pub enum Observation {

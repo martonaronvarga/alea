@@ -1,0 +1,83 @@
+pub mod alkat_autodiff
+pub mod alkat_autodiff::autodiff
+pub enum alkat_autodiff::autodiff::AutodiffError
+pub alkat_autodiff::autodiff::AutodiffError::Dimension
+pub alkat_autodiff::autodiff::AutodiffError::NonFinite
+impl core::clone::Clone for alkat_autodiff::autodiff::AutodiffError
+pub fn alkat_autodiff::autodiff::AutodiffError::clone(&self) -> alkat_autodiff::autodiff::AutodiffError
+impl core::error::Error for alkat_autodiff::autodiff::AutodiffError
+impl core::fmt::Debug for alkat_autodiff::autodiff::AutodiffError
+pub fn alkat_autodiff::autodiff::AutodiffError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for alkat_autodiff::autodiff::AutodiffError
+pub fn alkat_autodiff::autodiff::AutodiffError::fmt(&self, __formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_autodiff::autodiff::AutodiffError
+pub struct alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>
+impl<F, H, D> alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::new(dimension: usize, gradient: F, hvp: H, tensors: D) -> Self
+impl<F, H, D> alkat_core::capability::PotentialHessianDerivative for alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D> where F: core::ops::function::Fn(&[f64], &mut [f64], f64) -> f64, H: core::ops::function::Fn(&[f64], &[f64], &mut [f64]), D: core::ops::function::Fn(&[f64], &mut [f64], &mut [f64])
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::potential_hessian_and_derivatives(&self, position: &[f64], hessian: &mut [f64], derivatives: &mut [f64]) -> core::result::Result<(), Self::Error>
+impl<F, H, D> alkat_core::capability::PotentialHessianVector for alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D> where F: core::ops::function::Fn(&[f64], &mut [f64], f64) -> f64, H: core::ops::function::Fn(&[f64], &[f64], &mut [f64])
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::potential_hvp(&self, position: &[f64], vector: &[f64], output: &mut [f64]) -> core::result::Result<(), Self::Error>
+impl<F, H, D> alkat_core::target::LogDensityGradient for alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D> where F: core::ops::function::Fn(&[f64], &mut [f64], f64) -> f64
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::is_numerical_error(&self, error: &Self::Error) -> bool
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::logp_grad(&self, q: &[f64], gradient: &mut [f64]) -> core::result::Result<f64, Self::Error>
+impl<F, H, D> alkat_core::target::TargetSpace for alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>
+pub type alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::Error = alkat_autodiff::autodiff::AutodiffError
+pub fn alkat_autodiff::autodiff::EnzymeHigherOrderTarget<F, H, D>::dimension(&self) -> usize
+pub struct alkat_autodiff::autodiff::EnzymeModel<F>
+impl<F: core::ops::function::Fn(&[f64], &mut [f64], f64) -> f64> alkat_autodiff::autodiff::EnzymeModel<F>
+pub fn alkat_autodiff::autodiff::EnzymeModel<F>::new(dimension: usize, derivative: F) -> Self
+impl<F: core::ops::function::Fn(&[f64], &mut [f64], f64) -> f64> alkat_core::model::ConstrainedModel for alkat_autodiff::autodiff::EnzymeModel<F>
+pub type alkat_autodiff::autodiff::EnzymeModel<F>::Error = alkat_autodiff::autodiff::AutodiffError
+pub fn alkat_autodiff::autodiff::EnzymeModel<F>::dimension(&self) -> usize
+pub fn alkat_autodiff::autodiff::EnzymeModel<F>::is_numerical_error(&self, error: &Self::Error) -> bool
+pub fn alkat_autodiff::autodiff::EnzymeModel<F>::logp_grad(&self, q: &[f64], g: &mut [f64]) -> core::result::Result<f64, Self::Error>
+pub mod alkat_autodiff::codegen
+pub fn alkat_autodiff::codegen::enzyme_objective_source(model: &alkat_core::model::assembly::Executable) -> core::result::Result<alloc::string::String, alkat_core::model::assembly::AssemblyError>
+pub fn alkat_autodiff::codegen::enzyme_source(model: &alkat_core::model::assembly::Executable) -> core::result::Result<alloc::string::String, alkat_core::model::assembly::AssemblyError>
+pub fn alkat_autodiff::codegen::source(model: &alkat_core::model::assembly::Executable, request: alkat_core::model::assembly::source::SourceRequest) -> core::result::Result<alloc::string::String, alkat_core::model::assembly::AssemblyError>
+pub fn alkat_autodiff::codegen::structural_source(model: &alkat_core::model::assembly::Executable, request: alkat_core::model::assembly::source::SourceRequest, build_identity: &str) -> core::result::Result<alloc::string::String, alkat_core::model::assembly::AssemblyError>
+pub mod alkat_autodiff::gradient_check
+pub enum alkat_autodiff::gradient_check::GradientCheckError<E: core::error::Error + 'static>
+pub alkat_autodiff::gradient_check::GradientCheckError::Displacement
+pub alkat_autodiff::gradient_check::GradientCheckError::Displacement::index: usize
+pub alkat_autodiff::gradient_check::GradientCheckError::Evaluation(alkat_core::target::EvaluationError<E>)
+pub alkat_autodiff::gradient_check::GradientCheckError::Options
+impl<E: core::error::Error + 'static> core::convert::From<alkat_core::target::EvaluationError<E>> for alkat_autodiff::gradient_check::GradientCheckError<E>
+pub fn alkat_autodiff::gradient_check::GradientCheckError<E>::from(source: alkat_core::target::EvaluationError<E>) -> Self
+impl<E: core::error::Error + 'static> core::error::Error for alkat_autodiff::gradient_check::GradientCheckError<E> where alkat_core::target::EvaluationError<E>: core::error::Error, Self: core::fmt::Debug + core::fmt::Display
+pub fn alkat_autodiff::gradient_check::GradientCheckError<E>::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl<E: core::error::Error + 'static> core::fmt::Display for alkat_autodiff::gradient_check::GradientCheckError<E> where alkat_core::target::EvaluationError<E>: core::fmt::Display
+pub fn alkat_autodiff::gradient_check::GradientCheckError<E>::fmt(&self, __formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<E: core::fmt::Debug + core::error::Error + 'static> core::fmt::Debug for alkat_autodiff::gradient_check::GradientCheckError<E>
+pub fn alkat_autodiff::gradient_check::GradientCheckError<E>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct alkat_autodiff::gradient_check::GradientCheckOptions
+pub alkat_autodiff::gradient_check::GradientCheckOptions::absolute_tolerance: f64
+pub alkat_autodiff::gradient_check::GradientCheckOptions::relative_step: f64
+pub alkat_autodiff::gradient_check::GradientCheckOptions::relative_tolerance: f64
+impl core::clone::Clone for alkat_autodiff::gradient_check::GradientCheckOptions
+pub fn alkat_autodiff::gradient_check::GradientCheckOptions::clone(&self) -> alkat_autodiff::gradient_check::GradientCheckOptions
+impl core::default::Default for alkat_autodiff::gradient_check::GradientCheckOptions
+pub fn alkat_autodiff::gradient_check::GradientCheckOptions::default() -> Self
+impl core::fmt::Debug for alkat_autodiff::gradient_check::GradientCheckOptions
+pub fn alkat_autodiff::gradient_check::GradientCheckOptions::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_autodiff::gradient_check::GradientCheckOptions
+pub struct alkat_autodiff::gradient_check::GradientComponent
+pub alkat_autodiff::gradient_check::GradientComponent::absolute_error: f64
+pub alkat_autodiff::gradient_check::GradientComponent::analytic: f64
+pub alkat_autodiff::gradient_check::GradientComponent::finite_difference: f64
+pub alkat_autodiff::gradient_check::GradientComponent::index: usize
+pub alkat_autodiff::gradient_check::GradientComponent::passed: bool
+impl core::clone::Clone for alkat_autodiff::gradient_check::GradientComponent
+pub fn alkat_autodiff::gradient_check::GradientComponent::clone(&self) -> alkat_autodiff::gradient_check::GradientComponent
+impl core::fmt::Debug for alkat_autodiff::gradient_check::GradientComponent
+pub fn alkat_autodiff::gradient_check::GradientComponent::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_autodiff::gradient_check::GradientComponent
+pub struct alkat_autodiff::gradient_check::GradientReport
+pub alkat_autodiff::gradient_check::GradientReport::components: alloc::vec::Vec<alkat_autodiff::gradient_check::GradientComponent>
+pub alkat_autodiff::gradient_check::GradientReport::log_density: f64
+impl alkat_autodiff::gradient_check::GradientReport
+pub fn alkat_autodiff::gradient_check::GradientReport::passed(&self) -> bool
+impl core::fmt::Debug for alkat_autodiff::gradient_check::GradientReport
+pub fn alkat_autodiff::gradient_check::GradientReport::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn alkat_autodiff::gradient_check::check_gradient<T: alkat_core::target::LogDensityGradient + ?core::marker::Sized>(target: &T, position: &[f64], options: alkat_autodiff::gradient_check::GradientCheckOptions) -> core::result::Result<alkat_autodiff::gradient_check::GradientReport, alkat_autodiff::gradient_check::GradientCheckError<<T as alkat_core::target::TargetSpace>::Error>>

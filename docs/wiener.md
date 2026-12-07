@@ -4,14 +4,14 @@ The Wiener likelihood describes a noisy decision process that ends when it reach
 one of two boundaries. An observation contains both the elapsed reaction time and
 which boundary was reached. These models are often called drift-diffusion models.
 
-Alea provides analytic scores for the model parameters, including the variability
+Alkat provides analytic scores for the model parameters, including the variability
 parameters of Wiener5 and Wiener7. Reaction times and non-decision time must use
 the same unit; the examples use seconds. The diffusion variance is fixed at one.
 
 ## Evaluate one observation
 
 ```rust
-use alea::distributions::wiener::{
+use alkat::distributions::wiener::{
     Boundary, Wiener4, Wiener4Params, WienerObservation, WienerOptions,
 };
 
@@ -66,10 +66,10 @@ variability parameters can be weakly identified and make inference more expensiv
 its workspace avoids repeated scratch allocation:
 
 ```rust
-use alea::distributions::wiener::{
+use alkat::distributions::wiener::{
     BatchStrategy, Boundary, Wiener5, WienerModel, WienerObservation, WienerObservations,
 };
-use alea::model::ConstrainedModel;
+use alkat::model::ConstrainedModel;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let observations: WienerObservations = vec![
@@ -127,7 +127,7 @@ distinguish numerical failure from an observation outside support. Density-only
 evaluation can succeed when a score is too large to represent; fused evaluation
 reports that score failure.
 
-Near either starting-point boundary, Alea retains both endpoint distances and
+Near either starting-point boundary, Alkat retains both endpoint distances and
 pairs image terms before subtracting them. This avoids losing a small distance
 through reflection or cancellation. The near-boundary path also tightens its
 series tolerance because a small denominator amplifies error in a score ratio.
@@ -147,7 +147,7 @@ The same parameter types can generate joint observations. Add `rand = "0.10"`
 to your application's dependencies and give prediction its own random stream:
 
 ```rust
-use alea::distributions::wiener::{Boundary, Wiener4, Wiener4Params};
+use alkat::distributions::wiener::{Boundary, Wiener4, Wiener4Params};
 use rand::{SeedableRng, rngs::SmallRng};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -243,7 +243,7 @@ that needs an explicit truncation budget. The tolerance is an absolute budget
 for the log density and each parameter score, in `grad_array()` order.
 
 ```rust
-use alea::distributions::wiener::{Boundary, Wiener4, Wiener4Params, WienerObservation};
+use alkat::distributions::wiener::{Boundary, Wiener4, Wiener4Params, WienerObservation};
 let observation = WienerObservation { rt: 0.8, boundary: Boundary::Upper };
 let (evaluation, error) = Wiener4.try_fused_with_truncation(
     &observation, &Wiener4Params::default(), 1e-9,
@@ -251,7 +251,7 @@ let (evaluation, error) = Wiener4.try_fused_with_truncation(
 assert!(evaluation.log_prob.is_finite());
 assert!(error.log_prob <= 1e-9);
 assert!(error.scores.iter().all(|bound| *bound <= 1e-9));
-# Ok::<(), alea::distributions::wiener::ProbError>(())
+# Ok::<(), alkat::distributions::wiener::ProbError>(())
 ```
 
 The report concerns truncation in real arithmetic. Floating-point rounding,
@@ -328,7 +328,7 @@ can be less than one. Likewise, the boundary survival probability is
 `P(T > rt, B = boundary)`, rather than `1 - cdf(rt, boundary)`.
 
 ```rust
-use alea::distributions::wiener::{Boundary, Wiener4, Wiener4Params, WienerObservation, WienerOptions};
+use alkat::distributions::wiener::{Boundary, Wiener4, Wiener4Params, WienerObservation, WienerOptions};
 let p = Wiener4Params::default();
 let options = WienerOptions::new(1e-10);
 let deadline = WienerObservation { rt: 0.8, boundary: Boundary::Upper };
@@ -336,7 +336,7 @@ let probability = Wiener4.try_cdf(&deadline, &p, options)?;
 let log_interval = Wiener4.try_log_interval_prob(0.5, 0.8, Boundary::Upper, &p, options)?;
 assert!((0.0..=1.0).contains(&probability));
 assert!(log_interval <= 0.0);
-# Ok::<(), alea::distributions::wiener::ProbError>(())
+# Ok::<(), alkat::distributions::wiener::ProbError>(())
 ```
 
 The evaluator uses integrated image terms at short times and an integrated

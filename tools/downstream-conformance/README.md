@@ -1,6 +1,6 @@
-# Alea downstream conformance
+# Alkat downstream conformance
 
-This standalone package compiles against Alea exactly as an external Rust package
+This standalone package compiles against Alkat exactly as an external Rust package
 does. It is intentionally not a member of the production workspace and cannot use
 crate-private APIs or inherit workspace dependencies.
 
@@ -44,14 +44,14 @@ warmup, cancelled NUTS, a create-new checkpoint and bounded durable resumed outp
 
 ```sh
 cargo run --manifest-path tools/downstream-conformance/Cargo.toml --locked \
-  --example session -- /tmp/alea-session-example-new
+  --example session -- /tmp/alkat-session-example-new
 ```
 
 The path must not exist. The example asserts 96 new records and 128 total retained
 draws; one chain deliberately returns a diagnostic warning.
 
-The analysis round-trip test uses Python 3 from PATH (or `ALEA_PYTHON`) to read
-artifacts with an independent standard-library implementation. Native Alea
+The analysis round-trip test uses Python 3 from PATH (or `ALKAT_PYTHON`) to read
+artifacts with an independent standard-library implementation. Native Alkat
 applications do not need Python. Reader mutation tests run with:
 
 ```console
@@ -75,7 +75,7 @@ array bindings and partial-chain behavior. The short fitting fixtures verify the
 export workflow; they are not convergence or comparative performance evidence.
 
 
-`tests/optimization.rs` consumes `alea::optimize` through the public facade.
+`tests/optimization.rs` consumes `alkat::optimize` through the public facade.
 It checks Gaussian regression MLE coefficients, objective value and unknown scale
 against analytic results, the distinct transformed-density mode, and a conjugate
 posterior mode. Optimizer fault/budget/cancellation and nonlinear tests live in
@@ -83,7 +83,7 @@ runtime `tests/optimize.rs`; the shared inverse-BFGS action has an independent
 dense-update oracle in math `tests/quasi_newton.rs`.
 
 The fixed-design batch factors are checked against scalar assembly and finite
-differences in `crates/alea-distributions/tests/regression.rs`. Named fitted
+differences in `crates/alkat-distributions/tests/regression.rs`. Named fitted
 Gaussian/Bernoulli/Poisson examples use analytic coefficient solutions, including
 explicit Poisson log exposures. A release-build scalar/batch benchmark is available:
 

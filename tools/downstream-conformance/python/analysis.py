@@ -1,4 +1,4 @@
-"""Strict reader for Alea's sampling CSV/JSON contract. Uses only the standard library.
+"""Strict reader for Alkat's sampling CSV/JSON contract. Uses only the standard library.
 
 load() retains all records after validation. rectangular() requires an explicit
 completed, failure-free common grid; it never pads, truncates or drops chains.
@@ -58,7 +58,7 @@ def validate_manifest(m):
     keys(m, ["format", "schema_version", "kind", "csv", "provenance", "parameters",
              "unconstrained_dimension", "save_unconstrained", "predictions", "units",
              "predictive_units", "chains", "observed_data", "constant_data", "posterior_predictive"])
-    require(m["format"] == "alea-analysis" and type(m["schema_version"]) is int
+    require(m["format"] == "alkat-analysis" and type(m["schema_version"]) is int
             and m["schema_version"] in (2, 3) and m["kind"] == "sampling", "unsupported analysis format")
     keys(m["csv"], ["columns", "sha256"])
     require(type(m["csv"]["sha256"]) is str and re.fullmatch("[0-9a-f]{64}", m["csv"]["sha256"]), "invalid CSV digest")
@@ -371,7 +371,7 @@ def r_payload(artifact):
     records = [{"chain": str(r.chain), "phase": r.phase, "draw": str(r.draw), "error": r.error,
                 "values": {k: str(v) if type(v) is int else v for k, v in r.values.items()}}
                for r in artifact.records]
-    return {"bridge_format": "alea-analysis-r", "bridge_version": 1,
+    return {"bridge_format": "alkat-analysis-r", "bridge_version": 1,
             "manifest": manifest, "records": records}
 
 

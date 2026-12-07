@@ -1,6 +1,6 @@
 #![cfg(feature = "faer")]
-use alea::analysis::AnalysisError;
-use alea_downstream_conformance::gaussian_workflow::{CASES, write_case};
+use alkat::analysis::AnalysisError;
+use alkat_downstream_conformance::gaussian_workflow::{CASES, write_case};
 use std::{
     io::{self, Write},
     process::{Command, Stdio},

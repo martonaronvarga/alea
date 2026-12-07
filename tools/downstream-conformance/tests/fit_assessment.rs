@@ -1,4 +1,4 @@
-use alea::{
+use alkat::{
     distributions::modeling::regression::{
         RegressionData, bernoulli_logit_regression,
         diagnostics::{
@@ -137,7 +137,7 @@ fn rank_cutoff_and_gaussian_residual_evidence_are_explicit() {
     };
     assert!(g.scale_candidate.is_none());
     assert!(g.issues.contains(
-        &alea::distributions::modeling::regression::diagnostics::GaussianIssue::VanishingResidual
+        &alkat::distributions::modeling::regression::diagnostics::GaussianIssue::VanishingResidual
     ));
     assert!(a.search_options().is_none());
 }

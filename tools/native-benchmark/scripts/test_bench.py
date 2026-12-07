@@ -42,7 +42,7 @@ class SummaryTests(unittest.TestCase):
     def test_cargo_feature_runner_builds_all_cells_before_smoke_and_preserves_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            result,calls=self.feature_runner(root,['--smoke','--crate','alea-core','--bench','transforms',
+            result,calls=self.feature_runner(root,['--smoke','--crate','alkat-core','--bench','transforms',
                 '--feature-set','','--feature-set','bad','--feature-set','faer'])
             self.assertEqual(result.returncode,1,result.stderr)
             self.assertEqual(['--no-run' in c['args'] for c in calls],[True,True,True,False,False])
@@ -263,7 +263,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result['engines']['after']['unvalidated_or_incompatible'],1)
 
     def qualified(self):
-        return dict(case='mean',engine='alea',rep=0,success=True,returncode=0,mode='sampling',wall_seconds=2.,
+        return dict(case='mean',engine='alkat',rep=0,success=True,returncode=0,mode='sampling',wall_seconds=2.,
                     metrics=dict(chains=4,completed=4000,dimension=2,evaluations=100,
                         trajectory_hash='a',retained_leapfrog_steps=96,retained_divergences=0,
                         diagnostics=[dict(rhat=1.001,bulk_ess=200,tail_ess=150) for _ in range(2)]))
@@ -407,7 +407,7 @@ class SummaryTests(unittest.TestCase):
         self.assertTrue(all(r['planned']==7 and r['unstarted']==7 and r['attempted']==0 for r in rows))
 
     def test_failures_have_no_eligible_times_and_missing_calls_stay_missing(self):
-        rows = [dict(case='linear',engine='alea',success=False,wall_seconds=0.001),
+        rows = [dict(case='linear',engine='alkat',success=False,wall_seconds=0.001),
                 dict(case='linear',engine='stan',success=True,wall_seconds=2.,
                      metrics=dict(evaluations=None,completed=1000))]
         result = bench.summarize(rows)
@@ -417,7 +417,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result[1]['iterations_per_second']['median'],500.)
 
     def test_successful_subset_and_repeat_spread_are_retained(self):
-        rows = [dict(case='mean',engine='alea',success=s,wall_seconds=t,
+        rows = [dict(case='mean',engine='alkat',success=s,wall_seconds=t,
                      metrics=dict(evaluations=20,completed=10)) for s,t in [(True,1.),(False,.01),(True,3.)]]
         row = bench.summarize(rows)[0]
         self.assertEqual((row['planned'],row['successful'],row['failed']),(3,2,1))
@@ -426,7 +426,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(row['wall_seconds']['maximum'],3.)
 
 
-    def qualified_row(self, engine='alea', rep=0):
+    def qualified_row(self, engine='alkat', rep=0):
         d=dict(rhat=1.001,rank_rhat=1.001,folded_rhat=1.,bulk_ess=800.,tail_ess=700.,mean_ess=750.,mean=1.,mcse_mean=.01)
         q=[dict(d,name=f'c{j}:{kind}',kind=kind,coordinate=j) for j in range(5) for kind in ('mean','second_moment')]
         q.extend(dict(d,name=f'derived{j}',kind='derived',coordinate=None) for j in range(4))
@@ -454,7 +454,7 @@ class SummaryTests(unittest.TestCase):
             self.assertFalse(bench.statistical_qualification(row,plan)[0])
 
     def test_posterior_pairs_include_reference_mc_error_and_withhold_failed_references(self):
-        rows=[self.qualified_row(engine,rep) for rep in range(7) for engine in ('alea','stan')]
+        rows=[self.qualified_row(engine,rep) for rep in range(7) for engine in ('alkat','stan')]
         plan=self.qualification_plan()
         # More than a deterministic epsilon; admitted using BOTH MCSEs.
         for row in rows:
@@ -472,7 +472,7 @@ class SummaryTests(unittest.TestCase):
         import copy
         with tempfile.TemporaryDirectory() as temporary:
             directory=Path(temporary);plan=self.qualification_plan();(directory/'manifest.json').write_text(json.dumps(plan))
-            row=self.qualified_row();label='covariance-0-alea';row['returncodes']=[0]
+            row=self.qualified_row();label='covariance-0-alkat';row['returncodes']=[0]
             for suffix,text in [('-0.stdout',json.dumps(row['metrics'])),('-0.stderr',''),('.csv','retained raw bytes')]:
                 (directory/(label+suffix)).write_text(text)
             (directory/f'{label}-process.json').write_text(json.dumps(dict(wall_seconds=2.,returncodes=[0])))

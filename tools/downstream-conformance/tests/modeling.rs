@@ -1,22 +1,22 @@
 //! Independent downstream model formulas, retained inference and calibration.
-use alea::diagnostics::modern;
-use alea::distributions::{
+use alkat::diagnostics::modern;
+use alkat::distributions::{
     modeling::ddm_upper_probability,
     scalar::{Bernoulli, Normal},
     wiener::{Boundary, WienerObservation},
 };
-use alea::math::buffer::OwnedBuffer;
-use alea::sampling::{
+use alkat::math::buffer::OwnedBuffer;
+use alkat::sampling::{
     HmcOptions, Nuts,
     adapt::{HmcWarmup, WarmupOptions},
     config::TreeDepth,
 };
-use alea::{
+use alkat::{
     distribution::Sample,
     model::prediction::{NamedOutput, posterior_predict},
     target::LogDensityGradient,
 };
-use alea_downstream_conformance::modeling::{self, Observation};
+use alkat_downstream_conformance::modeling::{self, Observation};
 use rand::{Rng, RngExt, SeedableRng, rngs::SmallRng};
 const LOG_NORM: f64 = 0.9189385332046727;
 fn normal(x: f64, m: f64, s: f64) -> f64 {
@@ -25,7 +25,7 @@ fn normal(x: f64, m: f64, s: f64) -> f64 {
 fn softplus(x: f64) -> f64 {
     x.max(0.0) + (-x.abs()).exp().ln_1p()
 }
-/// Independent long-time spectral Wiener density (no Alea density/gradient calls).
+/// Independent long-time spectral Wiener density (no Alkat density/gradient calls).
 fn wiener_logp(event: WienerObservation, drift: f64) -> f64 {
     let t = event.rt - 0.15;
     let alpha = 1.2;
@@ -177,7 +177,7 @@ fn retained(data: &[Observation], seed: u64) -> (Vec<Vec<[f64; 4]>>, usize) {
             let event = nuts.step(&mut rng).unwrap();
             divergences += usize::from(matches!(
                 event.termination,
-                alea::sampling::nuts::NutsTermination::Divergence(_)
+                alkat::sampling::nuts::NutsTermination::Divergence(_)
             ));
             draws.push(nuts.point().position().try_into().unwrap());
         }
@@ -249,7 +249,7 @@ fn hierarchical_inference_diagnostics_and_prediction() {
                 } else {
                     1.0 / (1.0 + (-drift).exp())
                 };
-                Ok::<_, alea::distribution::DistributionError>((
+                Ok::<_, alkat::distribution::DistributionError>((
                     probability,
                     Bernoulli::new(probability)?.sample(rng)?,
                 ))
@@ -410,7 +410,7 @@ fn conjugate_normal_sbc_and_predictive_check() {
 // Deliberately kept in this existing correctness fixture, outside production.
 mod gaussian_sbc {
     use super::*;
-    use alea::sampling::{NutsOptions, adapt::NutsWarmup, nuts::NutsTermination};
+    use alkat::sampling::{NutsOptions, adapt::NutsWarmup, nuts::NutsTermination};
 
     const DATASETS: usize = 512;
     const DRAWS: usize = 31;

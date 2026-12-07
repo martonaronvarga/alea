@@ -1,6 +1,6 @@
 //! Native point-estimation application: existence, identification and numerical
 //! termination stay separate. No likelihood, gradient or optimizer implementation.
-use alea::{
+use alkat::{
     analysis::{Provenance, write_fit},
     distributions::{
         modeling::regression::{
@@ -68,7 +68,7 @@ fn encode(e: &RegressionAssessment) -> Value {
     json!({"coefficient_names":e.coefficient_names(),"existence":existence,"rank":rank,"search":search})
 }
 
-/// Writes one standalone alea-fit1 record with glm-workflow1 caller evidence.
+/// Writes one standalone alkat-fit1 record with glm-workflow1 caller evidence.
 /// Forecasts require finite-attainment evidence, numerical full rank and native
 /// score termination. No uncertainty or posterior axes are manufactured.
 /// # Errors

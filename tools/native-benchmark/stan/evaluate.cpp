@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
     }
     if (!input) throw std::runtime_error("truncated input");
     std::vector<double> states;
-    if (const char* path = std::getenv("ALEA_BENCH_STATES")) {
+    if (const char* path = std::getenv("ALKAT_BENCH_STATES")) {
       if (argc != 5) throw std::runtime_error("state bank and explicit probe coordinates conflict");
       std::ifstream bank(path);
       double coordinate;

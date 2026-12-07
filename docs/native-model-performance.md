@@ -3,7 +3,7 @@
 This investigation concerns the public `ModelBuilder` → native regression factors
 → transformed target → `SessionBuilder` NUTS path, compared with CmdStan 2.40.0.
 It is not a comparison of languages, nor a claim that a fixed number of draws
-has equal statistical value. The benchmark remains a client of Alea's public
+has equal statistical value. The benchmark remains a client of Alkat's public
 distributions and sampler: it contains no replacement likelihood, gradient, or NUTS.
 
 The short diagnosis: there were two independent problems. A numerical proposal
@@ -46,7 +46,7 @@ repair-only and coefficient-SIMD cohorts.
 ## 2. The warmup failure was not a defective exponential chart
 
 `TransformError::PrecisionLoss` is defined in
-`crates/alea-core/src/error.rs`. All production cases are in
+`crates/alkat-core/src/error.rs`. All production cases are in
 `Transform::constrain_impl` (`transform/mod.rs`) and `Transform::factor`
 (`transform/matrix.rs`):
 
@@ -147,7 +147,7 @@ useful for attribution, **not** a matched cross-engine throughput experiment.
 ## 4. Targeted kernel repairs
 
 Production changes are local to
-`alea-distributions/src/modeling/regression.rs` and its private
+`alkat-distributions/src/modeling/regression.rs` and its private
 `regression/kernels.rs`; Poisson kernels and global `CompensatedSum` are excluded.
 The numerical-classification repair is independent in core/MCMC adapters.
 
@@ -241,7 +241,7 @@ Native target timing includes parameter transforms, priors, likelihood, pullback
 and Jacobian. Stan's profile region encloses its posterior model block but
 excludes transforms/Jacobian outside that region. Those per-call figures are
 scoped diagnostics, not perfectly symmetric microbenchmarks. End-to-end times
-include process startup and parsing. Alea collects in memory; Stan writes retained
+include process startup and parsing. Alkat collects in memory; Stan writes retained
 CSV and launches a process per sequential chain. The benchmark offers native CSV
 serialization measurement, but it cannot make the default scopes identical.
 
@@ -299,7 +299,7 @@ outcomes meet the stated gate (all R-hat <=1.01, bulk/tail ESS >=100, no retaine
 divergences). Median process wall seconds, observed timing ranges and minimum
 bulk ESS/sec are:
 
-| Workload | Alea seconds (range) | Stan seconds (range) | Alea / Stan min bulk ESS/sec |
+| Workload | Alkat seconds (range) | Stan seconds (range) | Alkat / Stan min bulk ESS/sec |
 |---|---:|---:|---:|
 | Normal mean | .1086 (.1058–.1093) | .2665 (.2541–.2761) | 32,686 / 13,250 |
 | Gaussian N=1,000 | 1.2873 (1.2869–1.2938) | 1.5788 (1.4919–1.6080) | 5,123 / 3,498 |
@@ -307,7 +307,7 @@ bulk ESS/sec are:
 | Gaussian N=10,000 | 11.2977 (11.2008–11.3012) | 13.7718 (13.5920–13.8811) | 515 / 408 |
 | Logistic N=10,000 | 31.4135 (31.1896–32.0226) | 32.7463 (32.4139–33.1278) | 176 / 181 |
 
-Thus Alea is faster in wall time on these five cases and ahead in minimum bulk
+Thus Alkat is faster in wall time on these five cases and ahead in minimum bulk
 ESS/sec on four. Large logistic is **2.6% behind** on that statistical-throughput
 metric despite being faster in wall time. This is not grounds to claim superior
 statistical efficiency there. It also demonstrates why iteration counts alone
@@ -315,7 +315,7 @@ would have been misleading.
 
 Per-call measurements and actual work explain the outcome. Times have the unequal
 profile scopes described above; calls include warmup, whereas steps/depths below
-are retained-only. Values are Alea / Stan:
+are retained-only. Values are Alkat / Stan:
 
 | Workload | Calls | Scoped microseconds/call | Leapfrog steps | Mean depth (both max 3) |
 |---|---:|---:|---:|---:|
@@ -326,13 +326,13 @@ are retained-only. Values are Alea / Stan:
 | Logistic N=10,000 | 47,286 / 54,794 | 662.248 / 588.112 | 24,196 / 24,072 | 2.699 / 2.660 |
 
 Logistic target calls remain more expensive than Stan's scoped calls. Fewer
-warmup/overall calls help Alea's end-to-end outcome. The claim is not that every
+warmup/overall calls help Alkat's end-to-end outcome. The claim is not that every
 native gradient is now cheaper. All these retained runs have zero divergences;
 large Gaussian still records four numerical warmup evaluations, one per chain.
-Construction totals for four Alea chains are approximately .178, .726, .638,
+Construction totals for four Alkat chains are approximately .178, .726, .638,
 3.365 and 3.545 milliseconds in workload order, far below inference time.
 
-Final adapted Alea steps, by chain, are retained as follows (rounded here; full
+Final adapted Alkat steps, by chain, are retained as follows (rounded here; full
 precision is in JSONL):
 
 | Workload | Final steps |
@@ -343,7 +343,7 @@ precision is in JSONL):
 | Gaussian N=10,000 | .525, .497, .572, .571 |
 | Logistic N=10,000 | .756, .667, .772, .756 |
 
-All six funnel outcomes complete but fail the diagnostic gate: Alea has 32
+All six funnel outcomes complete but fail the diagnostic gate: Alkat has 32
 retained divergences and maximum R-hat 1.080, Stan 18 and 1.052. Their apparent
 ESS/sec is not an eligible favorable-performance result. The final native
 retained maximum depth is 9 versus Stan 10 on this control.
@@ -385,7 +385,7 @@ phase instead.
 
 ### Evidence and replay
 
-The external evidence root is `/home/usu/documents/dev/alea-inference-evidence`.
+The external evidence root is `/home/usu/documents/dev/alkat-inference-evidence`.
 It is intentionally outside the source checkout; it is not an independent backup.
 `native-blocked-evidence.sha256` seals the executables, source capsule, raw results,
 plans/manifests, summaries, work comparisons, Stan checks and profiles; all 25
@@ -436,7 +436,7 @@ Use `scripts/compare.py` for alternating saved binaries, adding
 sampling --cases mean linear logistic linear_large logistic_large --reps 3`
 for the multi-chain native cohort. Use `scripts/bench.py --chains 4 --reps 3
 --cpu 2 --timed` with the pinned CmdStan path for the cross-engine cohort, and
-`--alea-csv --cases mean linear logistic` for the serialization control. Scripts
+`--alkat-csv --cases mean linear logistic` for the serialization control. Scripts
 are relative to `tools/native-benchmark`; choose fresh result directories.
 
 Verification executed successfully: affected core/distributions/MCMC default test
@@ -558,7 +558,7 @@ range, speed, ESS/sec, general uncertainty or severe-model qualification claim.
 
 This is a new CPU/float64 measurement cohort, not a reconstruction of the original
 timings or a before/after optimization claim. Only benchmark instrumentation and
-reference clients changed in this increment; Alea's probability, gradient and
+reference clients changed in this increment; Alkat's probability, gradient and
 NUTS implementations were not replaced. The comparison covers the six original
 models, not arbitrary tensor programs, Poisson, HVPs, GPU or threaded execution.
 
@@ -568,20 +568,20 @@ The measured checkout has uncommitted implementation changes. Git HEAD
 `3984ba6c3773a6542d48019d61a1f07594889526` alone does **not** identify it. The
 source capsule SHA-256 is
 `b758ced364930ca0a67f09a36d3e47497ce92e5d5062569888ef3baf1cc0742a`;
-the Alea executable SHA-256 is
+the Alkat executable SHA-256 is
 `44a44efdff43da6839b8c764fc31f2cba36d19f55df1a0b7bb25e06e9b8e4575`.
 All inputs, reference executables, scripts, compiler identities and output hashes
 are recorded under this local, retained evidence directory:
 
 ```text
-/home/usu/documents/dev/alea-inference-evidence/three-engine-2026-11-02.Ytcnhd/campaign-v4
+/home/usu/documents/dev/alkat-inference-evidence/three-engine-2026-11-02.Ytcnhd/campaign-v4
 ```
 
 The host is an Intel i5-8250U, x86-64 Linux. All numerical workers are restricted
 to logical CPU 2 with thread counts set to one. Its SMT sibling is not isolated;
 this is a shared desktop with no fixed-clock claim. Rust is 1.95.0/LLVM 22.1.2,
 release with fat LTO and one codegen unit. C++ is GCC 16.2.0 with `-O3` and no
-explicit native-ISA flag. Alea's runtime SIMD dispatch and JAX's host code
+explicit native-ISA flag. Alkat's runtime SIMD dispatch and JAX's host code
 generation therefore do not imply identical ISA policies. Nix/compiler manifests
 and original build logs are retained, including reused binary provenance. Build
 durations can be incremental and are not a clean Rust-versus-JIT comparison.
@@ -610,7 +610,7 @@ and passed the receipts; no failed or incompatible job was dropped.
 
 Median microseconds per complete posterior value-and-gradient call (lower better):
 
-| Model | Alea native | Stan Math vectorized | Stan Math fused GLM | JAX compiled loop |
+| Model | Alkat native | Stan Math vectorized | Stan Math fused GLM | JAX compiled loop |
 |---|---:|---:|---:|---:|
 | Mean, N=1,000 | 2.60 | 3.56 | — | 4.66 |
 | Gaussian, N=1,000 | 22.30 | 21.94 | 6.61 | 8.42 |
@@ -619,7 +619,7 @@ Median microseconds per complete posterior value-and-gradient call (lower better
 | Logistic, N=10,000 | 615.01 | 741.75 | 462.61 | 438.69 |
 | Centered funnel, K=8 | 1.14 | 0.50 | — | 1.01 |
 
-The regression throughput gap is real in this cohort: Alea takes **3.38x / 1.88x**
+The regression throughput gap is real in this cohort: Alkat takes **3.38x / 1.88x**
 the fused Stan Math time for small Gaussian/logistic models, and **2.09x / 1.33x**
 for their large counterparts. It takes **2.65x / 1.40x / 2.67x / 1.40x** JAX's
 time in the same order. This locates an evaluation-cost deficit independently of
@@ -627,7 +627,7 @@ NUTS trajectory counts; it does not, by itself, profile which current arithmetic
 instruction or adapter causes that deficit. Comparing only with the original
 Stan expression would hide the optimized-reference gap.
 
-In thousands of full gradients/sec, Alea's median throughputs are
+In thousands of full gradients/sec, Alkat's median throughputs are
 384.9 / 44.84 / 16.16 / 4.689 / 1.626 for the five regular models above;
 the corresponding JAX rates are 214.5 / 118.8 / 22.58 / 12.51 / 2.280.
 Per-process counts, times, medians, ranges and standard deviations are retained
@@ -636,7 +636,7 @@ five-model order, are:
 
 | Engine | Mean | Gaussian 1k | Logistic 1k | Gaussian 10k | Logistic 10k |
 |---|---:|---:|---:|---:|---:|
-| Alea | 2.56–2.92 | 21.87–24.25 | 60.39–65.37 | 209.51–233.93 | 605.36–732.36 |
+| Alkat | 2.56–2.92 | 21.87–24.25 | 60.39–65.37 | 209.51–233.93 | 605.36–732.36 |
 | Stan Math vectorized | 3.52–3.71 | 21.85–25.91 | 51.92–54.80 | 335.47–454.16 | 709.35–1,035.99 |
 | Stan Math GLM | — | 6.47–6.94 | 32.11–34.68 | 100.22–109.11 | 452.26–593.66 |
 | JAX | 4.49–6.63 | 8.18–9.25 | 43.56–57.24 | 77.73–81.19 | 434.33–542.75 |
@@ -701,7 +701,7 @@ and [bounds-check guidance](https://nnethercote.github.io/perf-book/bounds-check
 informed the local changes: identify the hot work, expose common extents, and
 inspect/measure the result rather than remove safety checks. JAX's
 [whole-function compilation](https://docs.jax.dev/en/latest/jit-compilation.html)
-offers a useful fusion reference, not evidence that Alea needs another frontend
+offers a useful fusion reference, not evidence that Alkat needs another frontend
 rewrite to fix this particular deficit.
 
 ### Implementation and numerical contract
@@ -787,7 +787,7 @@ is claimed.
 Evidence root:
 
 ```text
-/home/usu/documents/dev/alea-inference-evidence/regression-opt-2026-11-02.30OZ4Y
+/home/usu/documents/dev/alkat-inference-evidence/regression-opt-2026-11-02.30OZ4Y
 ```
 
 `paired/` contains source, binaries, compiler/CPU/thread metadata, original data,
@@ -832,7 +832,7 @@ coefficient at every proposal, with compensated predictors and score accumulatio
 
 The pinned Stan 2.40 `normal_id_glm_lpdf.hpp` also performs O(NP) work, but uses
 Eigen residual and transpose-score expressions and ordinary reductions. Simply
-removing Alea's compensation to imitate those reductions would trade accuracy
+removing Alkat's compensation to imitate those reductions would trade accuracy
 for speed. Adding more graph machinery would not remove the observation scans.
 The algorithmic opportunity is that X, observations and offsets are fixed.
 
@@ -904,7 +904,7 @@ more accurate than the original row-wise law in every condition.
 ### Reproducible fixed-work results
 
 Immutable evidence root:
-`../alea-inference-evidence/normal-compression-2026-11-02.EZ9uzY`.
+`../alkat-inference-evidence/normal-compression-2026-11-02.EZ9uzY`.
 `paired/` contains seven alternating saved-executable pairs for all six original
 cases, 10,000 complete posterior value/score calls each. All 84 attempts/42 pairs
 qualified, with no failures or unstarted jobs. CPU2 affinity, one thread,
@@ -926,20 +926,20 @@ amortize preparation on these workloads. Few-evaluation applications can lose.
 Logistic and funnel controls also remain in the archive; they do not establish
 an algorithmic improvement from this Gaussian-only change.
 
-`references/` separately rotates Alea, pinned Stan Math 2.40 fused GLM and pinned
+`references/` separately rotates Alkat, pinned Stan Math 2.40 fused GLM and pinned
 JAX 0.9.2 CPU/f64 workers seven times on the same original data/runtime positions.
 All 42 attempts/14 groups pass full density/score receipts. Compilation, imports,
 host dispatch and preparation are outside the internal evaluation timers.
 
-| Gaussian case | Alea µs/call | Stan fused GLM µs/call | JAX µs/call |
+| Gaussian case | Alkat µs/call | Stan fused GLM µs/call | JAX µs/call |
 | --- | ---: | ---: | ---: |
 | N=1,000, P=8 | 2.445 | 6.777 | 8.717 |
 | N=10,000, P=8 | 2.258 | 104.820 | 80.862 |
 
-Paired Stan/Alea ratios are 2.83 [2.70,3.04] and 45.30 [41.01,50.64]; JAX/Alea
+Paired Stan/Alkat ratios are 2.83 [2.70,3.04] and 45.30 [41.01,50.64]; JAX/Alkat
 ratios are 3.67 [3.40,4.41] and 35.73 [31.86,49.76]. These compare the supplied
 implementations, not the engines' theoretical limits: Stan/JAX could also be
-given a precompressed Gaussian model. Alea now recognizes that opportunity
+given a precompressed Gaussian model. Alkat now recognizes that opportunity
 internally without requiring benchmark-specific distributions or gradients.
 These are **not CmdStan/JAX inference or ESS/sec rankings**.
 
@@ -1038,7 +1038,7 @@ scalar law, tensor program or optional compiler backend.
 ### Profiles and targeted changes
 
 The source-sealed follow-up is in
-`../alea-inference-evidence/remaining-engines-2026-11-02.8dTBYT`.
+`../alkat-inference-evidence/remaining-engines-2026-11-02.8dTBYT`.
 Fresh Callgrind profiles of 1,000 original posterior calls attribute logistic
 work primarily to SIMD arithmetic, iteration and the batch kernel; total work
 is 200,435,563 instructions. A Poisson production-kernel control uses
@@ -1126,14 +1126,14 @@ the predictor and exponential arithmetic intentionally change rounding.
 | Logistic, N=10,000 | 310.062 / 258.555 | 0.842 [0.773, 0.861] |
 | Funnel | 0.833 / 0.503 | 0.602 [0.321, 0.636] |
 
-The `references/` capsule rotates Alea, pinned Stan Math 2.40 GLM and JAX CPU
+The `references/` capsule rotates Alkat, pinned Stan Math 2.40 GLM and JAX CPU
 f64 workers in seven groups per case. All 126 jobs and 42 groups qualify against
 the original density/all-score tolerances; no failed or unstarted jobs. Median
-paired speed ratios below are **reference time / Alea time**, not ratios of
+paired speed ratios below are **reference time / Alkat time**, not ratios of
 unpaired medians. The measured candidate is the `paired/bin/after` snapshot;
 later scalar-backend changes must not retroactively relabel this snapshot.
 
-| Model | Stan / Alea median [range] | JAX / Alea median [range] |
+| Model | Stan / Alkat median [range] | JAX / Alkat median [range] |
 | --- | ---: | ---: |
 | Normal mean | 8.324 [2.956, 10.394] | 10.243 [3.747, 11.767] |
 | Gaussian, N=1,000 | 2.879 [1.634, 3.234] | 3.964 [2.012, 4.578] |
@@ -1254,11 +1254,11 @@ weakened and no benchmark-local probability law, derivative or sampler was added
 Reviewed [Pichler, Jewson and Avalos-Pacheco (2025), arXiv v1](https://arxiv.org/html/2502.04990v1)
 and the [reference implementation at commit e10fafd](https://github.com/jejewson/ProbabilisticProgrammingSufficientStatistics/tree/e10fafd9f13907997ac88ffb0372c25860dc2fdd).
 The mathematical identities are implemented independently; the reference Stan
-code is not copied into Alea or its benchmark. Existing square-root Gaussian
+code is not copied into Alkat or its benchmark. Existing square-root Gaussian
 compression already implements the main data reduction in a cancellation-resistant
 form, rather than subtracting separately rounded quadratic forms.
 
-| Paper application | Alea applicability and implementation |
+| Paper application | Alkat applicability and implementation |
 | --- | --- |
 | Gaussian regression | Existing `normal_compression.rs`: prepared square root, original row fallback, estimated sigma and arbitrary graph coefficients/priors |
 | Conditional mixed effects | Fixed group-indicator columns with coefficients `tau*z_group` already use that same Gaussian reduction; a new model-level test checks latent/scale scores and both positive-scale Jacobians against uncompressed chunks and finite differences |
@@ -1296,7 +1296,7 @@ or pointwise-reporting speedup follows from a native aggregate.
 ### The rejected partial reduction matters
 
 The reference's general Poisson identity precomputes `X' y` but still evaluates
-`sum(exp(X beta + offset))` and its design-weighted gradient. Alea already
+`sum(exp(X beta + offset))` and its design-weighted gradient. Alkat already
 precomputed factorials and fused predictors, values and scores. Replacing
 `X'(y-rate)` with `X'y-X'rate` removes comparatively little work and introduces
 cancellation near stationary points. The trial used compensation, preserved full
@@ -1324,7 +1324,7 @@ automatic optimization.
 
 ### Final saved-binary measurements
 
-Evidence: `../alea-inference-evidence/sufficient-statistics-2026-11-02.LpcuyI`.
+Evidence: `../alkat-inference-evidence/sufficient-statistics-2026-11-02.LpcuyI`.
 The historical production source is the prior increment's final archive
 `bb6dbf5027f8201bac478677f9952639e828909d53428dc46387736c7e41a8d6`.
 Both builds use an identical `kernel_audit.rs` harness overlay to add the common-
@@ -1389,18 +1389,18 @@ records the new implementation and its remaining regressions separately.
 
 | Assessment claim | Evidence and correction |
 |---|---|
-| General scalar evaluation is interpreted | True for the native assembly/reverse plans. But `alea-autodiff/src/codegen.rs` and core `assembly/source.rs` already export AOT Rust for the public builder; compiled execution is not wholly absent. It requires source rules and the pinned compiler, not arbitrary Rust closures. |
+| General scalar evaluation is interpreted | True for the native assembly/reverse plans. But `alkat-autodiff/src/codegen.rs` and core `assembly/source.rs` already export AOT Rust for the public builder; compiled execution is not wholly absent. It requires source rules and the pinned compiler, not arbitrary Rust closures. |
 | Tensor fusion is missing | Partly superseded: dependency-safe pointwise DAG/reduction schedules now exist, with separate native/AOT selection. Dense intermediates and the original reverse order remain; generic reverse fusion, liveness allocation and tuned GEMM are still gaps. |
 | Numeric safeguards explain the Stan gap | A plausible contributor, not established by source inspection. Our fixed-work experiments demonstrate both useful large-DAG fusion and regressions in unrelated controls. Count evaluations and profile the same density before attributing a sampler wall-time ratio. |
 | Pathfinder should be added | Already present as `adapt::multi_pathfinder`, with bounded L-BFGS paths, ELBO selection, raw-mixture or explicit pathwise PSIS weighting and typed reports. `tests/pathfinder_robust.rs` exercises it. It is an S1 initialization service, not evidence of Stan-equivalent end-user approximate-inference maturity. |
-| Alea has only GPL licensing | Too broad. Six reusable inference crates are `MIT OR Apache-2.0`; the facade, distributions, FFI and CLI are GPL. See the package manifests and [licensing boundary](../LICENSING.md), including the actual linked dependency closure. |
+| Alkat has only GPL licensing | Too broad. Six reusable inference crates are `MIT OR Apache-2.0`; the facade, distributions, FFI and CLI are GPL. See the package manifests and [licensing boundary](../LICENSING.md), including the actual linked dependency closure. |
 | No native Laplace/ADVI workflow was verified | Do not equate observed-information covariance or Pathfinder's local Gaussian with a qualified standalone Laplace/ADVI posterior workflow. Those remain distinct evidence/consumer gaps. |
 | Old seven-run wall times describe current performance | Incorrect. They predate the kernel/statistics changes and contain different Gaussian variance models. Current per-evaluation evidence and four-chain evidence are separate records above; neither establishes all-model Stan superiority. |
 | The historical `PrecisionLoss` failure is unverified today | The review did not run it, but section 2 already records the original seed/data excursion, nine row-prefix sizes, the classifier defect and recovery after the fix. `tests/native_numerical.rs` separately keeps transform/initialization errors typed while treating opted-in proposal failures as divergences. This is not blanket recovery for arbitrary backend errors. |
 | Numerical qualification remains a large gap | Correct as a broad production claim. Passing bounded graph/gradient/Enzyme fixtures does not establish arbitrary programs, all architectures, hard-posterior calibration or universal error bounds. |
 
 Stan 2.40 exposes a user-facing multipath Pathfinder workflow, whereas the local
-Alea implementation is explicitly an initialization service; this is a workflow
+Alkat implementation is explicitly an initialization service; this is a workflow
 and validation comparison, not an absent-algorithm comparison. See
 [CmdStan's Pathfinder configuration](https://mc-stan.org/docs/cmdstan-guide/pathfinder_config.html).
 Likewise, [Stan Math's matrix reverse kernels](https://github.com/stan-dev/math/blob/develop/stan/math/rev/fun/multiply.hpp)
@@ -1472,8 +1472,8 @@ draws and their provenance must be checked per posterior, not assumed to exist
 for every entry. See its [database specification](https://github.com/stan-dev/posteriordb/blob/master/doc/DATABASE_CONTENT.md).
 
 Each registered case should pin the PosteriorDB revision, posterior/model/data
-IDs and bytes, notices, Alea commit, CmdStan/Stan Math/stanc and BridgeStan
-revisions, compiler flags, CPU/ISA/thread policy and all seeds. Keep the Alea
+IDs and bytes, notices, Alkat commit, CmdStan/Stan Math/stanc and BridgeStan
+revisions, compiler flags, CPU/ISA/thread policy and all seeds. Keep the Alkat
 public-builder model, the Stan source and an explicit constrained-coordinate
 mapping together. Start with GLMs, centered/noncentered hierarchies and covariance
 models; mark unsupported dynamical models as unsupported rather than silently
@@ -1557,7 +1557,7 @@ The existing Stan Math evaluator supplies independent numerical answers. All
 variants replay the native five-state bank twice per ten-call cycle, with 100,000
 full-density/all-gradient calls per repetition, seven rotated repetitions. State
 copying and checksum accumulation remain in each loop. All 28 planned runs pass
-raw-output replay admission; each Alea variant also passes 18 density and 90 score
+raw-output replay admission; each Alkat variant also passes 18 density and 90 score
 comparisons, including scale tails and finite-difference probes. Maximum
 normalized score disagreement against Stan is below 9.2e-16 on this bank.
 
@@ -1831,7 +1831,7 @@ The original source capsules and immutable executable copies remain at the study
 roots. The corrected timing and CPU studies reuse the preparation binaries and
 have no concurrent builds; dependencies keep all campaigns serial on the same
 node. Reproduce native untimed admission with `cargo bench --manifest-path
-crates/Cargo.toml -p alea-core --bench model_pipeline -- --test`; actual timings
+crates/Cargo.toml -p alkat-core --bench model_pipeline -- --test`; actual timings
 require an allocated compute node. The existing `three_engine.py cargo-report`
 replays Criterion/route/work records, and `matrix-report` re-admits the sealed
 covariance process outputs. Ratios above are paired by repetition; the generic
@@ -1897,9 +1897,9 @@ block hot evaluation or establish a block-versus-scalar inference speedup.
 
 | Case | Engine | Scientific minimum ESS/workflow second |
 | --- | --- | --- |
-| covariance | alea | 6538.971 [5822.118–8062.728] |
+| covariance | alkat | 6538.971 [5822.118–8062.728] |
 | covariance | stan | 4320.613 [4198.887–4811.520] |
-| radon | alea | 131.384 [121.103–133.436] |
+| radon | alkat | 131.384 [121.103–133.436] |
 | radon | stan | 82.575 [63.885–90.067] |
 
 ### Failures and mixing evidence
@@ -1911,13 +1911,13 @@ including failed ones. No failed reference is dropped to produce a favorable rat
 
 | Case | Engine | Retained divergences, total | Max depth saturations/run | Min E-BFMI | Max scientific R-hat | Min scientific bulk/tail ESS |
 | --- | --- | --- | --- | --- | --- | --- |
-| covariance | alea | 0 | 0 | 0.910 | 1.0044 | 2206.1/2013.4 |
+| covariance | alkat | 0 | 0 | 0.910 | 1.0044 | 2206.1/2013.4 |
 | covariance | stan | 0 | 0 | 0.910 | 1.0039 | 2651.0/2240.2 |
-| schools | alea | 499 | 0 | 0.168 | 1.1078 | 28.6/9.3 |
+| schools | alkat | 499 | 0 | 0.168 | 1.1078 | 28.6/9.3 |
 | schools | stan | 1348 | 0 | 0.131 | 1.2935 | 13.2/5.6 |
-| schools_nc | alea | 7 | 0 | 0.880 | 1.0036 | 1994.9/1438.3 |
+| schools_nc | alkat | 7 | 0 | 0.880 | 1.0036 | 1994.9/1438.3 |
 | schools_nc | stan | 9 | 0 | 0.894 | 1.0036 | 2121.7/1338.4 |
-| radon | alea | 0 | 0 | 0.624 | 1.0057 | 1498.9/1860.3 |
+| radon | alkat | 0 | 0 | 0.624 | 1.0057 | 1498.9/1860.3 |
 | radon | stan | 0 | 0 | 0.632 | 1.0078 | 1329.9/1964.1 |
 
 Centered schools has poor mixing, low energy mixing and many retained
@@ -1951,13 +1951,13 @@ an equal-work kernel speedup. Timers/instrumentation remain part of the run cost
 
 | Case | Engine | Actual calls, median [range] | Retained integrator steps, median |
 | --- | --- | --- | --- |
-| covariance | alea | 53394 [52626–55256] | 25478 |
+| covariance | alkat | 53394 [52626–55256] | 25478 |
 | covariance | stan | 62234 [60631–63235] | 26400 |
-| schools | alea | 166229 [150415–176644] | 70067 |
+| schools | alkat | 166229 [150415–176644] | 70067 |
 | schools | stan | 185164 [148723–215201] | 72101 |
-| schools_nc | alea | 75108 [72106–78437] | 36052 |
+| schools_nc | alkat | 75108 [72106–78437] | 36052 |
 | schools_nc | stan | 80928 [77502–86391] | 34498 |
-| radon | alea | 172028 [170987–173683] | 59712 |
+| radon | alkat | 172028 [170987–173683] | 59712 |
 | radon | stan | 179640 [174898–181727] | 59920 |
 
 The existing logical-chain phase control ran streams 0–3 separately for seed 17.
@@ -3210,10 +3210,10 @@ The follow-up ran ten paired repetitions per shape on exclusive ELTE node
 cn18-40, with one pinned CPU and one library thread. The timed loops used the
 same 17 free-coordinate inputs, full likelihood and priors, and matching call
 counts within each pair. Construction, data setup, and NUTS are outside this
-timer. The existing composition and the Cholesky batch used the same Alea
+timer. The existing composition and the Cholesky batch used the same Alkat
 binary. The prepared and grouped control used the saved attribution binary.
 
-| Bivariate observations | Composed Alea, µs | Prepared and grouped Alea, µs | Cholesky batch, µs | Standalone Stan Math, µs |
+| Bivariate observations | Composed Alkat, µs | Prepared and grouped Alkat, µs | Cholesky batch, µs | Standalone Stan Math, µs |
 | --- | ---: | ---: | ---: | ---: |
 | 32 | 5.52 | 4.33 | 1.47 | 3.18 |
 | 128 | 17.55 | 13.29 | 4.17 | 8.85 |
@@ -3225,13 +3225,13 @@ all 17 inputs per shape, and timed checksums agreed under the numerical policy.
 The paired Cholesky-batch to Stan Math time ratio ranged from 0.437 to 0.534
 across the cohort. Timings cover bivariate covariance on one virtualized compute node.
 General-dimension support was checked numerically. The Stan comparison uses the
-existing standalone Stan Math worker. The benchmark CLI selects the Alea batch
-using `ALEA_BENCH_COVARIANCE_CHOLESKY=1` on the native covariance fixture.
+existing standalone Stan Math worker. The benchmark CLI selects the Alkat batch
+using `ALKAT_BENCH_COVARIANCE_CHOLESKY=1` on the native covariance fixture.
 
 The 32-row four-chain fit also passed all seven posterior and diagnostic
 comparison gates, with zero retained divergences in either engine. Against
-CmdStan 2.40.0, the medians were 0.138 s for Alea's Cholesky batch and 0.620 s
-for CmdStan. The median paired wall-time ratio was 4.48× CmdStan/Alea
+CmdStan 2.40.0, the medians were 0.138 s for Alkat's Cholesky batch and 0.620 s
+for CmdStan. The median paired wall-time ratio was 4.48× CmdStan/Alkat
 with a range of 4.29–4.56×. This uses the full workflow timer, including
 warmup, sampling, CSV and diagnostics. The fitted trajectories and the output
 and process policies differ across engines.

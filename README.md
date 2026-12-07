@@ -1,46 +1,62 @@
-# Alea
+<img src=".github/logo.svg" align="right" width="116" height="116" alt="Alkat's monochrome ASCII cube">
 
-[![Rust CI](https://github.com/martonaronvarga/alea/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/martonaronvarga/alea/actions/workflows/ci.yml)
+# Alkat
 
-**Statistical modeling and fitting in Rust.**
+[![Rust CI](https://github.com/martonaronvarga/alkat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/martonaronvarga/alkat/actions/workflows/ci.yml)
 
-**Who it’s for.** Choose Alea if you’re building a research pipeline, simulation,
-or application in Rust and want to fit statistical models in the same program.
-Use maximum likelihood for point estimates, add priors for posterior modes (MAP)
-or posterior samples with NUTS, or plug in your own log density and gradient.
+**A compiler and runtime for statistical models.**
 
-**Status.** Alea is experimental. The native CPU path and the example below
-support stable Rust 1.95 and later. There is no general GPU backend, and
-compiler-based automatic differentiation is opt-in and limited to supported
-models. APIs on `main` may change between commits. See the
-[supported builds and compatibility policy](docs/releases.md).
+**The model tells Alkat what it can avoid recomputing.** Alkat’s compiler can
+use the structure of a statistical model as well as the arithmetic needed
+to fit it. For supported Gaussian regressions, it can summarize the fixed
+observations once and use that summary to evaluate the likelihood and
+gradient as parameters change. On that path, the repeated pass over the data
+goes away without changing the model. If the numerical checks don’t admit
+the shortcut, Alkat falls back to the original calculation.
+[See the Gaussian case study.](docs/native-model-performance.md#14-applying-the-sufficient-statistics-paper)
+
+Use Alkat to fit by maximum likelihood, find a posterior mode, or sample with
+NUTS. It’s designed for fitting inside a research pipeline, a simulation, or
+an application that needs its estimates in-process. The current public
+interface is a Rust library. If you already have a log density and gradient,
+you can use the inference tools directly without rewriting your model.
+
+[Installation](#installation) · [First fit](#fit-your-first-model) · [User guide](docs/README.md)
+
+> **Experimental.** The native CPU path supports stable Rust 1.95 or later.
+> APIs on `main` may change. There’s no general GPU backend, and compiler-based
+> automatic differentiation is opt-in and limited to supported models.
+> See [supported builds and features](docs/releases.md).
 
 ## Installation
 
-Create a project with `cargo new my-fit` and add this to `Cargo.toml`.
-Alea’s workspace crates are not published to crates.io, so install the
-`alea` facade from Git. The `distributions` feature used below also needs a C
-compiler.
+Create a project with `cargo new my-fit` and add the dependency below to
+`Cargo.toml`. Alkat isn’t on crates.io yet, so Cargo pulls it from Git. You’ll
+need a C compiler for the `distributions` feature used in this example.
 
 ```toml
 [dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", rev = "41ff5fb5d6aaeff8b2834971e5ba8411e268f8a5", features = ["distributions"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["distributions"] }
 ```
 
-Use `rev` to pin an exact commit, or replace it with `tag` to pin a
-specific release once one is published. Commit your application’s
-`Cargo.lock` and use `cargo build --locked` to reproduce the dependency
-resolution.
+To pin an exact source revision, replace `branch` with `rev`. Once there’s
+a published release, you can pin its `tag` instead. For a local checkout,
+use a `path` to its `crates/alkat` directory. Keep your application’s
+`Cargo.lock` and build with
+`cargo build --locked` to use the same dependency versions again.
 
 ## Fit your first model
 
-Four measurements share an unknown mean. Give the mean a normal prior
-centered at 0 with a standard deviation of 2, and assume measurement noise
-with a standard deviation of 1.
-Paste the program into `src/main.rs` and run `cargo run --release`.
+Suppose four noisy readings measure the same thing. What can they tell us
+about the true mean? We’ll assume the measurement noise has a standard
+deviation of 1 and give the unknown mean a normal prior centered at 0 with
+a standard deviation of 2. Alkat builds the model and draws from its
+posterior with four NUTS chains.
+
+Save this as `src/main.rs`, then run `cargo run --release`.
 
 ```rust
-use alea::{
+use alkat::{
     distributions::modeling::ModelBuilderExt,
     ensemble::Execution,
     model::assembly::ModelBuilder,
@@ -91,15 +107,17 @@ NUTS status is Success
 Posterior mean is 1.06
 ```
 
-The analytic posterior mean for this model is about 1.08. In a real fit,
-`Success` is a starting point. Check for divergences and tree-depth saturation,
-then check rank-normalized R-hat (aim for below 1.01), bulk and tail effective
-sample sizes, and whether Monte Carlo error is small enough for the quantities
-you plan to report. See the [diagnostics guide](docs/diagnostics.md).
+We can solve this little model by hand. Its posterior mean is about 1.08,
+close to the sampled estimate above. For models without a known answer,
+`Success` is only a starting point. Look for divergences and hits to the
+tree-depth limit, then check R-hat (aim for below 1.01), bulk and tail effective
+sample sizes, and Monte Carlo error for the quantities you’ll report.
+The [diagnostics guide](docs/diagnostics.md) explains what to do when those
+checks raise a flag.
 
-## More examples
+## Where to go next
 
-- [Fit a hierarchical logistic model](crates/alea/examples/hierarchical_logistic.rs) with partial pooling across groups.
+- [Fit a hierarchical logistic model](crates/alkat/examples/hierarchical_logistic.rs) with partial pooling across groups.
 - [Supply your own log density and gradient](docs/getting-started.md) and use the same NUTS interface.
 - [Fit a model by maximum likelihood or find a posterior mode](docs/modeling.md#maximum-likelihood-and-posterior-modes).
 - [Model reaction times and choices](docs/wiener.md) with the Wiener diffusion model.
@@ -109,4 +127,4 @@ or the [installation guide](docs/installation.md) for optional features.
 
 ## Contributing and license
 
-[Contributing guide](CONTRIBUTING.md) · [Issues](https://github.com/martonaronvarga/alea/issues) · [Licenses](LICENSING.md)
+[Contributing guide](CONTRIBUTING.md) · [Issues](https://github.com/martonaronvarga/alkat/issues) · [Licenses](LICENSING.md)

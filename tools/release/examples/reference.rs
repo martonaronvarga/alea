@@ -1,7 +1,7 @@
 //! A fresh project's complete analytic-target workflow, with no native backend.
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::target::LogDensityGradient;
-use alea::{
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::target::LogDensityGradient;
+use alkat::{
     ensemble::Execution,
     session::SessionBuilder,
     session::{SamplerConfig, Status, Warmup, storage::Discard},
@@ -9,7 +9,7 @@ use alea::{
 use std::convert::Infallible;
 
 struct Normal;
-impl alea::target::TargetSpace for Normal {
+impl alkat::target::TargetSpace for Normal {
     type Error = Infallible;
     fn dimension(&self) -> usize {
         2

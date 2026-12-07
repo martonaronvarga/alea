@@ -1,6 +1,6 @@
 # Compiling derivatives with Enzyme
 
-Enzyme can generate derivatives for a model compiled from Alea's model builder.
+Enzyme can generate derivatives for a model compiled from Alkat's model builder.
 The source exporter writes a Rust module during your application's build. That
 module provides a target with gradients, Hessian-vector products, a Hessian, and
 third derivatives.
@@ -14,7 +14,7 @@ On the June 23 pinned compiler, nested Enzyme differentiation can emit
 fixtures. Memcheck confirmed leaked compiler-owned tape allocations during HVP
 and third-derivative evaluation in those fixtures. Use native HVPs for repeated
 curvature evaluation on the affected models where a native route is available.
-On Linux, set `ALEA_ENZYME_MEMCHECK=1` when running `tools/ci/autodiff.sh` with
+On Linux, set `ALKAT_ENZYME_MEMCHECK=1` when running `tools/ci/autodiff.sh` with
 Valgrind on `PATH` to reproduce the leak in the generated test suite.
 
 Built-in scalar/vector Normal and native Gaussian/logit/Poisson regression primitives provide
@@ -147,10 +147,10 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", tag = "v0.1.1", features = ["std-autodiff"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["std-autodiff"] }
 
 [build-dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", tag = "v0.1.1", features = ["autodiff"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["autodiff"] }
 
 [profile.release]
 lto = "fat"
@@ -159,7 +159,7 @@ lto = "fat"
 `build.rs`:
 
 ```rust,ignore
-use alea::model::assembly::ModelBuilder;
+use alkat::model::assembly::ModelBuilder;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = ModelBuilder::new();
@@ -170,7 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     builder.factor(log_density)?;
     let model = builder.compile()?;
 
-    let source = alea::autodiff::codegen::enzyme_source(&model)?;
+    let source = alkat::autodiff::codegen::enzyme_source(&model)?;
     let output = std::env::var_os("OUT_DIR").ok_or("Cargo did not provide OUT_DIR")?;
     std::fs::write(
         std::path::PathBuf::from(output).join("posterior.rs"),
@@ -191,7 +191,7 @@ mod posterior {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use alea::target::LogDensityGradient;
+    use alkat::target::LogDensityGradient;
     let target = posterior::target();
     let mut gradient = [0.0; posterior::DIMENSION];
     let value = target.logp_grad(&[0.5], &mut gradient)?;
@@ -200,7 +200,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-From an Alea checkout, run the application with the compiler and Enzyme component
+From an Alkat checkout, run the application with the compiler and Enzyme component
 provided by its Nix environment:
 
 ```sh
@@ -263,7 +263,7 @@ implicit transition exact by themselves.
 
 ## Compiled scalar objectives
 
-Use `alea::autodiff::codegen::enzyme_objective_source(&model)` to generate a
+Use `alkat::autodiff::codegen::enzyme_objective_source(&model)` to generate a
 composed scalar objective rather than a transformed sampling density. The emitted
 module exports `value(q)` and `objective()`. The latter supplies fused scores,
 potential Hessian-vector products, Hessians and third derivatives using the same

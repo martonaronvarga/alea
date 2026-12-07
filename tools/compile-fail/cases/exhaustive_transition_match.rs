@@ -1,4 +1,4 @@
-use alea::sampling::prelude::NutsTermination;
+use alkat::sampling::prelude::NutsTermination;
 
 fn classify(termination: NutsTermination) -> usize {
     match termination {

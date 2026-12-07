@@ -1,5 +1,5 @@
 //! Real generated native Gaussian AD, not callback-based derivative substitutes.
-use alea::{
+use alkat::{
     autodiff::autodiff::AutodiffError,
     capability::PotentialHessianVector,
     math::{buffer::OwnedBuffer, metric::IdentityMetric},
@@ -9,7 +9,7 @@ use alea::{
 
 #[test]
 fn generated_gaussian_overflow_diverges_only_during_integration() {
-    let target = alea_enzyme_conformance::regression::target();
+    let target = alkat_enzyme_conformance::regression::target();
     let mut gradient = [0.; 2];
     assert!(matches!(
         evaluate(&target, &[0., 400.], &mut gradient),

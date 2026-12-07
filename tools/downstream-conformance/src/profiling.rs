@@ -1,5 +1,5 @@
-//! Benchmark observers, separate from Alea's production evaluation paths.
-use alea::target::{LogDensityGradient, TargetSpace};
+//! Benchmark observers, separate from Alkat's production evaluation paths.
+use alkat::target::{LogDensityGradient, TargetSpace};
 use std::{
     cell::Cell,
     time::{Duration, Instant},

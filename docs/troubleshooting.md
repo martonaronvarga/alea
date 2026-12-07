@@ -6,7 +6,7 @@ usually more informative than a long run with several settings changed at once.
 
 ## The project does not build
 
-Check `rustc --version`: Alea requires Rust 1.95 or later. Start with the default
+Check `rustc --version`: Alkat requires Rust 1.95 or later. Start with the default
 features on stable Rust. `simd`, `branch-hints`, and Enzyme require their documented
 nightly toolchains; enabling every feature on stable will fail.
 
@@ -58,7 +58,7 @@ with depth. Increasing the limit alone does not guarantee useful sampling.
 
 Modern diagnostics require at least two equal-length chains and enough variation.
 Short, constant, nonfinite, or ragged series may make a statistic undefined.
-Alea reports an error or warning for these cases. After recovery, a session only
+Alkat reports an error or warning for these cases. After recovery, a session only
 summarizes its new segment; load the saved prefix for a full-run diagnostic.
 
 ## A run used more memory than expected
@@ -78,8 +78,8 @@ and build settings with long-running analyses.
 
 ## Report a problem
 
-Open an [issue](https://github.com/martonaronvarga/alea/issues) with a small runnable
-example, Alea revision, Rust version, operating system, enabled features, input
+Open an [issue](https://github.com/martonaronvarga/alkat/issues) with a small runnable
+example, Alkat revision, Rust version, operating system, enabled features, input
 shapes, and seed. Include the original error and any diagnostic warnings. Remove
 private data and secrets. For a security-sensitive report, use
 [contact@martonaronvarga.dev](mailto:contact@martonaronvarga.dev).

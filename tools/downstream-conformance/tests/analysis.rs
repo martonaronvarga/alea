@@ -1,5 +1,5 @@
 //! Actual fits -> named artifacts -> an independent standard-library Python reader.
-use alea::{
+use alkat::{
     analysis::{
         AnalysisSpec, AnalysisWriter, ArrayValues, ChainStatus, DataArray, DataAxis, ObservedData,
         PosteriorPredictive, Provenance,
@@ -198,7 +198,7 @@ fn gaussian_and_logistic_fits_round_trip_physical_draws_and_joint_units() {
             }
         }
         let dir =
-            std::env::temp_dir().join(format!("alea-analysis-{}-{logistic}", std::process::id()));
+            std::env::temp_dir().join(format!("alkat-analysis-{}-{logistic}", std::process::id()));
         std::fs::create_dir(&dir).unwrap();
         let manifest = dir.join("manifest.json");
         let csv = dir.join("draws.csv");
@@ -230,7 +230,7 @@ for r in a.records:
 assert a.manifest['predictive_units'][1]['observations'][2] == 'group 1, row 2'
 assert a.manifest['observed_data'][0]['array']['axes'][0]['coordinates'][5] == 'group 1, row 2'
 import os
-if os.environ.get('ALEA_ANALYSIS_EXTERNAL') == '1':
+if os.environ.get('ALKAT_ANALYSIS_EXTERNAL') == '1':
     import conversion, xarray as xr, numpy as np
     from pathlib import Path
     tree = conversion.to_datatree(a)
@@ -250,8 +250,8 @@ if os.environ.get('ALEA_ANALYSIS_EXTERNAL') == '1':
     report.to_netcdf(path.with_name('loo.nc'), engine='h5netcdf')
     import subprocess
     r_code = r'''args <- commandArgs(TRUE)
-source(args[1]); x <- read_alea(args[2], args[3], args[4])
-grid <- alea_rectangular(x)
+source(args[1]); x <- read_alkat(args[2], args[3], args[4])
+grid <- alkat_rectangular(x)
 stopifnot(nrow(x$posterior) == 64L, identical(grid$draw, as.character(500:531)))
 stopifnot(identical(names(x$posterior), c("mu","tau","z0","z1")))
 stopifnot(length(x$manifest$observed_data[[1]]$array$values) == 6L)
@@ -260,7 +260,7 @@ stopifnot(all(!is.na(x$log_likelihood[[1]])))
     r = subprocess.run(['Rscript', '-e', r_code, str(Path(sys.argv[1]).parent/'r/analysis.R'), sys.argv[2], sys.argv[3], str(Path(sys.argv[1])/'analysis.py')], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 "#;
-        let python = std::env::var_os("ALEA_PYTHON").unwrap_or_else(|| "python3".into());
+        let python = std::env::var_os("ALKAT_PYTHON").unwrap_or_else(|| "python3".into());
         let result = Command::new(python)
             .args(["-c", code])
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/python"))

@@ -1,5 +1,5 @@
 //! Fixed-work controls for production kernels; no surrogate probability laws.
-use alea::distributions::{
+use alkat::distributions::{
     gaussian::StandardNormalTarget,
     mixture::FiniteMixture,
     modeling::{
@@ -10,7 +10,7 @@ use alea::distributions::{
     },
     scalar::{Normal, NormalInverseGaussian, VonMises},
 };
-use alea::{
+use alkat::{
     distribution::{Distribution, ParameterScore, ScalarEventScore},
     math::{
         buffer::OwnedBuffer,
@@ -26,7 +26,7 @@ fn normal_factors(
     b: &mut ModelBuilder,
     size: usize,
     vector: bool,
-) -> Result<(), alea::model::assembly::AssemblyError> {
+) -> Result<(), alkat::model::assembly::AssemblyError> {
     let location = b.constant(0.2)?;
     let scale = b.constant(1.3)?;
     let mut events = Vec::with_capacity(if vector { size } else { 0 });
@@ -81,17 +81,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let construction_seconds;
     let (seconds, checksum) = match case.as_str() {
         "gemm" | "gemm_faer" | "gemm_blas" => {
-            use alea::model::tensor::{MatrixRequest, Shape};
-            let requested = std::env::var("ALEA_MATRIX_KERNEL").unwrap_or_else(|_| case.clone());
+            use alkat::model::tensor::{MatrixRequest, Shape};
+            let requested = std::env::var("ALKAT_MATRIX_KERNEL").unwrap_or_else(|_| case.clone());
             let kernel = match requested.as_str() {
                 "gemm" | "compensated" => MatrixRequest::default(),
                 #[cfg(feature = "faer")]
                 "gemm_faer" | "faer" => {
-                    MatrixRequest::standard(alea::model::tensor::MatrixProvider::Faer)
+                    MatrixRequest::standard(alkat::model::tensor::MatrixProvider::Faer)
                 }
                 #[cfg(feature = "openblas")]
                 "gemm_blas" | "blas" => {
-                    MatrixRequest::standard(alea::model::tensor::MatrixProvider::Blas)
+                    MatrixRequest::standard(alkat::model::tensor::MatrixProvider::Blas)
                 }
                 _ => return Err("requested matrix provider was not compiled".into()),
             };
@@ -143,7 +143,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             (start.elapsed().as_secs_f64(), checksum)
         }
         "tensor_vector" | "tensor_reuse" => {
-            use alea::model::tensor::{BinaryOp, Shape, UnaryOp};
+            use alkat::model::tensor::{BinaryOp, Shape, UnaryOp};
             let mut b = ModelBuilder::new().region();
             let input = b.input("input", Shape::new(vec![size])?)?;
             let mut value = input;
@@ -193,7 +193,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let mut b = ModelBuilder::new();
             let dimension;
             if case.starts_with("tensor") {
-                use alea::model::tensor::{BinaryOp, Comparison, Shape};
+                use alkat::model::tensor::{BinaryOp, Comparison, Shape};
                 if case == "tensor_scalar" {
                     dimension = 1;
                     let slope = b.real("slope")?.expr();
@@ -348,7 +348,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 b.likelihood("mixture", factor)?;
             } else {
                 dimension = size;
-                let vector = std::env::var("ALEA_NORMAL_BATCH").is_ok_and(|v| v == "1");
+                let vector = std::env::var("ALKAT_NORMAL_BATCH").is_ok_and(|v| v == "1");
                 normal_factors(&mut b, size, vector)?;
             }
             let target = b.compile()?.into_target()?;

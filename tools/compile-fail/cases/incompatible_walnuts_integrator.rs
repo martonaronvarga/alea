@@ -1,5 +1,5 @@
-use alea::math::{buffer::OwnedBuffer, metric::IdentityMetric};
-use alea::sampling::{
+use alkat::math::{buffer::OwnedBuffer, metric::IdentityMetric};
+use alkat::sampling::{
     Hmc, HmcOptions,
     integrator::TwoStage,
     walnuts::{Walnuts, WalnutsOptions},

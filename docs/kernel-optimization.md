@@ -17,14 +17,14 @@ attributes everywhere. Consult its [profiling](https://nnethercote.github.io/per
 [iterators](https://nnethercote.github.io/perf-book/iterators.html) chapters.
 Existing fat LTO and single codegen unit are held fixed. We do not enable
 fast-math, force a host-only ISA globally, or replace panic unwinding with abort;
-the latter would break Alea's error/panic recovery contracts.
+the latter would break Alkat's error/panic recovery contracts.
 
 Relevant primary numerical research:
 
 - Shibata and Petrogalli, [SLEEF](https://arxiv.org/abs/2001.09258) (2020):
   portable vector intrinsics, range reduction, distinct accuracy objectives and
   explicit special-input handling. This informs the kernel structure, not a
-  claim that Alea contains SLEEF or inherits its accuracy guarantees.
+  claim that Alkat contains SLEEF or inherits its accuracy guarantees.
 - Anderson et al., [Correctly Rounded Functions For Vector Applications](https://arxiv.org/abs/2605.15547)
   (May 2026): most results concern single precision; double-precision experiments
   use accurate vector main paths and selective slower fallbacks. Their correct-
@@ -91,7 +91,7 @@ Run the default matrix with the pinned stable environment:
 
 ```sh
 nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml \
-  -p alea-distributions --bench regression_execution --locked
+  -p alkat-distributions --bench regression_execution --locked
 ```
 
 The matrix covers all three families, N=3/1,000/10,000 and p=0/1/4/16/64. Separate
@@ -106,8 +106,8 @@ fixed deterministic synthetic design; this is not the historical Stan dataset.
 For a small harness smoke run only:
 
 ```sh
-nix develop .#stable --command env ALEA_REGRESSION_PLAN_QUICK=1 \
-  cargo bench --manifest-path crates/Cargo.toml -p alea-distributions \
+nix develop .#stable --command env ALKAT_REGRESSION_PLAN_QUICK=1 \
+  cargo bench --manifest-path crates/Cargo.toml -p alkat-distributions \
   --bench regression_execution --locked
 ```
 
@@ -119,7 +119,7 @@ against the fastest **numerically admitted** candidate rather than assuming wide
 SIMD wins. Scheduling must not choose a reduction order from task completion
 order. Hardware timing stays outside correctness-CI pass/fail decisions.
 
-These microbenchmarks do not compare old/new Alea or Stan, establish ESS/sec, or
+These microbenchmarks do not compare old/new Alkat or Stan, establish ESS/sec, or
 qualify a new inference default. Threading and automatic cost-based selection
 remain subsequent measured increments.
 
@@ -134,9 +134,9 @@ repetition. Output directories must be new and outside the checkout.
 
 ```sh
 nix develop .#stable --command python3 tools/native-benchmark/scripts/cpu_plan.py \
-  --output /tmp/alea-cpu-plan-calibration --cpu 2 --reps 7
+  --output /tmp/alkat-cpu-plan-calibration --cpu 2 --reps 7
 nix develop .#stable --command python3 tools/native-benchmark/scripts/cpu_plan.py \
-  --output /tmp/alea-cpu-plan-validation --cpu 2 --suite validation --reps 3
+  --output /tmp/alkat-cpu-plan-validation --cpu 2 --suite validation --reps 3
 ```
 
 The calibration grid is the 45 family/shape combinations above. The disjoint
@@ -172,7 +172,7 @@ not cached favorable flags. It prints a **new** report without editing the old o
 
 ```sh
 nix develop .#stable --command python3 tools/native-benchmark/scripts/cpu_plan.py \
-  --output /tmp/alea-cpu-plan-calibration --replay
+  --output /tmp/alkat-cpu-plan-calibration --replay
 ```
 
 To compare a changed implementation against an earlier sealed cohort, use
@@ -279,7 +279,7 @@ these cases. No observation threading, Faer selection or GPU backend is added.
 #### Reproduction and evidence identities
 
 The external local evidence root is
-`../alea-inference-evidence/cpu-plan-2026-11-02.WRLYGu/`. It retains original
+`../alkat-inference-evidence/cpu-plan-2026-11-02.WRLYGu/`. It retains original
 `calibration`/`validation` and updated `after-calibration`/`after-validation`
 directories, deterministic source archives, exact executables, build records,
 per-repetition Criterion samples/intervals, numeric receipts and replayable reports.
@@ -355,7 +355,7 @@ not numerical kernels.
 | SMC | Traits are not an implemented particle kernel; there is no missing SIMD implementation to advertise. |
 
 Unchanged owners remain visible deliberately. This pass is not evidence of
-exhaustive numerical review or best possible performance across all Alea APIs.
+exhaustive numerical review or best possible performance across all Alkat APIs.
 
 ## Implemented changes and numerical contracts
 
@@ -461,10 +461,10 @@ automatically turn arbitrary scalar plates into SIMD regression batches.
 
 The ignored `regression_stage_profile` fixture in the existing kernel test module
 isolates the actual packed predictor, exponential, log1p and compensated score
-operations. Set `ALEA_PROFILE_STAGE` to `predictors`, `exp`, `exp_signed`, `log1p`
-or `scores`; `ALEA_PROFILE_SCALAR=1` selects its scalar control. Row, column and
-repetition-work sizes use `ALEA_PROFILE_ROWS`, `ALEA_PROFILE_COLUMNS` and
-`ALEA_PROFILE_CALLS`. Run it in release mode on an allocated remote benchmark
+operations. Set `ALKAT_PROFILE_STAGE` to `predictors`, `exp`, `exp_signed`, `log1p`
+or `scores`; `ALKAT_PROFILE_SCALAR=1` selects its scalar control. Row, column and
+repetition-work sizes use `ALKAT_PROFILE_ROWS`, `ALKAT_PROFILE_COLUMNS` and
+`ALKAT_PROFILE_CALLS`. Run it in release mode on an allocated remote benchmark
 node only. It compiles the stage choice outside the inner work loop and emits
 dimensions, seconds and a checksum. These isolated controls are not additive
 percentages of fused evaluation time: validate conclusions with the existing
@@ -544,7 +544,7 @@ removed because the original LLVM-vectorized division performed equivalently.
 ### Evidence and replay
 
 Raw artifacts live outside the checkout at
-`../alea-inference-evidence/kernel-audit-20261030-XawzUE/`.
+`../alkat-inference-evidence/kernel-audit-20261030-XawzUE/`.
 `paired-qualified-v6/{manifest.json,records.jsonl,validation.jsonl,summary.json}`
 records the final cohort, hashes, all timings and checks. Other `paired-*`
 directories are intermediate experiments, not the final source qualification.
@@ -630,7 +630,7 @@ full-domain vector transcendentals, multivariate solve fusion, wider mixed-lane
 Wiener workloads and adaptation-cache tradeoffs. These need representative
 profiles and their existing independent accuracy gates. We do not remove
 compensation, substitute normal equations, weaken precision checks, clip inputs,
-or assume a new paper's result applies to Alea's f64 implementation.
+or assume a new paper's result applies to Alkat's f64 implementation.
 
 ## Follow-up: reuse mixture terms in derivative requests
 
@@ -717,12 +717,12 @@ the exact duplicate requests. Counts include startup/construction and are not
 substituted for measured wall time. These results do not establish new NUTS
 efficiency or cross-engine superiority.
 
-Evidence: `../alea-inference-evidence/mixture-scores-20261030-hstjDw/`, containing
+Evidence: `../alkat-inference-evidence/mixture-scores-20261030-hstjDw/`, containing
 `paired/{manifest.json,records.jsonl,validation.jsonl,summary.json}` and the six
 `*-{before,after}.callgrind` profiles. Replay the 25-case cohort with
 `kernel_compare.py --suite all --before .../kernel-before --after .../kernel-after
 --output /new/path --reps 7 --cpu 2`. The production runner is byte-identical in
-the two source capsules; it only calls public Alea laws and model-building APIs.
+the two source capsules; it only calls public Alkat laws and model-building APIs.
 
 SHA-256 identities:
 
@@ -833,8 +833,8 @@ recorded, without changing governor or machine-wide thread settings.
 Example inside an allocation:
 
 ```sh
-tools/bench-features.sh --crate alea-distributions --bench scalar_scores \
-  --output /scratch/alea/scalar-comparison --feature-set '' --feature-set faer \
+tools/bench-features.sh --crate alkat-distributions --bench scalar_scores \
+  --output /scratch/alkat/scalar-comparison --feature-set '' --feature-set faer \
   -- --sample-size 30 --warm-up-time 0.5 --measurement-time 2
 ```
 
@@ -860,12 +860,12 @@ counts, feature labels, per-cell failure status and all same-case ratios:
 
 ```sh
 python3 tools/native-benchmark/scripts/three_engine.py cargo-report \
-  --output /scratch/alea/scalar-comparison
-# Writes /scratch/alea/scalar-comparison/summary.json; no additional measurements.
+  --output /scratch/alkat/scalar-comparison
+# Writes /scratch/alkat/scalar-comparison/summary.json; no additional measurements.
 ```
 
 These are ratios of medians from sequential cells, not paired confidence
-intervals. Throughput units must match. No overall "fastest Alea" is inferred
+intervals. Throughput units must match. No overall "fastest Alkat" is inferred
 by pooling different operations or experimental/exact samplers. Sampler
 initialization receipts expose their actual transitions; fixed transition
 timings exclude the prepared chain/RNG, while initialization includes seed setup.
@@ -918,7 +918,7 @@ peak RSS nor a compiler tape bound.
 `tensor_tape` and `model_pipeline` use the same cold bank and phase helper while
 retaining their independent exact-value controls and Criterion inputs. The
 receipts normally describe untimed preflight work, separate from Criterion
-iteration counts. In a Slurm compute allocation, ALEA_FIXED_WORK_TIMING enables
+iteration counts. In a Slurm compute allocation, ALKAT_FIXED_WORK_TIMING enables
 first/steady phase wall times through ALEA_PHASE_ELAPSED_V1 records. These times
 include target calls, poisoning/admission and output copies, and exclude receipt
 logging. The report retains these optional durations as phase_elapsed_nanoseconds.
@@ -1042,7 +1042,7 @@ CPU binaries on an i5-8250U. These are **not Atlasz timings**, confidence interv
 or ESS measurements. No lost samples were reported. The representative local
 instruction counts were:
 
-| Evaluation | Stable Alea | Pinned nightly + autodiff flag | Stan |
+| Evaluation | Stable Alkat | Pinned nightly + autodiff flag | Stan |
 |---|---:|---:|---:|
 | Logistic 1k | 170,481 | 295,050 | 73,687 |
 | Logistic 10k | 1,666,708 | 2,909,479 | 723,755 |
@@ -1112,7 +1112,7 @@ system-wide perf policy. Instrumented execution times are never speed rankings.
 
 Historical evaluation loops vary only coordinate zero. Optional whitespace state
 banks now vary all coordinates, including nonzero funnel latents. Use
-`ALEA_BENCH_STATE_DIR=DIR` with the existing data generator, then
+`ALKAT_BENCH_STATE_DIR=DIR` with the existing data generator, then
 `matrix-plan --state-bank-dir DIR`. Matrix banks contain ten finite complete
 states so the existing ten-evaluation work receipts remain valid. Loading is
 construction work; copying each state is timed in both engines. Banks are included
@@ -1172,8 +1172,8 @@ accuracy bounds, or evidence of unchanged NUTS efficiency.
 Reuse the existing benchmark target on an allocated **remote compute node**:
 
 ```sh
-ALEA_REGRESSION_ARITHMETIC=1 cargo bench --manifest-path crates/Cargo.toml \
-  -p alea-distributions --bench regression_execution
+ALKAT_REGRESSION_ARITHMETIC=1 cargo bench --manifest-path crates/Cargo.toml \
+  -p alkat-distributions --bench regression_execution
 ```
 
 The `regression_arithmetic` groups compare the same executable/kernel formulas
@@ -1182,7 +1182,7 @@ is outside compression's supported width and measures the actual row kernel
 without disabling a production optimization. Construction and validation
 are outside timing. Ten all-coordinate probe states report maximum absolute
 density/score differences against the compensated reference before measurement.
-`ALEA_REGRESSION_PLAN_REVERSE=1` reverses policy order for alternating repetitions.
+`ALKAT_REGRESSION_PLAN_REVERSE=1` reverses policy order for alternating repetitions.
 Criterion retains per-policy estimates; retain every repetition rather than
 pooling samples across policies. Use the existing CPU-plan campaign separately
 for construction/scalar-dispatch controls. No wall-time speedup is established

@@ -1,7 +1,7 @@
 //! Fixed, predeclared marginal-coverage smoke cohort. No seed searching,
 //! dropped fits, simultaneous-interval claim, or optimizer/sampler replacement.
 #![cfg(feature = "faer")]
-use alea::{
+use alkat::{
     distribution::Sample,
     distributions::{
         modeling::regression::{RegressionData, diagnostics::GaussianIntervalOptions},

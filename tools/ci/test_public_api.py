@@ -35,11 +35,11 @@ class PublicApiSnapshotTests(unittest.TestCase):
     def test_library_discovery_excludes_binary_only_cli(self):
         libraries = public_api.discover_libraries(self.root)
         self.assertEqual(len(libraries), 9)
-        self.assertIn("alea", libraries)
-        self.assertNotIn("alea-cli", libraries)
+        self.assertIn("alkat", libraries)
+        self.assertNotIn("alkat-cli", libraries)
 
     def test_removed_package_fails(self):
-        self.check_rejected(lambda manifest: manifest["packages"].pop("alea-smc"))
+        self.check_rejected(lambda manifest: manifest["packages"].pop("alkat-smc"))
 
     def test_wrong_tool_fails(self):
         self.check_rejected(lambda manifest: manifest.__setitem__("tool", "cargo-public-api 0"))
@@ -51,31 +51,31 @@ class PublicApiSnapshotTests(unittest.TestCase):
 
     def test_removed_feature_variant_fails(self):
         self.check_rejected(
-            lambda manifest: manifest["variants"].pop("alea-mcmc+simd")
+            lambda manifest: manifest["variants"].pop("alkat-mcmc+simd")
         )
 
     def test_changed_feature_variant_fails(self):
         self.check_rejected(
-            lambda manifest: manifest["variants"]["alea-mcmc+simd"].__setitem__(
-                "features", ["alea-mcmc/faer"]
+            lambda manifest: manifest["variants"]["alkat-mcmc+simd"].__setitem__(
+                "features", ["alkat-mcmc/faer"]
             )
         )
 
     def test_changed_snapshot_fails_digest(self):
         def change_file(snapshot_dir, manifest):
-            path = snapshot_dir / manifest["packages"]["alea-core"]["file"]
+            path = snapshot_dir / manifest["packages"]["alkat-core"]["file"]
             path.write_text(path.read_text() + "pub mod invented\n")
 
         self.check_rejected(mutate_files=change_file)
 
     def test_changed_count_fails(self):
         self.check_rejected(
-            lambda manifest: manifest["packages"]["alea-core"].__setitem__("items", 0)
+            lambda manifest: manifest["packages"]["alkat-core"].__setitem__("items", 0)
         )
 
     def test_missing_snapshot_fails(self):
         def remove_file(snapshot_dir, manifest):
-            (snapshot_dir / manifest["packages"]["alea-core"]["file"]).unlink()
+            (snapshot_dir / manifest["packages"]["alkat-core"]["file"]).unlink()
 
         self.check_rejected(mutate_files=remove_file)
 
@@ -86,7 +86,7 @@ class PublicApiSnapshotTests(unittest.TestCase):
 
     def test_normalization_rejects_blank_lines(self):
         def add_blank(snapshot_dir, manifest):
-            package = "alea-core"
+            package = "alkat-core"
             path = snapshot_dir / manifest["packages"][package]["file"]
             content = path.read_text() + "\n"
             path.write_text(content)

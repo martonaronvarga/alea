@@ -1,4 +1,4 @@
-use alea::{
+use alkat::{
     distributions::modeling::{continuous, observation},
     model::assembly::ModelBuilder,
     prelude::*,
@@ -70,7 +70,7 @@ fn vector_observations_and_parameter_shape_failures_are_checked()
 #[test]
 fn bernoulli_model_scores_preserve_representable_complementary_tails()
 -> Result<(), Box<dyn std::error::Error>> {
-    use alea::distributions::modeling::bernoulli_logit;
+    use alkat::distributions::modeling::bernoulli_logit;
     for event in [false, true] {
         let mut b = ModelBuilder::new();
         let eta = b.real("eta")?;

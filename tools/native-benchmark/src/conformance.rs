@@ -1,9 +1,9 @@
 //! Native block models and the retained scalar source-reference definition.
-use alea::distributions::{
+use alkat::distributions::{
     modeling::{ModelBuilderExt, continuous, normal},
     scalar::Cauchy,
 };
-use alea::model::assembly::{AssemblyError as E, ModelBuilder, NativeModel};
+use alkat::model::assembly::{AssemblyError as E, ModelBuilder, NativeModel};
 
 /// Retained scalar reference for source export and native cross-checks.
 /// Existing PosteriorDB eight-schools models, in their original parameter order.
@@ -110,7 +110,7 @@ pub fn covariance_data() -> (Vec<f64>, Vec<f64>) {
     (x, vec![0.; 32])
 }
 
-use alea::{
+use alkat::{
     distributions::{modeling::observations, scalar::Normal},
     model::{
         assembly::Value,
@@ -166,7 +166,7 @@ fn typed_normal_block(
     let mut r = b.region();
     let m = r.input("mean", b.value_shape(mean)?)?;
     let s = r.input("scale", b.value_shape(scale)?)?;
-    let rows = alea::distributions::modeling::normal_region_observations(&mut r, events, m, s)?;
+    let rows = alkat::distributions::modeling::normal_region_observations(&mut r, events, m, s)?;
     let rows = b.call_region(&[mean, scale], r.compile(rows)?.bind(&[])?)?;
     b.sum_value(rows)
 }

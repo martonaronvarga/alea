@@ -1,3 +1,3 @@
 fn main() {
-    let _model = alea::model! { |b| parameters { x: real() } { x } };
+    let _model = alkat::model! { |b| parameters { x: real() } { x } };
 }

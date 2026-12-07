@@ -1,5 +1,5 @@
 //! Fixed-work tracing overhead probe. Timing and numerical fingerprints are separate.
-use alea::{
+use alkat::{
     ensemble::Execution,
     math::{buffer::OwnedBuffer, metric::IdentityMetric},
     optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize},
@@ -31,7 +31,7 @@ impl LogDensityGradient for Gaussian {
         Ok(value)
     }
 }
-impl alea::density::LogDensity for Gaussian {
+impl alkat::density::LogDensity for Gaussian {
     fn logp(&self, q: &[f64]) -> Result<f64, Infallible> {
         let mut value = 0.;
         for i in 0..q.len() {
@@ -73,13 +73,13 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
     if case == "stream" {
         let target = Gaussian(2);
         let mut rng = SmallRng::seed_from_u64(17);
-        let mut chain = alea::sampling::Hmc::new(
+        let mut chain = alkat::sampling::Hmc::new(
             &target,
             OwnedBuffer::new(2),
             IdentityMetric::new(2),
-            alea::sampling::HmcOptions::new(0.2, 8)?,
+            alkat::sampling::HmcOptions::new(0.2, 8)?,
         )?;
-        let n = alea::run_chain(&mut chain, 100_000, &mut rng, |q, _| {
+        let n = alkat::run_chain(&mut chain, 100_000, &mut rng, |q, _| {
             for x in q {
                 mix(&mut hash, x.to_bits());
             }
@@ -92,9 +92,9 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
         let d = if case == "parallel50" { 50 } else { 2 };
         let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build()?;
         let kernel = match case {
-            "hmc" => SamplerConfig::Hmc(alea::sampling::HmcOptions::new(0.2, 8)?),
-            "rwmh" => SamplerConfig::Rwmh(alea::sampling::RwmhOptions::new(0.4)?),
-            _ => SamplerConfig::Nuts(alea::sampling::NutsOptions::new(0.2, 7)?),
+            "hmc" => SamplerConfig::Hmc(alkat::sampling::HmcOptions::new(0.2, 8)?),
+            "rwmh" => SamplerConfig::Rwmh(alkat::sampling::RwmhOptions::new(0.4)?),
+            _ => SamplerConfig::Nuts(alkat::sampling::NutsOptions::new(0.2, 7)?),
         };
         let s = SessionBuilder::new("tracing-benchmark", d, vec![vec![0.; d]; 4])
             .sampler(kernel)
@@ -124,7 +124,7 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
             }
         }
     } else if case.starts_with("wiener") {
-        use alea::wiener::{
+        use alkat::wiener::{
             Boundary, Wiener4, Wiener4Params, Wiener5, Wiener5Params, Wiener7, Wiener7Params,
             WienerObservation, WienerOptions,
         };
@@ -192,7 +192,7 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
         }
     } else if case == "cone" {
         for _ in 0..20_000 {
-            use alea::math::exact::{ConeSearch, ConeSearchOptions, strict_cone_direction};
+            use alkat::math::exact::{ConeSearch, ConeSearchOptions, strict_cone_direction};
             let result = strict_cone_direction(
                 2,
                 black_box(&[1., -0.5, -0.5, 1.]),
@@ -213,7 +213,7 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
     } else if case == "svd" {
         #[cfg(feature = "faer")]
         for _ in 0..2000 {
-            let fit = alea::math::least_squares::solve(
+            let fit = alkat::math::least_squares::solve(
                 4,
                 2,
                 black_box(&[1., -1., 1., 0., 1., 1., 1., 2.]),
@@ -228,10 +228,10 @@ fn workload(case: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
         #[cfg(not(feature = "faer"))]
         return Err("svd requires the faer feature".into());
     } else if case == "bernoulli" || case == "poisson" {
-        use alea::distributions::modeling::regression::{
+        use alkat::distributions::modeling::regression::{
             RegressionData, bernoulli_logit_regression, poisson_log_regression,
         };
-        let mut b = alea::model::assembly::ModelBuilder::new();
+        let mut b = alkat::model::assembly::ModelBuilder::new();
         let beta = [b.real("intercept")?.expr(), b.real("slope")?.expr()];
         let design: Vec<_> = (0..100_000)
             .flat_map(|i| [1., (i % 101) as f64 / 50. - 1.])

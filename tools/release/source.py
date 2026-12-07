@@ -47,9 +47,9 @@ def allowed_source_path(relative: PurePosixPath) -> bool:
         return False
     if str(relative) in {"tools/release/observe.py", "tools/release/examples/probe.rs"}:
         return False
-    if str(relative) == "crates/alea-cli/src/bin/bench.rs":
+    if str(relative) == "crates/alkat-cli/src/bin/bench.rs":
         return False
-    if len(parts) > 2 and parts[0] == "crates" and parts[2] == "examples" and parts[1] != "alea":
+    if len(parts) > 2 and parts[0] == "crates" and parts[2] == "examples" and parts[1] != "alkat":
         return False
     if len(parts) == 1:
         return str(relative) in FILES
@@ -73,6 +73,8 @@ def allowed_source_path(relative: PurePosixPath) -> bool:
                     or str(relative) == "tools/native-benchmark/stan/evaluate.cpp")
         return parts[1] in TOOLS
     if parts[0] == ".github":
+        if str(relative) == ".github/logo.svg":
+            return True  # Referenced by the archived README.
         return len(parts) == 3 and parts[1] == "workflows" and parts[2] in {"ci.yml", "release-validation.yml"}
     return parts[0] in {"crates", "nix"}
 
@@ -180,13 +182,13 @@ def archive(root: Path, destination: Path) -> str:
                     relative = path.relative_to(root).as_posix()
                     content = path.read_bytes()
                     mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
-                    entry = tarfile.TarInfo("alea/" + relative)
+                    entry = tarfile.TarInfo("alkat/" + relative)
                     entry.size, entry.mode = len(content), mode
                     tar.addfile(entry, io.BytesIO(content))
                     entries.append({"path": relative, "mode": mode,
                                     "sha256": hashlib.sha256(content).hexdigest()})
                 manifest = json.dumps({"schema_version": 1, "files": entries}, sort_keys=True, indent=2).encode() + b"\n"
-                entry = tarfile.TarInfo("alea/SOURCE-MANIFEST.json")
+                entry = tarfile.TarInfo("alkat/SOURCE-MANIFEST.json")
                 entry.size, entry.mode = len(manifest), 0o644
                 tar.addfile(entry, io.BytesIO(manifest))
     return hashlib.sha256(destination.read_bytes()).hexdigest()
@@ -206,7 +208,7 @@ def main() -> None:
         output.write(f"{sha}  {args.output.name}\n")
     if args.signing_key:
         subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(args.signing_key),
-                        "-n", "alea-source-v1", str(digest)], check=True)
+                        "-n", "alkat-source-v1", str(digest)], check=True)
     print(json.dumps({"archive": str(args.output), "sha256": sha,
                       "signed": args.signing_key is not None}))
 

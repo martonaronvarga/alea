@@ -1,11 +1,11 @@
-use alea::model::assembly::{DerivativeSource, SourceRequest};
+use alkat::model::assembly::{DerivativeSource, SourceRequest};
 #[path = "../models.rs"]
 mod models;
-use alea::{
+use alkat::{
     capability::{PotentialHessianDerivative, PotentialHessianVector},
     target::LogDensityGradient,
 };
-use alea_enzyme_conformance as generated;
+use alkat_enzyme_conformance as generated;
 
 #[track_caller]
 fn close(actual: f64, expected: f64, tolerance: f64) {
@@ -67,7 +67,7 @@ fn whole_model_source_matches_native_and_closed_form_objective() {
 
 #[test]
 fn structural_model_reuses_one_artifact_and_admits_data_transactionally() {
-    use alea::model::assembly::AssemblyError;
+    use alkat::model::assembly::AssemblyError;
     use generated::structural_normal as artifact;
     use models::{
         STRUCTURAL_DESIGN as xa, STRUCTURAL_DESIGN_B as xb, STRUCTURAL_RESPONSE as ya,
@@ -167,8 +167,8 @@ fn mixed_trusted_and_replayed_factors_match_independent_first_and_hvp_answers() 
     use generated::tensor_checkpoint_mixed as fixture;
 
     fn check(
-        first: impl LogDensityGradient<Error = alea::autodiff::autodiff::AutodiffError>,
-        higher: impl PotentialHessianVector<Error = alea::autodiff::autodiff::AutodiffError>,
+        first: impl LogDensityGradient<Error = alkat::autodiff::autodiff::AutodiffError>,
+        higher: impl PotentialHessianVector<Error = alkat::autodiff::autodiff::AutodiffError>,
         density: bool,
     ) {
         for q in [[0.3_f64, 0.4_f64], [0., -1.]] {
@@ -223,7 +223,7 @@ fn mixed_trusted_and_replayed_factors_match_independent_first_and_hvp_answers() 
 
 #[test]
 fn opaque_scan_body_rejects_replay_and_source_before_rendering() {
-    use alea::model::{
+    use alkat::model::{
         assembly::{AssemblyError, ModelBuilder, SourceMode},
         tensor::{BlockRules, BlockType, ElementType, Shape},
     };
@@ -273,7 +273,7 @@ fn opaque_scan_body_rejects_replay_and_source_before_rendering() {
     model.factor(term).unwrap();
     let model = model.compile().unwrap();
     assert!(matches!(
-        alea::autodiff::codegen::source(&model, SourceRequest::first(SourceMode::Density)),
+        alkat::autodiff::codegen::source(&model, SourceRequest::first(SourceMode::Density)),
         Err(AssemblyError::MissingPrimal { .. })
     ));
 }
@@ -341,11 +341,11 @@ fn record_nonfinite<T: std::fmt::Debug>(
     failures: &mut Vec<String>,
     operation: &str,
     x: f64,
-    result: Result<T, alea::autodiff::autodiff::AutodiffError>,
+    result: Result<T, alkat::autodiff::autodiff::AutodiffError>,
 ) {
     if !matches!(
         result,
-        Err(alea::autodiff::autodiff::AutodiffError::NonFinite)
+        Err(alkat::autodiff::autodiff::AutodiffError::NonFinite)
     ) {
         failures.push(format!("{operation} invalid={x} result={result:?}"));
     }
@@ -377,7 +377,7 @@ fn unrelated_trusted_or_checkpoint_factor_preserves_compiler_reverse() {
         assert_eq!(a.inputs[0], a.inputs[1]);
         let plan = model
             .source_derivatives(SourceRequest::first(
-                alea::model::assembly::SourceMode::Density,
+                alkat::model::assembly::SourceMode::Density,
             ))
             .unwrap();
         assert_eq!(matches!(plan, DerivativeSource::Composed(_)), explicit);
@@ -417,19 +417,19 @@ fn unrelated_trusted_or_checkpoint_factor_preserves_compiler_reverse() {
     assert!(!missing.source_capabilities().supports_rust_primal());
     assert!(matches!(
         missing.rust_primal(),
-        Err(alea::model::assembly::AssemblyError::MissingPrimal { .. })
+        Err(alkat::model::assembly::AssemblyError::MissingPrimal { .. })
     ));
     assert!(matches!(
         missing.source_derivatives(SourceRequest::first(
-            alea::model::assembly::SourceMode::Density
+            alkat::model::assembly::SourceMode::Density
         )),
-        Err(alea::model::assembly::AssemblyError::MissingPrimal { .. })
+        Err(alkat::model::assembly::AssemblyError::MissingPrimal { .. })
     ));
 }
 
 #[test]
 fn compiler_tensor_admission_preserves_zero_seeds_inactive_scores_and_lazy_branches() {
-    use alea::autodiff::autodiff::AutodiffError;
+    use alkat::autodiff::autodiff::AutodiffError;
     use generated::tensor_score_admission as model;
     const {
         assert!(!model::SOURCE_EXPLICIT_FIRST_ORDER);
@@ -487,7 +487,7 @@ fn compiler_tensor_admission_preserves_zero_seeds_inactive_scores_and_lazy_branc
 
 fn check_isolated_route(
     label: &str,
-    target: impl PotentialHessianDerivative<Error = alea::autodiff::autodiff::AutodiffError>,
+    target: impl PotentialHessianDerivative<Error = alkat::autodiff::autodiff::AutodiffError>,
     value_only: fn(&[f64; 1]) -> f64,
     companion: models::RouteCompanion,
     selected: bool,
@@ -878,13 +878,13 @@ fn native_first_order_contexts_are_reusable_and_transactional_on_independent_thr
         bad[0] = f64::MAX;
         // Low-level derivative outputs are scratch on failure. Transactional
         // publication belongs to PointState, not the raw Enzyme adapter.
-        let mut point = alea::target::PointState::new(
+        let mut point = alkat::target::PointState::new(
             &target,
-            alea::math::buffer::OwnedBuffer::from_fn(q.len(), |i| q[i]),
+            alkat::math::buffer::OwnedBuffer::from_fn(q.len(), |i| q[i]),
         )
         .unwrap();
         if point
-            .try_update(&bad, &mut alea::target::EvaluationWorkspace::new(q.len()))
+            .try_update(&bad, &mut alkat::target::EvaluationWorkspace::new(q.len()))
             .is_err()
         {
             assert_eq!(point.position(), q);
@@ -1057,7 +1057,7 @@ fn rounded_singular_covariances_and_collapsed_intervals_fail_all_derivative_path
 }
 
 fn objective_check<T: PotentialHessianDerivative>(
-    model: alea::model::assembly::NativeModel,
+    model: alkat::model::assembly::NativeModel,
     generated: T,
 ) {
     let d = model.layout().unconstrained_dimension();
@@ -1164,7 +1164,7 @@ fn independently_requested_polynomial_orders_have_independent_answers() {
             close(g[1], -y - 0.2 * x * x * y, 1e-13);
             assert!(matches!(
                 target.logp_grad(&[], &mut g),
-                Err(alea::autodiff::autodiff::AutodiffError::Dimension)
+                Err(alkat::autodiff::autodiff::AutodiffError::Dimension)
             ));
             assert!(target.logp_grad(&[f64::NAN, y], &mut g).is_err());
             close(target.logp_grad(&q, &mut g).unwrap(), expected, 1e-13);
@@ -1307,7 +1307,7 @@ fn requested_chart_orders_keep_density_and_objective_jacobians_separate() {
     let mut g = [41.];
     assert!(matches!(
         target.logp_grad(&[2.], &mut g),
-        Err(alea::autodiff::autodiff::AutodiffError::NonFinite)
+        Err(alkat::autodiff::autodiff::AutodiffError::NonFinite)
     ));
     close(generated::route_trusted::value::log_density(&[2.]), 6., 0.);
     close(target.logp_grad(&[-0.5], &mut g).unwrap(), 0.75, 1e-13);
@@ -1388,7 +1388,7 @@ fn generated_native_contexts_are_owned_by_each_target_and_recover_independently(
 
 #[test]
 fn tail_and_empty_rank_three_maps_match_dense_polynomials_on_both_source_routes() {
-    fn check<T: PotentialHessianDerivative<Error = alea::autodiff::autodiff::AutodiffError>>(
+    fn check<T: PotentialHessianDerivative<Error = alkat::autodiff::autodiff::AutodiffError>>(
         target: T,
         value: fn(&[f64; 2]) -> f64,
         empty: bool,
@@ -1456,11 +1456,11 @@ fn tail_and_empty_rank_three_maps_match_dense_polynomials_on_both_source_routes(
         let mut g = [41.; 2];
         assert!(matches!(
             target.logp_grad(&[f64::NAN, 0.], &mut g),
-            Err(alea::autodiff::autodiff::AutodiffError::NonFinite)
+            Err(alkat::autodiff::autodiff::AutodiffError::NonFinite)
         ));
         assert!(matches!(
             target.potential_hvp(&[f64::NAN, 0.], &[0., 0.], &mut g),
-            Err(alea::autodiff::autodiff::AutodiffError::NonFinite)
+            Err(alkat::autodiff::autodiff::AutodiffError::NonFinite)
         ));
         assert!(target.logp_grad(&[-0.75, 0.5], &mut g).is_ok());
     }
@@ -1499,8 +1499,8 @@ fn tail_and_empty_rank_three_maps_match_dense_polynomials_on_both_source_routes(
 
 #[test]
 fn structural_affine_logit_replays_the_same_artifact_and_authored_rows() {
-    use alea::autodiff::codegen::structural_source;
-    use alea::model::assembly::{AssemblyError, DerivativeOrder, SourceMode};
+    use alkat::autodiff::codegen::structural_source;
+    use alkat::model::assembly::{AssemblyError, DerivativeOrder, SourceMode};
     use generated::structural_logit as artifact;
 
     let shapes = &[models::AFFINE_LOGIT_ROWS, 2];
@@ -1583,7 +1583,7 @@ fn structural_affine_logit_replays_the_same_artifact_and_authored_rows() {
     assert_ne!(emit(&clean, first), emit(&different_event, first));
     assert!(!emit(&clean, value).contains("fn __affine_likelihood("));
     assert!(!emit(&shifted, first).contains("fn __affine_likelihood("));
-    let frozen = alea::autodiff::codegen::source(&clean, first).unwrap();
+    let frozen = alkat::autodiff::codegen::source(&clean, first).unwrap();
     assert!(!frozen.contains("fn __affine_likelihood("));
     assert!(matches!(
         structural_source(&clean, hvp, "affine conformance"),

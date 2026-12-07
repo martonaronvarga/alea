@@ -1,5 +1,5 @@
 //! Public-facade consumers: native batches reach sampling/analysis and curvature.
-use alea::{
+use alkat::{
     analysis::{AnalysisSpec, AnalysisWriter, ChainStatus, Provenance},
     distributions::modeling::{normal, regression::*},
     math::buffer::OwnedBuffer,
@@ -171,7 +171,7 @@ assert a.manifest['predictive_units'][1]['observations']==['y2','y3']
 #[cfg(feature = "faer")]
 #[test]
 fn native_glm_fit_replays_exactly_into_information_and_exports_explicit_covariance() {
-    use alea::{
+    use alkat::{
         analysis::write_fit,
         math::information::InformationOptions,
         model::prediction::NamedOutput,
@@ -247,7 +247,7 @@ fn native_glm_fit_replays_exactly_into_information_and_exports_explicit_covarian
 #[cfg(feature = "faer")]
 #[test]
 fn qualified_assembled_normal_objective_reaches_observed_information() {
-    use alea::{
+    use alkat::{
         distributions::modeling::normal_region_observations,
         math::information::InformationOptions,
         model::{prediction::NamedOutput, tensor::Shape},

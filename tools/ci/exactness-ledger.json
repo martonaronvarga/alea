@@ -2,8 +2,8 @@
   "schema_version": 2,
   "transitions": [
     {
-      "path": "alea_mcmc::advanced::ForceGradientHmc",
-      "source": "crates/alea-mcmc/src/advanced.rs",
+      "path": "alkat_mcmc::advanced::ForceGradientHmc",
+      "source": "crates/alkat-mcmc/src/advanced.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -34,15 +34,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/advanced.rs",
+          "path": "crates/alkat-mcmc/src/advanced.rs",
           "symbol": "force_gradient_variants_reverse_and_preserve_unit_volume"
         }
       ],
       "promotion_gate": "Resolve the declared equal-force resonance failures and validate representative derivative workloads."
     },
     {
-      "path": "alea_mcmc::advanced::GaussianSplitHmc",
-      "source": "crates/alea-mcmc/src/advanced.rs",
+      "path": "alkat_mcmc::advanced::GaussianSplitHmc",
+      "source": "crates/alkat-mcmc/src/advanced.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -73,15 +73,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/advanced.rs",
+          "path": "crates/alkat-mcmc/src/advanced.rs",
           "symbol": "exact_gaussian_flow_matches_closed_orbit_and_reverses"
         }
       ],
       "promotion_gate": "Add representative split-model evidence and a release-level capability contract."
     },
     {
-      "path": "alea_mcmc::advanced::SplitForceHmc",
-      "source": "crates/alea-mcmc/src/advanced.rs",
+      "path": "alkat_mcmc::advanced::SplitForceHmc",
+      "source": "crates/alkat-mcmc/src/advanced.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -112,15 +112,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/m10_advanced.rs",
+          "path": "crates/alkat-mcmc/tests/m10_advanced.rs",
           "symbol": "split_force_and_force_gradient_kernels_are_costed_and_stationary"
         }
       ],
       "promotion_gate": "Validate representative split models and total cost beyond analytic fixtures."
     },
     {
-      "path": "alea_mcmc::atlas_sampler::Atlas",
-      "source": "crates/alea-mcmc/src/atlas_sampler.rs",
+      "path": "alkat_mcmc::atlas_sampler::Atlas",
+      "source": "crates/alkat-mcmc/src/atlas_sampler.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -151,19 +151,19 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/atlas_sampler.rs",
+          "path": "crates/alkat-mcmc/src/atlas_sampler.rs",
           "symbol": "delayed_density_ratio_balances_unequal_selection_and_rejection_masses"
         },
         {
-          "path": "crates/alea-mcmc/tests/atlas_sampling.rs",
+          "path": "crates/alkat-mcmc/tests/atlas_sampling.rs",
           "symbol": "full_atlas_exercises_all_branches_with_frozen_geometry_and_bounded_work"
         }
       ],
       "promotion_gate": "Broaden independent nonlinear prefix and descriptive posterior evidence; remain opt-in research."
     },
     {
-      "path": "alea_mcmc::chees::CheesHmc",
-      "source": "crates/alea-mcmc/src/chees.rs",
+      "path": "alkat_mcmc::chees::CheesHmc",
+      "source": "crates/alkat-mcmc/src/chees.rs",
       "guarantee": "exact_target",
       "maturity": "S2",
       "laws": {
@@ -194,14 +194,14 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/chees.rs",
+          "path": "crates/alkat-mcmc/src/chees.rs",
           "symbol": "retained_kernel_randomizes_lengths_without_adaptation_state"
         }
       ]
     },
     {
-      "path": "alea_mcmc::ghmc::DrGhmc",
-      "source": "crates/alea-mcmc/src/ghmc.rs",
+      "path": "alkat_mcmc::ghmc::DrGhmc",
+      "source": "crates/alkat-mcmc/src/ghmc.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -232,15 +232,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/ghmc.rs",
+          "path": "crates/alkat-mcmc/src/ghmc.rs",
           "symbol": "delayed_rejection_scalar_ratio_obeys_pairwise_balance_oracle"
         }
       ],
       "promotion_gate": "Broaden delayed-rejection stationarity, tuning, and total-work validation."
     },
     {
-      "path": "alea_mcmc::ghmc::Ghmc",
-      "source": "crates/alea-mcmc/src/ghmc.rs",
+      "path": "alkat_mcmc::ghmc::Ghmc",
+      "source": "crates/alkat-mcmc/src/ghmc.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -271,15 +271,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/ghmc.rs",
+          "path": "crates/alkat-mcmc/src/ghmc.rs",
           "symbol": "ghmc_numerical_rejection_keeps_negative_refreshed_momentum"
         }
       ],
       "promotion_gate": "Broaden persistent-kernel stationarity, tuning, and held-out efficiency evidence."
     },
     {
-      "path": "alea_mcmc::hmc::Hmc",
-      "source": "crates/alea-mcmc/src/hmc.rs",
+      "path": "alkat_mcmc::hmc::Hmc",
+      "source": "crates/alkat-mcmc/src/hmc.rs",
       "guarantee": "exact_target",
       "maturity": "S2",
       "laws": {
@@ -310,14 +310,14 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/hmc_validation.rs",
+          "path": "crates/alkat-mcmc/tests/hmc_validation.rs",
           "symbol": "full_transitions_match_independent_scalar_reference"
         }
       ]
     },
     {
-      "path": "alea_mcmc::mams::ApproximateMclmc",
-      "source": "crates/alea-mcmc/src/mams.rs",
+      "path": "alkat_mcmc::mams::ApproximateMclmc",
+      "source": "crates/alkat-mcmc/src/mams.rs",
       "guarantee": "approximate_target",
       "maturity": "S1",
       "laws": {
@@ -348,15 +348,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/mams.rs",
+          "path": "crates/alkat-mcmc/src/mams.rs",
           "symbol": "unadjusted_kernel_requires_and_reports_approximate_marker"
         }
       ],
       "promotion_gate": "Retain explicit approximate-target segregation and add broad finite-step bias characterization."
     },
     {
-      "path": "alea_mcmc::mams::Mams",
-      "source": "crates/alea-mcmc/src/mams.rs",
+      "path": "alkat_mcmc::mams::Mams",
+      "source": "crates/alkat-mcmc/src/mams.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -387,15 +387,15 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/mams.rs",
+          "path": "crates/alkat-mcmc/src/mams.rs",
           "symbol": "mams_recovers_standard_gaussian_first_two_moments"
         }
       ],
       "promotion_gate": "Broaden diagnostics, tuning, and held-out efficiency beyond the present identity-mass fixtures."
     },
     {
-      "path": "alea_mcmc::nuts::Nuts",
-      "source": "crates/alea-mcmc/src/nuts.rs",
+      "path": "alkat_mcmc::nuts::Nuts",
+      "source": "crates/alkat-mcmc/src/nuts.rs",
       "guarantee": "exact_target",
       "maturity": "S2",
       "laws": {
@@ -426,30 +426,30 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/nuts/tests.rs",
+          "path": "crates/alkat-mcmc/src/nuts/tests.rs",
           "symbol": "iterative_carries_match_independent_recursive_scalar_oracle"
         },
         {
-          "path": "crates/alea-mcmc/src/nuts/tests.rs",
+          "path": "crates/alkat-mcmc/src/nuts/tests.rs",
           "symbol": "trajectory_jitter_is_a_fixed_step_mixture_with_identical_conditional_rng"
         },
         {
-          "path": "crates/alea-mcmc/src/nuts/turning.rs",
+          "path": "crates/alkat-mcmc/src/nuts/turning.rs",
           "symbol": "position_turning_uses_canonical_momentum_under_dense_whitening"
         },
         {
-          "path": "crates/alea-mcmc/src/nuts/weight.rs",
+          "path": "crates/alkat-mcmc/src/nuts/weight.rs",
           "symbol": "linear_and_logarithmic_weights_preserve_extreme_multiplicities"
         },
         {
-          "path": "crates/alea-mcmc/tests/nuts_sampling.rs",
+          "path": "crates/alkat-mcmc/tests/nuts_sampling.rs",
           "symbol": "four_targets_match_executed_stan_blackjax_and_nuts_rs"
         }
       ]
     },
     {
-      "path": "alea_mcmc::riemannian::ExactnessPendingRmhmc",
-      "source": "crates/alea-mcmc/src/riemannian.rs",
+      "path": "alkat_mcmc::riemannian::ExactnessPendingRmhmc",
+      "source": "crates/alkat-mcmc/src/riemannian.rs",
       "guarantee": "exactness_pending",
       "maturity": "S1",
       "laws": {
@@ -480,39 +480,39 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "finite_newton_termination_does_not_supply_a_unit_volume_contract"
         },
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "full_reverse_replay_detects_corrupted_intermediate_half_momentum"
         },
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "generalized_leapfrog_signed_reversal_and_volume"
         },
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "multiple_implicit_roots_are_valid_but_do_not_define_one_selected_map"
         },
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "singular_newton_system_rejects_without_publishing"
         },
         {
-          "path": "crates/alea-mcmc/src/riemannian.rs",
+          "path": "crates/alkat-mcmc/src/riemannian.rs",
           "symbol": "solver_tolerance_ladder_matches_independent_decimal_maps_and_failures"
         },
         {
-          "path": "crates/alea-mcmc/tests/rmhmc_newton.rs",
+          "path": "crates/alkat-mcmc/tests/rmhmc_newton.rs",
           "symbol": "tight_newton_and_full_replay_charge_work_and_keep_live_cache_coherent"
         }
       ],
       "promotion_gate": "Enforce reverse support per proposal or derive another correction, then validate the implemented map adversarially."
     },
     {
-      "path": "alea_mcmc::rwmh::Rwmh",
-      "source": "crates/alea-mcmc/src/rwmh.rs",
+      "path": "alkat_mcmc::rwmh::Rwmh",
+      "source": "crates/alkat-mcmc/src/rwmh.rs",
       "guarantee": "exact_target",
       "maturity": "S2",
       "laws": {
@@ -543,14 +543,14 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/rwmh.rs",
+          "path": "crates/alkat-mcmc/tests/rwmh.rs",
           "symbol": "gaussian_moments_for_all_proposal_covariances"
         }
       ]
     },
     {
-      "path": "alea_mcmc::walnuts::Walnuts",
-      "source": "crates/alea-mcmc/src/walnuts.rs",
+      "path": "alkat_mcmc::walnuts::Walnuts",
+      "source": "crates/alkat-mcmc/src/walnuts.rs",
       "guarantee": "exact_target",
       "maturity": "S1",
       "laws": {
@@ -581,7 +581,7 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/src/walnuts/tests.rs",
+          "path": "crates/alkat-mcmc/src/walnuts/tests.rs",
           "symbol": "randomized_two_point_distribution_has_the_published_support_and_ratio"
         }
       ],
@@ -590,7 +590,7 @@
   ],
   "proposals": [
     {
-      "path": "alea_mcmc::batch::BatchedLeapfrog::advance",
+      "path": "alkat_mcmc::batch::BatchedLeapfrog::advance",
       "guarantee": "proposal_only",
       "laws": {
         "refresh": {
@@ -620,13 +620,13 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/m10_advanced.rs",
+          "path": "crates/alkat-mcmc/tests/m10_advanced.rs",
           "symbol": "explicit_layout_adapter_and_batched_fsm_match_and_reverse"
         }
       ]
     },
     {
-      "path": "alea_mcmc::hamiltonian::Phase::step",
+      "path": "alkat_mcmc::hamiltonian::Phase::step",
       "guarantee": "proposal_only",
       "laws": {
         "refresh": {
@@ -656,13 +656,13 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
     },
     {
-      "path": "alea_mcmc::hamiltonian::Phase::step_with",
+      "path": "alkat_mcmc::hamiltonian::Phase::step_with",
       "guarantee": "proposal_only",
       "laws": {
         "refresh": {
@@ -692,13 +692,13 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
     },
     {
-      "path": "alea_mcmc::integrator::Leapfrog",
+      "path": "alkat_mcmc::integrator::Leapfrog",
       "guarantee": "proposal_only",
       "laws": {
         "refresh": {
@@ -728,13 +728,13 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
     },
     {
-      "path": "alea_mcmc::integrator::TwoStage",
+      "path": "alkat_mcmc::integrator::TwoStage",
       "guarantee": "proposal_only",
       "laws": {
         "refresh": {
@@ -764,7 +764,7 @@
       },
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
@@ -775,7 +775,7 @@
       "law": "This feature changes cold geometry fitting or constant-metric arithmetic, not refresh, support, complete-macrostep selection or correction; every source MarkovChain must appear in the default inventory.",
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
@@ -784,7 +784,7 @@
       "law": "This feature changes cold geometry fitting or constant-metric arithmetic, not refresh, support, complete-macrostep selection or correction; every source MarkovChain must appear in the default inventory.",
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
@@ -793,7 +793,7 @@
       "law": "This feature changes cold geometry fitting or constant-metric arithmetic, not refresh, support, complete-macrostep selection or correction; every source MarkovChain must appear in the default inventory.",
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
@@ -802,7 +802,7 @@
       "law": "Ordered scalar-equivalent turning and metric arithmetic preserve the same complete transition and correction; no feature-only MarkovChain is permitted.",
       "evidence": [
         {
-          "path": "crates/alea-mcmc/tests/integrators.rs",
+          "path": "crates/alkat-mcmc/tests/integrators.rs",
           "symbol": "complete_macrosteps_match_scalar_oracle_reverse_and_count_gradients"
         }
       ]
@@ -811,11 +811,11 @@
       "law": "Optional operation-boundary instrumentation leaves transition selection, refresh, correction and RNG consumption unchanged. Subscriber callbacks are application-owned; timing-driven stopping is outside fixed-work equivalence. No feature-only MarkovChain is introduced.",
       "evidence": [
         {
-          "path": "crates/alea-runtime/tests/tracing.rs",
+          "path": "crates/alkat-runtime/tests/tracing.rs",
           "symbol": "scoped_subscribers_follow_reused_pools_and_preserve_draws_rng_and_checkpoint_bytes"
         },
         {
-          "path": "crates/alea-runtime/tests/tracing.rs",
+          "path": "crates/alkat-runtime/tests/tracing.rs",
           "symbol": "traced_checkpoint_restart_keeps_the_uninterrupted_numerical_stream"
         }
       ]

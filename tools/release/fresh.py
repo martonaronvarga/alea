@@ -17,12 +17,12 @@ def main():
     parser.add_argument("--output", type=Path, help="new workflow output directory; default is temporary")
     args = parser.parse_args()
     source = args.source.resolve()
-    with tempfile.TemporaryDirectory(prefix="alea-fresh-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="alkat-fresh-") as temporary:
         project = Path(temporary)
         (project / "src").mkdir()
         dependencies = "\n".join(
             f'{name} = {{ path = {json.dumps(str(source / "crates" / name))} }}'
-            for name in ("alea",)
+            for name in ("alkat",)
         )
         if args.workflow:
             dependencies += '\nserde_json = "1"\ntokio-util = { version = "0.7", features = ["rt"] }'
@@ -33,7 +33,7 @@ def main():
                 for p in sorted((source / "crates").iterdir()) if (p / "Cargo.toml").is_file()
             ) + "\n"
         (project / "Cargo.toml").write_text(
-            '[package]\nname = "alea-fresh-example"\nversion = "0.0.0"\n'
+            '[package]\nname = "alkat-fresh-example"\nversion = "0.0.0"\n'
             'edition = "2024"\nrust-version = "1.95"\npublish = false\n'
             '[workspace]\n[dependencies]\n' + dependencies + "\n" + patches
         )

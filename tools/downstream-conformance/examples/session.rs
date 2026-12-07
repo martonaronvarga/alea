@@ -1,6 +1,6 @@
 //! One session API for native models, bounded output and cancelled/resumed NUTS.
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::{
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::{
     ensemble::Execution,
     session::SessionBuilder,
     session::{
@@ -8,7 +8,7 @@ use alea::{
         storage::{DrawReader, DurableSink, Observer},
     },
 };
-use alea::{
+use alkat::{
     model::{
         ModelError,
         assembly::{AssemblyError, ModelBuilder, NativeModel},
@@ -28,7 +28,7 @@ fn model() -> NativeModel {
     b.compile().unwrap()
 }
 fn factory(
-    _: alea::output::ChainId,
+    _: alkat::output::ChainId,
 ) -> Result<impl LogDensityGradient<Error = ModelError<AssemblyError>>, ModelError<AssemblyError>> {
     model().into_target()
 }
@@ -68,7 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let partial = session.run(
         factory,
         Execution::Sequential,
-        &Observer(|d: &alea::session::OwnedDraw| {
+        &Observer(|d: &alkat::session::OwnedDraw| {
             if d.index == 31 {
                 cancel.cancel();
             }
@@ -87,9 +87,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .restart(vec![cp])
         .collect(false)
         .build()?;
-    let sink = DurableSink::create_new(output.join("draws.alea"), resumed.provenance(), 1_000_000)?;
+    let sink =
+        DurableSink::create_new(output.join("draws.alkat"), resumed.provenance(), 1_000_000)?;
     let result = resumed.run(factory, Execution::Sequential, &sink)?;
-    let mut reader = DrawReader::new(File::open(output.join("draws.alea"))?, 65_536)?;
+    let mut reader = DrawReader::new(File::open(output.join("draws.alkat"))?, 65_536)?;
     let mut count = 0;
     while reader.next_draw()?.is_some() {
         count += 1;

@@ -27,4 +27,4 @@ and optimizer-chart score using the CPU objective before accepting a fit.
 
 Use separate cold and warm timings. Record setup and upload costs, transfer
 of starting points and terminal values, device work and independent host
-checks. See the [generated kernel adapter](../../crates/alea-distributions/src/modeling/gaussian_lpa/generated.rs).
+checks. See the [generated kernel adapter](../../crates/alkat-distributions/src/modeling/gaussian_lpa/generated.rs).

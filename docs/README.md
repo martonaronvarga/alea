@@ -1,8 +1,8 @@
-# Alea user guide
+# Alkat user guide
 
-Alea lets you evaluate probability distributions, describe statistical models in
+Alkat lets you evaluate probability distributions, describe statistical models in
 Rust, optimize likelihoods and posterior modes, and draw posterior samples.
-You choose the model, estimation method, and initial values. Alea provides
+You choose the model, estimation method, and initial values. Alkat provides
 parameter transformations, derivatives, optimization, sampling, and result storage.
 
 If this is your first visit, follow [Your first model](getting-started.md). It
@@ -10,7 +10,7 @@ fits a normal mean to four observations and explains each part of the program.
 
 | I want to… | Read |
 |---|---|
-| Install Alea or select a numerical backend | [Installation](installation.md) |
+| Install Alkat or select a numerical backend | [Installation](installation.md) |
 | Run a complete example | [Your first model](getting-started.md) |
 | Declare parameters, priors, and likelihoods | [Models and constraints](modeling.md) |
 | Optimize a likelihood or posterior mode | [Point estimation](modeling.md#maximum-likelihood-and-posterior-modes) |
@@ -44,18 +44,18 @@ parameter values. A **session** runs one or more chains,
 discards warmup, and collects or streams the draws. **Diagnostics** help you judge
 whether those draws are useful for the quantities you want to estimate.
 
-For a constrained parameter, such as a positive scale, Alea samples an
+For a constrained parameter, such as a positive scale, Alkat samples an
 unconstrained coordinate and transforms it back to the parameter's natural units.
 This distinction matters when interpreting stored draws and diagnostic labels.
 The [modeling guide](modeling.md) shows both representations.
 
 ## Where to look next
 
-The `alea` crate documentation describes individual types and methods. To build it from
+The `alkat` crate documentation describes individual types and methods. To build it from
 a checkout:
 
 ```sh
-cargo doc --manifest-path crates/Cargo.toml -p alea --features distributions --open
+cargo doc --manifest-path crates/Cargo.toml -p alkat --features distributions --open
 ```
 
 [Compatibility and supported platforms](releases.md) explains versioning, compiler

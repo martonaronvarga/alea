@@ -1,5 +1,5 @@
-use alea::target::LogDensityGradient;
-use alea_downstream_conformance::modeling::{Observation, hierarchy, hierarchy_counts};
+use alkat::target::LogDensityGradient;
+use alkat_downstream_conformance::modeling::{Observation, hierarchy, hierarchy_counts};
 
 fn expanded(groups: &[(usize, usize); 2]) -> Vec<Observation> {
     groups

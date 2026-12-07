@@ -1,5 +1,5 @@
 //! Emits one standalone hierarchy qualification bundle; no files are overwritten.
-use alea_downstream_conformance::gaussian_hierarchy::report;
+use alkat_downstream_conformance::gaussian_hierarchy::report;
 use std::{error::Error, io::Write};
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);

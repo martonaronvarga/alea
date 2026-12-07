@@ -1,5 +1,5 @@
-use alea::model::assembly::{ModelBuilder, Real, Simplex, VectorParameter};
-use alea::transform::Transform;
+use alkat::model::assembly::{ModelBuilder, Real, Simplex, VectorParameter};
+use alkat::transform::Transform;
 fn requires_simplex(_: VectorParameter<Simplex>) {}
 fn main() {
     let mut builder = ModelBuilder::new();

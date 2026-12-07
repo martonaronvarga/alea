@@ -1,6 +1,6 @@
 # Weighted Gaussian latent profile analysis
 
-Alea supports Gaussian mixtures for four indicators and one to eight
+Alkat supports Gaussian mixtures for four indicators and one to eight
 profiles. `GaussianLpaSpec` selects equal or varying diagonal or full
 covariance. The likelihood integrates out unobserved coordinates using the
 appropriate Gaussian marginal. An entirely unobserved row has no likelihood
@@ -34,8 +34,8 @@ full covariance path can pool scatter and use a direct conditional fallback
 where needed. `squarem_step` offers safeguarded extrapolation. Applications
 choose initialization, stopping and any subsequent refinement.
 
-See the [likelihood and data API](../crates/alea-distributions/src/modeling/gaussian_lpa.rs)
-and [EM implementation](../crates/alea-distributions/src/modeling/gaussian_lpa/em.rs).
+See the [likelihood and data API](../crates/alkat-distributions/src/modeling/gaussian_lpa.rs)
+and [EM implementation](../crates/alkat-distributions/src/modeling/gaussian_lpa/em.rs).
 
 ### EM moments and numerical checks
 
@@ -68,8 +68,8 @@ Check covariance support and parameter ordering before interpreting fitted
 parameters. For full covariance, marginal observations can fail to identify
 particular covariance entries. A successful likelihood evaluation also leaves
 questions of local optimality and mixture identifiability to the caller.
-See [fitted evaluations](../crates/alea-distributions/src/modeling/gaussian_lpa/fitted.rs)
-and [information calculations](../crates/alea-distributions/src/modeling/gaussian_lpa/information.rs).
+See [fitted evaluations](../crates/alkat-distributions/src/modeling/gaussian_lpa/fitted.rs)
+and [information calculations](../crates/alkat-distributions/src/modeling/gaussian_lpa/information.rs).
 
 ## Numerical and performance checks
 
@@ -80,6 +80,6 @@ arithmetic change and shared starting points to compare optimizer behavior.
 For performance, distinguish preparation, repeated evaluation and total fit
 cost, and compare the same work and numerical contracts.
 
-- [Likelihood and score tests](../crates/alea-distributions/tests/gaussian_lpa.rs)
-- [EM tests](../crates/alea-distributions/tests/gaussian_lpa_em.rs)
+- [Likelihood and score tests](../crates/alkat-distributions/tests/gaussian_lpa.rs)
+- [EM tests](../crates/alkat-distributions/tests/gaussian_lpa_em.rs)
 - [Generated kernels and independent numerical oracles](../tools/lpa-gpu/README.md)

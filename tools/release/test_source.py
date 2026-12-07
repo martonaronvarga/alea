@@ -20,7 +20,7 @@ class SourceTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
-        for name in ("crates/alea-core/src/lib.rs", ".agent/secret", "tools/release/file.py"):
+        for name in ("crates/alkat-core/src/lib.rs", ".agent/secret", "tools/release/file.py"):
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(name)
@@ -31,10 +31,10 @@ class SourceTests(unittest.TestCase):
         with tarfile.open(one) as tar:
             names = tar.getnames()
             self.assertFalse(any(".agent" in n for n in names))
-            manifest = json.load(tar.extractfile("alea/SOURCE-MANIFEST.json"))
-            self.assertEqual(set(names), {"alea/" + e["path"] for e in manifest["files"]} | {"alea/SOURCE-MANIFEST.json"})
+            manifest = json.load(tar.extractfile("alkat/SOURCE-MANIFEST.json"))
+            self.assertEqual(set(names), {"alkat/" + e["path"] for e in manifest["files"]} | {"alkat/SOURCE-MANIFEST.json"})
             for entry in manifest["files"]:
-                self.assertEqual(entry["sha256"], hashlib.sha256(tar.extractfile("alea/" + entry["path"]).read()).hexdigest())
+                self.assertEqual(entry["sha256"], hashlib.sha256(tar.extractfile("alkat/" + entry["path"]).read()).hexdigest())
         with self.assertRaises(FileExistsError):
             archive(self.root, one)
         self.assertEqual(verify_archive(one), 2)
@@ -44,13 +44,14 @@ class SourceTests(unittest.TestCase):
                     "research/calculation.rs", "archive/old.rs", "data/observations.csv",
                     "docs/benchmarks/report.json", "docs/settled-plan.md",
                     "tools/stan-reference/probe.cpp", "tools/release/observe.py",
-                    "tools/release/examples/probe.rs", "crates/alea/design.md",
-                    "crates/alea/tests/data/private.csv",
-                    "crates/alea-cli/src/bin/bench.rs", "crates/alea-mcmc/examples/hard_nuts.rs",
+                    "tools/release/examples/probe.rs", "crates/alkat/design.md",
+                    "crates/alkat/tests/data/private.csv",
+                    "crates/alkat-cli/src/bin/bench.rs", "crates/alkat-mcmc/examples/hard_nuts.rs",
                     "tools/native-benchmark/stan/linear", "tools/native-benchmark/results/raw.json",
                     "tools/native-benchmark/scripts/private.json", "tools/wiener-validation/failures.jsonl",
                     "tools/wiener-modeling/data/empirical.csv",
-                    "tools/lpa-gpu/generated-server", "tools/lpa-gpu/timings.json"]
+                    "tools/lpa-gpu/generated-server", "tools/lpa-gpu/timings.json",
+                    ".github/social-preview.png"]
         for name in excluded:
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +59,8 @@ class SourceTests(unittest.TestCase):
         self.assertFalse(set(excluded) & {p.relative_to(self.root).as_posix() for p in source_files(self.root)})
 
     def test_verification_source_and_locks_ship_without_generated_artifacts(self):
-        included = ['docs/native-model-performance.md','docs/kernel-optimization.md',
+        included = ['.github/logo.svg',
+                    'docs/native-model-performance.md','docs/kernel-optimization.md',
                     'docs/lpa-optimization.md','tools/lpa-gpu/README.md',
                     'tools/lpa-gpu/lpa_diagonal.fut','tools/lpa-gpu/build.sh',
                     'tools/bench-features.sh',
@@ -118,7 +120,7 @@ class SourceTests(unittest.TestCase):
         verify_archive(output)
         with tarfile.open(output) as tar:
             tar.extractall(self.root, filter='data')
-        unpacked = self.root / 'alea'
+        unpacked = self.root / 'alkat'
         restored = unpacked / 'tools/bench-features.sh'
         self.assertFalse((unpacked / '.git').exists())
         self.assertIn(restored, source_files(unpacked))
@@ -169,10 +171,10 @@ class SourceTests(unittest.TestCase):
         output = self.root/'broken.tar.gz'
         with self.assertRaisesRegex(ValueError,'omitted files'): archive(self.root,output)
         self.assertFalse(output.exists())
-        doc.write_text('[source](../crates/alea-core/src/lib.rs)')
+        doc.write_text('[source](../crates/alkat-core/src/lib.rs)')
         archive(self.root,output)
         with tarfile.open(output) as tar: tar.extractall(self.root,filter='data')
-        unpacked = self.root/'alea'
+        unpacked = self.root/'alkat'
         paths = source_files(unpacked)
         check_source_links({p.relative_to(unpacked).as_posix(): p.read_bytes() for p in paths})
 
@@ -189,7 +191,7 @@ class SourceTests(unittest.TestCase):
 
     def test_source_content_changes_digest(self):
         before = archive(self.root, self.root / "one.tar.gz")
-        (self.root / "crates/alea-core/src/lib.rs").write_text("changed")
+        (self.root / "crates/alkat-core/src/lib.rs").write_text("changed")
         self.assertNotEqual(before, archive(self.root, self.root / "two.tar.gz"))
 
     def test_unpacked_source_reproduces_archive_without_git(self):
@@ -197,10 +199,10 @@ class SourceTests(unittest.TestCase):
         digest = archive(self.root, original)
         with tarfile.open(original) as tar:
             tar.extractall(self.root, filter="data")
-        self.assertEqual(digest, archive(self.root / "alea", self.root / "reproduced.tar.gz"))
-        (self.root / "alea/crates/alea-core/src/lib.rs").write_text("tampered")
+        self.assertEqual(digest, archive(self.root / "alkat", self.root / "reproduced.tar.gz"))
+        (self.root / "alkat/crates/alkat-core/src/lib.rs").write_text("tampered")
         with self.assertRaisesRegex(ValueError, "differs"):
-            archive(self.root / "alea", self.root / "tampered.tar.gz")
+            archive(self.root / "alkat", self.root / "tampered.tar.gz")
 
     def test_manifest_cannot_override_agent_state_exclusion(self):
         (self.root / "SOURCE-MANIFEST.json").write_text(json.dumps({
@@ -219,7 +221,7 @@ class SourceTests(unittest.TestCase):
     def test_unlisted_and_traversal_members_are_rejected(self):
         original = self.root / "original.tar.gz"
         archive(self.root, original)
-        for name in ("alea/extra", "alea/../escape"):
+        for name in ("alkat/extra", "alkat/../escape"):
             changed = self.root / "changed.tar.gz"
             with tarfile.open(original) as source, tarfile.open(changed, "w:gz") as target:
                 for member in source.getmembers():
@@ -239,11 +241,11 @@ class SourceTests(unittest.TestCase):
         digest = self.root / "digest"
         digest.write_text("test artifact digest\n")
         subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(key),
-                        "-n", "alea-source-v1", str(digest)], check=True)
+                        "-n", "alkat-source-v1", str(digest)], check=True)
         def verify():
             with digest.open("rb") as stream:
                 return subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(allowed),
-                                       "-I", "test@example.invalid", "-n", "alea-source-v1", "-s",
+                                       "-I", "test@example.invalid", "-n", "alkat-source-v1", "-s",
                                        str(digest) + ".sig"], stdin=stream, capture_output=True).returncode
         self.assertEqual(verify(), 0)
         digest.write_text("changed digest\n")

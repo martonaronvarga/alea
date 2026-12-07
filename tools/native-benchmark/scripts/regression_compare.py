@@ -93,7 +93,7 @@ def run(args):
     baseline = json.loads(origin.read_text())
     if 'source_archive_sha256' in baseline:
         verify(origin.parent, baseline)
-        binary = 'bin/alea'
+        binary = 'bin/alkat'
     else:
         report(origin.parent)
         binary = 'bin/after'
@@ -118,7 +118,11 @@ def run(args):
         rustc=command_output(['rustc','-vV']),rustflags=os.environ.get('RUSTFLAGS'),
         policy='alternating saved native executables; internal full value/gradient timer; explicit score policy and tolerance-checked densities; no sampler change',
         files={str(p.relative_to(out)):sha(p) for p in files}))
-    os.sched_setaffinity(0,{args.cpu}); env={**os.environ,**THREADS,'ALEA_BENCH_EVALUATIONS':str(args.evaluations)}
+    os.sched_setaffinity(0,{args.cpu})
+    # Saved executables can predate the current environment-variable names.
+    evaluations = str(args.evaluations)
+    env = {**os.environ, **THREADS,
+           'ALKAT_BENCH_EVALUATIONS': evaluations, 'ALEA_BENCH_EVALUATIONS': evaluations}
     with (out/'records.jsonl').open('x') as journal:
         for rep in range(args.reps):
             for case in args.cases:
@@ -152,7 +156,10 @@ def sample(args):
         for rep, case in ((r,c) for r in range(args.reps) for c in args.cases):
             for engine in (('before','after') if rep%2 == 0 else ('after','before')):
                 folder=out/f'{case}-{rep}-{engine}'
-                env={**os.environ,**THREADS,'ALEA_BENCH_CHAINS':'4','ALEA_BENCH_CSV':str(folder/'draws.csv')}
+                csv = str(folder/'draws.csv')
+                env = {**os.environ, **THREADS,
+                       'ALKAT_BENCH_CHAINS': '4', 'ALEA_BENCH_CHAINS': '4',
+                       'ALKAT_BENCH_CSV': csv, 'ALEA_BENCH_CSV': csv}
                 row=child([parent/'bin'/engine,CASES[case],parent/'data'/f'{case}.txt'],folder,env)
                 row.update(case=case,rep=rep,engine=engine,phase='sampling',folder=str(folder.relative_to(out)))
                 try:

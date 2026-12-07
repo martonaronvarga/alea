@@ -1,12 +1,12 @@
 # Third-party notices
 
-Alea's package license covers only Alea-owned work. Upstream code, adapted test
+Alkat's package license covers only Alkat-owned work. Upstream code, adapted test
 fixtures, datasets and external implementations retain their own terms. Listing
 an upstream project here is repository-wide attribution; it does not mean that
-every Alea package bundles or links that project.
+every Alkat package bundles or links that project.
 
-The default production closure of alea-core/math/mcmc/runtime/autodiff/smc excludes
-cubature. The alea-ffi/distributions/cli package trees use GPL-3.0-or-later as
+The default production closure of alkat-core/math/mcmc/runtime/autodiff/smc excludes
+cubature. The alkat-ffi/distributions/cli package trees use GPL-3.0-or-later as
 combined distributions; cubature itself retains GPL-2.0-or-later. Development,
 profiling and optional backend closures need their own dependency notices.
 
@@ -14,7 +14,7 @@ profiling and optional backend closures need their own dependency notices.
 
 Source: https://github.com/stevengj/cubature
 Pinned revision: 4ba70a7d595a00cfb15b02763013e0088013adb7
-Files: alea-ffi/vendor/cubature; local matching C fragments in cubature_patch.rs
+Files: alkat-ffi/vendor/cubature; local matching C fragments in cubature_patch.rs
 and the allocation-failure harness. The build applies checked local safety patches;
 the generated source retains the original upstream notice.
 License: GPL-2.0-or-later. Original notice follows; the complete GPL text accompanies
@@ -50,7 +50,7 @@ GPL, v2 or later), copyright &copy; 1996-2000 Brian Gough.
 
 ## Stan Math (adapted Wiener test fixtures)
 
-The fixtures identified as adapted from Stan in alea-distributions/src/wiener/tests.rs
+The fixtures identified as adapted from Stan in alkat-distributions/src/wiener/tests.rs
 retain the following BSD-3-Clause notice. Preserved Wiener experiments in archive/
 also identify Stan comparisons/adaptations. The numerical implementations and
 reference comparisons are not claims of upstream endorsement.
@@ -100,7 +100,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 Source: https://github.com/pymc-devs/nuts-rs
 Scope: independently fetched reference implementations and benchmark/reference
 fixtures. The retained upstream license is reproduced below; this notice does not
-claim that nuts-rs is a production dependency of Alea's inference crates.
+claim that nuts-rs is a production dependency of Alkat's inference crates.
 
 MIT License
 
@@ -165,21 +165,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Registry dependencies, compiler components, Stan, JAX/BlackJAX, Enzyme, OpenBLAS and
 other optional tools retain their upstream licenses. Dependency source fetched by
-Cargo/Nix includes those notices; it is not relicensed by the Alea manifest. Binary
+Cargo/Nix includes those notices; it is not relicensed by the Alkat manifest. Binary
 distributors must supply notices/source required by the actual linked closure.
 In particular, the development-only pprof flamegraph path includes CDDL-1.0 inferno;
-prepared Alea releases do not ship those profiling executables.
+prepared Alkat releases do not ship those profiling executables.
 
 Historical benchmark archives preserve their measured source bytes and metadata,
 including earlier manifests without license fields. They are not retroactively
-changed. This notice supplies the applicable current Alea grant and upstream
+changed. This notice supplies the applicable current Alkat grant and upstream
 attributions without rewriting those historical artifacts.
 
 ## ATLAS and PSIS references
 
 The full ATLAS workflow and proposal-density review consult Chirag Modi's
 AtlasSampler at a03c0608984a7720102230ffc19465af8868160b (MIT),
-https://github.com/modichirag/AtlasSampler, and arXiv:2410.21587v1. Alea uses
+https://github.com/modichirag/AtlasSampler, and arXiv:2410.21587v1. Alkat uses
 the paper's Appendix E.2 density equation, deterministic HVP curvature, bounded
 work and typed errors; it does not claim byte-for-byte Python equivalence.
 

@@ -8,13 +8,13 @@ relationship between momentum and velocity:
 - Velocity is `M⁻¹ p`.
 - Kinetic energy is `pᵀ M⁻¹ p / 2`.
 
-Confusing mass with inverse mass changes the dynamics. Alea uses distinct type
+Confusing mass with inverse mass changes the dynamics. Alkat uses distinct type
 names for the two representations.
 
 ## Diagonal mass
 
 ```rust
-use alea::math::{
+use alkat::math::{
     buffer::OwnedBuffer,
     metric::{DiagonalMetric, EuclideanMetric},
 };
@@ -42,7 +42,7 @@ finite masses and does not silently clamp invalid entries.
 matrix is stored in **column-major** order, with zeros above the diagonal:
 
 ```rust
-use alea::math::{
+use alkat::math::{
     buffer::OwnedBuffer,
     metric::{CholeskyFactor, DenseMetric, EuclideanMetric},
 };

@@ -1,5 +1,5 @@
 //! External facade consumer: one model, explicit statistical views.
-use alea::{
+use alkat::{
     distributions::modeling::{normal, normal_observation},
     model::assembly::{AssemblyError, ModelBuilder},
     target::LogDensityGradient,
@@ -48,8 +48,8 @@ fn a_single_owned_model_supports_likelihood_and_posterior_evaluation() -> Result
     Ok(())
 }
 
-fn registered_laws_model() -> alea::model::assembly::NativeModel {
-    use alea::{
+fn registered_laws_model() -> alkat::model::assembly::NativeModel {
+    use alkat::{
         distributions::modeling::{
             bernoulli_logit_region_observations, normal_region_observations,
             poisson_log_region_observations,
@@ -108,7 +108,7 @@ fn registered_laws_model() -> alea::model::assembly::NativeModel {
 
 #[test]
 fn selected_registered_laws_have_native_curvature_across_model_calls_and_charts() {
-    use alea::{
+    use alkat::{
         capability::{PotentialHessianVector, evaluate_hvp},
         model::assembly::{CurvatureRoute, DerivativeOrder, SourceMode, SourceRequest},
     };
@@ -209,7 +209,7 @@ fn selected_registered_laws_have_native_curvature_across_model_calls_and_charts(
 
 #[test]
 fn first_order_regions_and_nonlinear_vector_charts_report_missing_native_routes() {
-    use alea::{
+    use alkat::{
         model::{
             assembly::Simplex,
             tensor::{BlockRules, BlockType, ElementType, Shape},
@@ -287,7 +287,7 @@ fn first_order_regions_and_nonlinear_vector_charts_report_missing_native_routes(
 
 #[test]
 fn native_curvature_uses_original_scalar_seeds_and_recovers_after_nonfinite_direction() {
-    use alea::capability::PotentialHessianVector;
+    use alkat::capability::PotentialHessianVector;
 
     let mut b = ModelBuilder::new();
     let q = b.real("q").unwrap().expr();
@@ -311,7 +311,7 @@ fn native_curvature_uses_original_scalar_seeds_and_recovers_after_nonfinite_dire
 
 #[test]
 fn rewrapping_a_resolved_model_checks_the_new_chart_and_differentiates_bounds() {
-    use alea::{
+    use alkat::{
         capability::PotentialHessianVector,
         model::{ComposedObjective, ModelError},
         target::EvaluationError,

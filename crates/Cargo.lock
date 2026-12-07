@@ -40,26 +40,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea"
+name = "aligned-vec"
+version = "0.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b"
+dependencies = [
+ "equator 0.4.2",
+]
+
+[[package]]
+name = "alkat"
 version = "0.1.1"
 dependencies = [
- "alea-autodiff",
- "alea-core",
- "alea-distributions",
- "alea-math",
- "alea-mcmc",
- "alea-runtime",
+ "alkat-autodiff",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
+ "alkat-mcmc",
+ "alkat-runtime",
  "rand 0.10.1",
 ]
 
 [[package]]
-name = "alea-autodiff"
+name = "alkat-autodiff"
 version = "0.1.1"
 dependencies = [
- "alea",
- "alea-core",
- "alea-distributions",
- "alea-math",
+ "alkat",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
  "allocation-counter",
  "criterion",
  "sha2",
@@ -68,25 +77,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-cli"
+name = "alkat-cli"
 version = "0.1.1"
 dependencies = [
- "alea-autodiff",
- "alea-core",
- "alea-distributions",
- "alea-math",
- "alea-mcmc",
- "alea-runtime",
+ "alkat-autodiff",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
+ "alkat-mcmc",
+ "alkat-runtime",
  "rand 0.10.1",
 ]
 
 [[package]]
-name = "alea-core"
+name = "alkat-core"
 version = "0.1.1"
 dependencies = [
- "alea",
- "alea-distributions",
- "alea-math",
+ "alkat",
+ "alkat-distributions",
+ "alkat-math",
  "allocation-counter",
  "criterion",
  "proptest",
@@ -97,12 +106,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-distributions"
+name = "alkat-distributions"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-ffi",
- "alea-math",
+ "alkat-core",
+ "alkat-ffi",
+ "alkat-math",
  "allocation-counter",
  "approx",
  "criterion",
@@ -119,7 +128,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-ffi"
+name = "alkat-ffi"
 version = "0.1.1"
 dependencies = [
  "allocation-counter",
@@ -130,11 +139,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-math"
+name = "alkat-math"
 version = "0.1.1"
 dependencies = [
- "alea",
  "aligned-vec",
+ "alkat",
  "allocation-counter",
  "cblas",
  "cc",
@@ -150,13 +159,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-mcmc"
+name = "alkat-mcmc"
 version = "0.1.1"
 dependencies = [
- "alea",
- "alea-core",
- "alea-distributions",
- "alea-math",
+ "alkat",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
  "allocation-counter",
  "criterion",
  "proptest",
@@ -168,13 +177,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-runtime"
+name = "alkat-runtime"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-distributions",
- "alea-math",
- "alea-mcmc",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
+ "alkat-mcmc",
  "allocation-counter",
  "arc-swap",
  "chacha20",
@@ -193,19 +202,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-smc"
+name = "alkat-smc"
 version = "0.1.1"
 dependencies = [
  "rand 0.10.1",
-]
-
-[[package]]
-name = "aligned-vec"
-version = "0.6.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b"
-dependencies = [
- "equator 0.4.2",
 ]
 
 [[package]]

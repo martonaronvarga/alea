@@ -34,7 +34,7 @@ def cases(suite):
 
 def construction_scope(stderr):
     scopes = [line.split(' ', 1)[1] for line in stderr.splitlines()
-              if line.startswith('ALEA_CPU_PLAN_BUILD_SCOPE ')]
+              if line.startswith('ALKAT_CPU_PLAN_BUILD_SCOPE ')]
     if not scopes:
         return None  # Historical receipts/reports remain byte-for-byte unchanged.
     if scopes != ['shared-prepared-data-v2']:
@@ -46,14 +46,14 @@ def receipts(stderr, suite):
     result = {}
     begun = set()
     for line in stderr.splitlines():
-        if line.startswith('ALEA_CPU_PLAN_BEGIN '):
+        if line.startswith('ALKAT_CPU_PLAN_BEGIN '):
             _, family, n, p = line.split()
             case = (family, int(n), int(p))
             if case in begun or case not in cases(suite):
                 raise ValueError('duplicate or unexpected case start')
             begun.add(case)
             continue
-        if not line.startswith('ALEA_CPU_PLAN_VALUE '):
+        if not line.startswith('ALKAT_CPU_PLAN_VALUE '):
             continue
         _, family, n, p, mode, value, score = line.split(maxsplit=6)
         key = (family, int(n), int(p), mode)
@@ -192,7 +192,7 @@ def rebuild(output):
         folder = output / f'rep-{rep:02}'
         if folder.exists():
             rows.extend(collect(folder, manifest['suite'], rep, manifest))
-    report = dict(schema_version=VERSION, scope='native kernel candidates; not old/new Alea, Stan or inference efficiency',
+    report = dict(schema_version=VERSION, scope='native kernel candidates; not old/new Alkat, Stan or inference efficiency',
                 estimator='Criterion mean ns/call; median/min/max/stdev across independent processes',
                 records=rows, summary=summarize(rows, manifest['suite'], manifest['reps']))
     scopes = {r.get('construction_scope', 'private-pack-per-descriptor-v1') for r in rows if r['success']}
@@ -265,9 +265,9 @@ def campaign(args):
     output.mkdir(parents=True, exist_ok=False)
     archive_sha = source_archive.archive(REPO, output / 'sources.tar.gz')
     with tarfile.open(output / 'sources.tar.gz') as archive:
-        entries = json.load(archive.extractfile('alea/SOURCE-MANIFEST.json'))['files']
+        entries = json.load(archive.extractfile('alkat/SOURCE-MANIFEST.json'))['files']
     build_command = ['cargo', 'bench', '--manifest-path', str(REPO / 'crates/Cargo.toml'),
-                     '-p', 'alea-distributions', '--bench', 'regression_execution',
+                     '-p', 'alkat-distributions', '--bench', 'regression_execution',
                      '--locked', '--no-run', '--message-format=json']
     start = time.perf_counter()
     build = subprocess.run(build_command, text=True, capture_output=True, check=False)
@@ -298,11 +298,11 @@ def campaign(args):
         folder = output / f'rep-{rep:02}'
         folder.mkdir()
         env = {**os.environ, **THREADS, 'CRITERION_HOME': str(folder / 'raw')}
-        for key in ('ALEA_REGRESSION_PLAN_QUICK', 'ALEA_REGRESSION_PLAN_HELD_OUT', 'ALEA_REGRESSION_PLAN_REVERSE'):
+        for key in ('ALKAT_REGRESSION_PLAN_QUICK', 'ALKAT_REGRESSION_PLAN_HELD_OUT', 'ALKAT_REGRESSION_PLAN_REVERSE'):
             env.pop(key, None)
-        if args.suite == 'smoke': env['ALEA_REGRESSION_PLAN_QUICK'] = '1'
-        if args.suite == 'validation': env['ALEA_REGRESSION_PLAN_HELD_OUT'] = '1'
-        if rep % 2: env['ALEA_REGRESSION_PLAN_REVERSE'] = '1'
+        if args.suite == 'smoke': env['ALKAT_REGRESSION_PLAN_QUICK'] = '1'
+        if args.suite == 'validation': env['ALKAT_REGRESSION_PLAN_HELD_OUT'] = '1'
+        if rep % 2: env['ALKAT_REGRESSION_PLAN_REVERSE'] = '1'
         command = [str(output / 'benchmark'), '--bench', '--noplot', '--sample-size', str(args.samples),
                    '--measurement-time', str(args.measure), '--warm-up-time', str(args.warmup), '--nresamples', '1000']
         run = dict(schema_version=VERSION, rep=rep, suite=args.suite, command=command, sealed=False,

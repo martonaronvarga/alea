@@ -1,28 +1,28 @@
-# Alea licensing
+# Alkat licensing
 
-Alea separates the reusable Rust inference libraries from its native cubature
+Alkat separates the reusable Rust inference libraries from its native cubature
 integration. Each Cargo manifest states the license for that distributed package.
 
 | Packages | License |
 |---|---|
-| `alea-math`, `alea-core`, `alea-mcmc`, `alea-runtime`, `alea-autodiff`, `alea-smc` | `MIT OR Apache-2.0` |
-| `alea`, `alea-ffi`, `alea-distributions`, `alea-cli` | `GPL-3.0-or-later` |
+| `alkat-math`, `alkat-core`, `alkat-mcmc`, `alkat-runtime`, `alkat-autodiff`, `alkat-smc` | `MIT OR Apache-2.0` |
+| `alkat`, `alkat-ffi`, `alkat-distributions`, `alkat-cli` | `GPL-3.0-or-later` |
 
-Original Alea code outside the GPL package trees is available under either
+Original Alkat code outside the GPL package trees is available under either
 the [MIT license](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at the recipient's
-option. That grant covers only work Alea's contributors are authorized to license.
+option. That grant covers only work Alkat's contributors are authorized to license.
 Existing third-party notices and explicit file/directory licenses take precedence
 for those materials. The GPL package trees use [GPLv3 or later](LICENSE-GPL).
-The public `alea` facade is distributed under GPL-3.0-or-later; its optional
+The public `alkat` facade is distributed under GPL-3.0-or-later; its optional
 `distributions` feature includes the cubature dependency.
 
 ## Native dependency boundary
 
-`alea-ffi` statically compiles Steven G. Johnson's cubature. Its upstream license
-is **GPL-2.0-or-later**, including identified HIntLib/GSL portions. Alea's local
+`alkat-ffi` statically compiles Steven G. Johnson's cubature. Its upstream license
+is **GPL-2.0-or-later**, including identified HIntLib/GSL portions. Alkat's local
 patches retain the original notices in the generated C source. Upstream remains
-GPL-2.0-or-later; Alea selects the permitted GPLv3 route for the combined native
-packages. `alea-distributions` depends on this boundary, and `alea-cli` depends on
+GPL-2.0-or-later; Alkat selects the permitted GPLv3 route for the combined native
+packages. `alkat-distributions` depends on this boundary, and `alkat-cli` depends on
 distributions. Those packages are therefore not offered as wholly permissive
 distributions.
 
@@ -47,7 +47,7 @@ Cargo dependencies keep their upstream licenses. Source `.crate` packages do not
 bundle their registry dependencies. A binary distributor must include notices
 and corresponding source obligations for the **actual linked dependency closure**,
 including any selected optional backend. Fetch/build dependencies from the pinned
-lock when reproducing a source release; do not interpret the Alea package license
+lock when reproducing a source release; do not interpret the Alkat package license
 as an inventory of every dependency license.
 
 The development-only `pprof` flamegraph path includes `inferno` under CDDL-1.0.

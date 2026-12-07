@@ -1,5 +1,5 @@
 //! Composition checks for independent, heterogeneous fits in caller-owned pools.
-use alea::{
+use alkat::{
     distributions::modeling::regression::{RegressionData, normal_regression},
     model::assembly::ModelBuilder,
     optimize::{

@@ -1,5 +1,5 @@
 //! A downstream model survives durable frozen-state recovery without new warmup.
-use alea::{
+use alkat::{
     ensemble::Execution,
     sampling::{NutsOptions, adapt::MetricKind},
     session::{
@@ -7,7 +7,7 @@ use alea::{
         storage::{Discard, DrawReader, DurableSink, Observer, Sink},
     },
 };
-use alea_downstream_conformance::modeling::{Observation, hierarchy};
+use alkat_downstream_conformance::modeling::{Observation, hierarchy};
 use std::{fs::File, path::PathBuf};
 use tokio_util::sync::CancellationToken;
 
@@ -15,7 +15,7 @@ struct Directory(PathBuf);
 impl Directory {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let path = std::env::temp_dir().join(format!(
-            "alea-hierarchical-recovery-{}-{}",
+            "alkat-hierarchical-recovery-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?

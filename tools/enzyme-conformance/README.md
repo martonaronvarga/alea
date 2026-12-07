@@ -1,6 +1,6 @@
 # Generated native Enzyme targets
 
-This downstream package constructs models through public Alea APIs in `build.rs`,
+This downstream package constructs models through public Alkat APIs in `build.rs`,
 emits Rust into `OUT_DIR`, and executes generated gradients, HVPs, Hessians and
 third derivatives through existing sampler capabilities.
 
@@ -77,7 +77,7 @@ This replaces primal-only admission and can cost additional reverse work; it
 does not change the sampling gradient path.
 
 The existing `tensor_matrix` target also contains bounded direct-provider probes.
-They call the checked `alea::math::gemm::try_gemm` adapter. Faer primal and
+They call the checked `alkat::math::gemm::try_gemm` adapter. Faer primal and
 explicit-first source conformance run with the normal feature:
 
 ```console
@@ -87,10 +87,10 @@ nix develop .#autodiff --command cargo test --manifest-path tools/enzyme-conform
 Deliberate compiler/link-failure probes are opt-in cfgs on this test target only:
 
 ```console
-nix develop .#autodiff --command cargo rustc --manifest-path tools/enzyme-conformance/Cargo.toml --release --locked --features faer --test tensor_matrix --message-format=json -- --cfg alea_probe_reverse
+nix develop .#autodiff --command cargo rustc --manifest-path tools/enzyme-conformance/Cargo.toml --release --locked --features faer --test tensor_matrix --message-format=json -- --cfg alkat_probe_reverse
 # Supply the LP64 OpenBLAS PKG_CONFIG_PATH and LD_LIBRARY_PATH from .#blas:
 nix develop .#autodiff --command cargo rustc --manifest-path tools/enzyme-conformance/Cargo.toml --release --locked --features openblas --test tensor_matrix --message-format=json
-# Add --cfg alea_probe_reverse to the previous command for BLAS reverse AD.
+# Add --cfg alkat_probe_reverse to the previous command for BLAS reverse AD.
 ```
 
 A successful `cargo rustc` build is not execution: run the test executable named
@@ -106,7 +106,7 @@ for versions, call/ABI visibility and limits. No higher-order derivative or spee
 claim follows; feature forwarding and compiler/curvature qualification remain separate.
 
 The combined Faer/LP64-BLAS explicit-first qualification uses named `faer` and
-`openblas` features. Both forward the same Alea dependency for build-time source generation and runtime execution; neither is
+`openblas` features. Both forward the same Alkat dependency for build-time source generation and runtime execution; neither is
 enabled by default:
 
 ```sh

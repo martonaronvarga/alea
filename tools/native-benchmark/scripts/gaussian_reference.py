@@ -46,15 +46,15 @@ def report(out):
             group = {r['engine']:r for r in rows if (r['case'],r['rep']) == (case,rep)}
             if not all(e in group and group[e]['success'] for e in manifest['engines']):
                 continue
-            if all(compatible(group['alea']['metrics'], group[e]['metrics'], 'numerical') for e in manifest['engines']):
+            if all(compatible(group['alkat']['metrics'], group[e]['metrics'], 'numerical') for e in manifest['engines']):
                 qualified.append(group)
             else:
                 incompatible.append(rep)
         entry = dict(case=case, qualified=len(qualified), incompatible=incompatible)
         for engine in manifest['engines']:
             entry[engine+'_ns'] = describe([g[engine]['metrics']['evaluation_seconds']*1e9/manifest['evaluations'] for g in qualified])
-            if engine != 'alea':
-                entry[engine+'_over_alea'] = describe([g[engine]['metrics']['evaluation_seconds']/g['alea']['metrics']['evaluation_seconds'] for g in qualified])
+            if engine != 'alkat':
+                entry[engine+'_over_alkat'] = describe([g[engine]['metrics']['evaluation_seconds']/g['alkat']['metrics']['evaluation_seconds'] for g in qualified])
         summary.append(entry)
     return dict(summary=summary, attempted=len(rows), failed=sum(not r['success'] for r in rows),
                 unrecorded_or_unstarted=manifest['reps']*len(manifest['cases'])*len(manifest['engines'])-len(rows))
@@ -70,7 +70,7 @@ def run(args):
     out.mkdir(exist_ok=False)
     (out/'bin').mkdir()
     (out/'data').mkdir()
-    shutil.copy2(paired/'bin/after', out/'bin/alea')
+    shutil.copy2(paired/'bin/after', out/'bin/alkat')
     shutil.copy2(origin/'bin/stan-evaluate', out/'bin/stan-evaluate')
     shutil.copy2(origin/'scripts/jax_worker.py', out/'jax_worker.py')
     for case in args.cases:
@@ -84,20 +84,20 @@ def run(args):
         shutil.copy2(source/'manifest.json', out/f'{label}-manifest.json')
     files = [p for p in out.rglob('*') if p.is_file()]
     manifest = dict(cases=args.cases,reps=args.reps,evaluations=args.evaluations,cpu=args.cpu,
-                    python=baseline['python'],threads=THREADS,engines=['alea','stan_glm','jax'],
+                    python=baseline['python'],threads=THREADS,engines=['alkat','stan_glm','jax'],
                     policy='internal complete posterior value/score timer; original runtime positions and 3e-9 admission; no inference ranking',
                     files={str(p.relative_to(out)):sha(p) for p in files})
     save(out/'manifest.json',manifest)
     os.sched_setaffinity(0,{args.cpu})
-    env = {**os.environ, **THREADS, 'ALEA_BENCH_EVALUATIONS':str(args.evaluations)}
+    env = {**os.environ, **THREADS, 'ALKAT_BENCH_EVALUATIONS':str(args.evaluations)}
     with (out/'records.jsonl').open('x') as journal:
         for rep in range(args.reps):
             for case in args.cases:
                 engines = manifest['engines']
                 for engine in engines[rep%3:]+engines[:rep%3]:
                     folder = out/'runs'/f'{case}-{rep}-{engine}'
-                    if engine == 'alea':
-                        command = [out/'bin/alea',CASES[case],out/'data'/f'{case}.txt']
+                    if engine == 'alkat':
+                        command = [out/'bin/alkat',CASES[case],out/'data'/f'{case}.txt']
                     elif engine == 'stan_glm':
                         command = [out/'bin/stan-evaluate',CASES[case],out/'data'/f'{case}.txt',args.evaluations,'glm']
                     else:

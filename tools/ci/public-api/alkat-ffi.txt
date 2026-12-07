@@ -1,0 +1,74 @@
+pub mod alkat_ffi
+#[non_exhaustive] pub enum alkat_ffi::CubatureError
+pub alkat_ffi::CubatureError::Backend
+pub alkat_ffi::CubatureError::Backend::code: std::os::raw::c_int
+pub alkat_ffi::CubatureError::BoundsLength
+pub alkat_ffi::CubatureError::Callback
+pub alkat_ffi::CubatureError::Callback::code: std::os::raw::c_int
+pub alkat_ffi::CubatureError::CallbackDimension
+pub alkat_ffi::CubatureError::DimensionOverflow
+pub alkat_ffi::CubatureError::InvalidBounds
+pub alkat_ffi::CubatureError::InvalidBounds::index: usize
+pub alkat_ffi::CubatureError::InvalidTolerance
+pub alkat_ffi::CubatureError::MissingCallback
+pub alkat_ffi::CubatureError::NonFiniteOutput
+pub alkat_ffi::CubatureError::NonFiniteOutput::index: usize
+pub alkat_ffi::CubatureError::NonFiniteResult
+pub alkat_ffi::CubatureError::NonFiniteResult::index: usize
+pub alkat_ffi::CubatureError::OutputLength
+pub alkat_ffi::CubatureError::OutputLength::error: usize
+pub alkat_ffi::CubatureError::OutputLength::expected: usize
+pub alkat_ffi::CubatureError::OutputLength::value: usize
+impl core::clone::Clone for alkat_ffi::CubatureError
+pub fn alkat_ffi::CubatureError::clone(&self) -> alkat_ffi::CubatureError
+impl core::cmp::Eq for alkat_ffi::CubatureError
+impl core::cmp::PartialEq for alkat_ffi::CubatureError
+pub fn alkat_ffi::CubatureError::eq(&self, other: &alkat_ffi::CubatureError) -> bool
+impl core::error::Error for alkat_ffi::CubatureError
+impl core::fmt::Debug for alkat_ffi::CubatureError
+pub fn alkat_ffi::CubatureError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for alkat_ffi::CubatureError
+pub fn alkat_ffi::CubatureError::fmt(&self, __formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_ffi::CubatureError
+impl core::marker::StructuralPartialEq for alkat_ffi::CubatureError
+#[repr(C)] pub enum alkat_ffi::ErrorNorm
+pub alkat_ffi::ErrorNorm::Individual = 0
+pub alkat_ffi::ErrorNorm::L1 = 3
+pub alkat_ffi::ErrorNorm::L2 = 2
+pub alkat_ffi::ErrorNorm::LInf = 4
+pub alkat_ffi::ErrorNorm::Paired = 1
+impl core::clone::Clone for alkat_ffi::ErrorNorm
+pub fn alkat_ffi::ErrorNorm::clone(&self) -> alkat_ffi::ErrorNorm
+impl core::fmt::Debug for alkat_ffi::ErrorNorm
+pub fn alkat_ffi::ErrorNorm::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_ffi::ErrorNorm
+pub struct alkat_ffi::Bounds<'a>
+pub alkat_ffi::Bounds::xmax: &'a [f64]
+pub alkat_ffi::Bounds::xmin: &'a [f64]
+impl<'a> alkat_ffi::Bounds<'a>
+pub fn alkat_ffi::Bounds<'a>::dimension(self) -> usize
+pub fn alkat_ffi::Bounds<'a>::try_new(xmin: &'a [f64], xmax: &'a [f64]) -> alkat_ffi::CubatureResult<Self>
+impl<'a> core::clone::Clone for alkat_ffi::Bounds<'a>
+pub fn alkat_ffi::Bounds<'a>::clone(&self) -> alkat_ffi::Bounds<'a>
+impl<'a> core::fmt::Debug for alkat_ffi::Bounds<'a>
+pub fn alkat_ffi::Bounds<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for alkat_ffi::Bounds<'a>
+pub struct alkat_ffi::Options
+pub alkat_ffi::Options::max_eval: usize
+pub alkat_ffi::Options::norm: alkat_ffi::ErrorNorm
+pub alkat_ffi::Options::req_abs_error: f64
+pub alkat_ffi::Options::req_rel_error: f64
+impl core::clone::Clone for alkat_ffi::Options
+pub fn alkat_ffi::Options::clone(&self) -> alkat_ffi::Options
+impl core::default::Default for alkat_ffi::Options
+pub fn alkat_ffi::Options::default() -> Self
+impl core::fmt::Debug for alkat_ffi::Options
+pub fn alkat_ffi::Options::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alkat_ffi::Options
+pub fn alkat_ffi::hcubature<F: core::ops::function::FnMut(&[f64], &mut [f64]) -> std::os::raw::c_int>(fdim: u32, bounds: alkat_ffi::Bounds<'_>, opts: alkat_ffi::Options, f: F) -> alkat_ffi::CubatureResult<(alloc::vec::Vec<f64>, alloc::vec::Vec<f64>)>
+pub unsafe fn alkat_ffi::hcubature_fn<T>(fdim: u32, bounds: alkat_ffi::Bounds<'_>, opts: alkat_ffi::Options, f: alkat_ffi::Integrand, userdata: &mut T) -> alkat_ffi::CubatureResult<(alloc::vec::Vec<f64>, alloc::vec::Vec<f64>)>
+pub unsafe fn alkat_ffi::hcubature_fn_into<T>(fdim: u32, bounds: alkat_ffi::Bounds<'_>, opts: alkat_ffi::Options, f: alkat_ffi::Integrand, userdata: &mut T, val: &mut [f64], err: &mut [f64]) -> alkat_ffi::CubatureResult<()>
+pub fn alkat_ffi::hcubature_into<F: core::ops::function::FnMut(&[f64], &mut [f64]) -> std::os::raw::c_int>(fdim: u32, bounds: alkat_ffi::Bounds<'_>, opts: alkat_ffi::Options, val: &mut [f64], err: &mut [f64], f: F) -> alkat_ffi::CubatureResult<()>
+pub unsafe fn alkat_ffi::hcubature_ptr(fdim: u32, f: alkat_ffi::Integrand, fdata: *mut std::os::raw::c_void, bounds: alkat_ffi::Bounds<'_>, opts: alkat_ffi::Options, val: &mut [f64], err: &mut [f64]) -> alkat_ffi::CubatureResult<()>
+pub type alkat_ffi::CubatureResult<T> = core::result::Result<T, alkat_ffi::CubatureError>
+pub type alkat_ffi::Integrand = core::option::Option<fn(ndim: std::os::raw::c_uint, x: *const f64, arg1: *mut std::os::raw::c_void, fdim: std::os::raw::c_uint, fval: *mut f64) -> std::os::raw::c_int>

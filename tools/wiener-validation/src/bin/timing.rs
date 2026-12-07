@@ -1,4 +1,4 @@
-use alea::distributions::wiener::*;
+use alkat::distributions::wiener::*;
 use std::{
     hint::black_box,
     io::{self, BufRead},

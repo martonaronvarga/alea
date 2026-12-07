@@ -1,7 +1,7 @@
 # Compatibility and supported builds
 
-Alea's public Rust interface is the `alea` crate. Use its modules or
-`alea::prelude::*` in applications. The other workspace packages are implementation
+Alkat's public Rust interface is the `alkat` crate. Use its modules or
+`alkat::prelude::*` in applications. The other workspace packages are implementation
 components and are not the application-facing dependency interface.
 
 ## Versions and compatibility
@@ -23,7 +23,7 @@ requires an incompatible version. Urgent soundness or security repairs may need
 a behavior change, which will be explained with the correction.
 
 Send security-sensitive reports to [contact@martonaronvarga.dev](mailto:contact@martonaronvarga.dev).
-For other bugs, use the [issue tracker](https://github.com/martonaronvarga/alea/issues).
+For other bugs, use the [issue tracker](https://github.com/martonaronvarga/alkat/issues).
 Include the source version, platform, compiler, features, and a reproducer without
 private data.
 
@@ -64,7 +64,7 @@ default executed regressions. Source emission is still not a promise that a
 compiler AD backend supports every region or that tensor statistical workloads
 are qualified. See [contracts and qualification](tensor-ir.md).
 
-The development interface adds `alea::model!`, literal/handle scalar inputs, named
+The development interface adds `alkat::model!`, literal/handle scalar inputs, named
 native distribution helpers and named vector conveniences. The explicit builder
 uses one `Value` handle for scalar assembly and lexical tensor regions. Arithmetic
 and Normal/Bernoulli-logit
@@ -88,7 +88,7 @@ including wasm, musl, no_std, and GPU execution, have no support claim.
 ## Cargo features
 
 The default build provides modeling interfaces, samplers, sessions, and diagnostics
-on stable Rust. Select optional capabilities on the `alea` dependency:
+on stable Rust. Select optional capabilities on the `alkat` dependency:
 
 | Feature | Requirements | Adds |
 |---|---|---|
@@ -126,7 +126,7 @@ Source distributions contain the libraries, user documentation, build inputs,
 licenses, and executable verification tools. Local datasets, experiment archives,
 agent instructions, and private working notes are excluded.
 
-Verification source includes the native Alea/Stan benchmark, Wiener coverage and
+Verification source includes the native Alkat/Stan benchmark, Wiener coverage and
 modeling tools, their Cargo locks, Stan model sources, and the two kernel case
 studies. Generated executables, datasets and raw measurement capsules are not
 bundled. Historical measurements describe their original sealed source, compiler

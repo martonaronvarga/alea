@@ -1,27 +1,27 @@
 # Tracing execution
 
-Enable Alea's `tracing` feature to subscribe to structured execution events and
+Enable Alkat's `tracing` feature to subscribe to structured execution events and
 spans. Use it to follow a session, distinguish its chains, see how optimization
 stopped, or investigate output and worker failures.
 
 ```toml
 [dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", branch = "main", features = ["tracing", "distributions"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["tracing", "distributions"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ```
 
-Your application chooses the subscriber, filters, and output destination. Alea
+Your application chooses the subscriber, filters, and output destination. Alkat
 does not install a global subscriber or read environment variables. The tracing
 feature alone does not enable probability distributions or require a C compiler.
 
 ## Subscribe to one analysis
 
-A scoped subscriber is useful when Alea is part of a larger application. This
+A scoped subscriber is useful when Alkat is part of a larger application. This
 complete program traces a two-chain normal-target run:
 
 ```rust
-use alea::{
+use alkat::{
     distributions::StandardNormalTarget,
     ensemble::Execution,
     sampling::NutsOptions,
@@ -30,7 +30,7 @@ use alea::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let subscriber = tracing_subscriber::fmt()
-        .with_env_filter("alea::session=info")
+        .with_env_filter("alkat::session=info")
         .with_writer(std::io::stderr)
         .finish();
 
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect(false)
             .build()?;
         let outcome = session.run(
-            |_| Ok::<_, alea::target::DimensionError>(StandardNormalTarget::new(2)),
+            |_| Ok::<_, alkat::target::DimensionError>(StandardNormalTarget::new(2)),
             Execution::Sequential,
             &Discard,
         )?;
@@ -54,26 +54,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 The same scoped dispatcher and parent span follow work onto a caller-supplied
 Rayon pool. The diagnostics monitor captures the context active when it starts
 and keeps that context on its dedicated worker. Reusing a pool for another
-analysis restores the new caller's context; Alea does not change pool settings.
+analysis restores the new caller's context; Alkat does not change pool settings.
 
 An application can instead install one global subscriber using
 `tracing_subscriber::fmt().with_env_filter(...).try_init()`. Only the application
 should do this. Multiple subscriber layers can format events, count them, or send
-them to an external collector without changing Alea's inference APIs.
+them to an external collector without changing Alkat's inference APIs.
 
 ## Choose targets and levels
 
 | Target | Spans | Events |
 | --- | --- | --- |
-| `alea::session` | `session`, `chain`; DEBUG `admission`, `target_factory`, `initialize` | `started`, `chain_started`, `chain_finished`, `sampling_started`, `finished`, `failed`, `admitted`, `admission_failed` |
-| `alea::optimization` | `maximize` | `started`, `finished`, `failed`; DEBUG `iteration_completed` |
-| `alea::ensemble` | `ensemble`; DEBUG `chunk` | `started`, `finished`, `failed` |
-| `alea::run_chain` | `run_chain` | `started`, `finished`, `failed` |
-| `alea::adaptation` | INFO `hmc_warmup`, `nuts_warmup`, `chees_warmup`; DEBUG `fisher_hmc_warmup`, `fisher_nuts_warmup`, `joint_hmc_warmup`, `joint_nuts_warmup`, `static_step_warmup`, `pathfinder` | `started`, `finished`, `failed`, reference warmup `cancelled`; DEBUG `metric_updated` |
-| `alea::monitor` | `monitor` | `worker_started`; DEBUG `report_completed` |
-| `alea::storage` | DEBUG `checkpoint_read`, `checkpoint_write`, `draw_file_create`, `draw_file_finish`, `draw_reader_create`, `analysis_create`, `analysis_seal` | `started`, `finished`, `failed` at operation boundaries |
-| `alea::model` | DEBUG `compile`, `enzyme_lowering` | `started`, `finished`, `failed` |
-| `alea::numerics` | DEBUG `recession_search`, `least_squares`, `bingham_normalization`; TRACE `wiener7_scaled_integral` | Cold-operation outcomes; TRACE `wiener7_integral_completed`, `wiener7_work_limit`, `wiener7_recalibration`, `wiener7_nonfinite_evaluation`, `cubature_backend_failure` |
+| `alkat::session` | `session`, `chain`; DEBUG `admission`, `target_factory`, `initialize` | `started`, `chain_started`, `chain_finished`, `sampling_started`, `finished`, `failed`, `admitted`, `admission_failed` |
+| `alkat::optimization` | `maximize` | `started`, `finished`, `failed`; DEBUG `iteration_completed` |
+| `alkat::ensemble` | `ensemble`; DEBUG `chunk` | `started`, `finished`, `failed` |
+| `alkat::run_chain` | `run_chain` | `started`, `finished`, `failed` |
+| `alkat::adaptation` | INFO `hmc_warmup`, `nuts_warmup`, `chees_warmup`; DEBUG `fisher_hmc_warmup`, `fisher_nuts_warmup`, `joint_hmc_warmup`, `joint_nuts_warmup`, `static_step_warmup`, `pathfinder` | `started`, `finished`, `failed`, reference warmup `cancelled`; DEBUG `metric_updated` |
+| `alkat::monitor` | `monitor` | `worker_started`; DEBUG `report_completed` |
+| `alkat::storage` | DEBUG `checkpoint_read`, `checkpoint_write`, `draw_file_create`, `draw_file_finish`, `draw_reader_create`, `analysis_create`, `analysis_seal` | `started`, `finished`, `failed` at operation boundaries |
+| `alkat::model` | DEBUG `compile`, `enzyme_lowering` | `started`, `finished`, `failed` |
+| `alkat::numerics` | DEBUG `recession_search`, `least_squares`, `bingham_normalization`; TRACE `wiener7_scaled_integral` | Cold-operation outcomes; TRACE `wiener7_integral_completed`, `wiener7_work_limit`, `wiener7_recalibration`, `wiener7_nonfinite_evaluation`, `cubature_backend_failure` |
 
 INFO records operation boundaries and completed counts. DEBUG adds phase/chunk
 context and diagnostic report summaries. Session numerical exhaustion and final
@@ -99,7 +99,7 @@ by each method's API.
 
 To read `RUST_LOG`, configure an application subscriber with
 `tracing_subscriber::EnvFilter::try_from_default_env()`. For example,
-`RUST_LOG=alea::session=info,alea::optimization=info,alea::monitor=debug`
+`RUST_LOG=alkat::session=info,alkat::optimization=info,alkat::monitor=debug`
 selects those targets when the subscriber uses that filter.
 
 ## Performance and subscriber responsibilities
@@ -107,7 +107,7 @@ selects those targets when the subscriber uses that filter.
 Instrumentation is compiled out when the feature is disabled. Enabled tracing
 reports operation and chunk boundaries; it does not trace every draw, target
 evaluation, leapfrog stage, graph node, or numerical series term. Filters avoid
-formatting disabled fields. Alea does not perform extra target evaluations or
+formatting disabled fields. Alkat does not perform extra target evaluations or
 calculate additional diagnostics for tracing.
 
 Ordinary Wiener4/5 evaluations have no tracing callsites. Wiener7 tracing is
@@ -117,7 +117,7 @@ Enzyme primal and derivative code contains no tracing instrumentation.
 Subscriber callbacks run synchronously on the thread emitting an event. A slow,
 allocating, or panicking subscriber can affect execution. For asynchronous output,
 choose bounded buffering in the application and decide how to handle overflow.
-Alea supplies no tracing queue, automatic exporter, or delivery guarantee. Detailed
+Alkat supplies no tracing queue, automatic exporter, or delivery guarantee. Detailed
 formatting and output costs belong to the selected subscriber.
 
 For fixed-work runs, a noninterfering subscriber leaves numerical results and RNG
@@ -140,7 +140,7 @@ Python runner, with a new `--output` directory. Both builds must use the same
 compiler, source and other features.
 
 The runner compares feature-off execution with no subscriber, a subscriber that
-filters out Alea, and an INFO counting subscriber. It retains failed executions,
+filters out Alkat, and an INFO counting subscriber. It retains failed executions,
 checks output fingerprints before comparing timings, and records source and
 binary hashes. Each process performs three repetitions: the first is reported
 separately, and the other two supply steady timings. Fifteen randomized paired

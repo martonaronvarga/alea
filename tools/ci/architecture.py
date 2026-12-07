@@ -1,4 +1,4 @@
-"""Enforce Alea's production crate boundaries, including optional/build edges.
+"""Enforce Alkat's production crate boundaries, including optional/build edges.
 
 Dev dependencies may cross layers for integration tests; production edges may not.
 Uses only Python's standard library and Cargo's resolved workspace metadata.
@@ -9,16 +9,16 @@ import subprocess
 
 
 ALLOWED = {
-    "alea": {"alea-core", "alea-math", "alea-mcmc", "alea-runtime", "alea-distributions", "alea-autodiff"},
-    "alea-math": set(),
-    "alea-core": {"alea-math"},
-    "alea-autodiff": {"alea-core"},
-    "alea-distributions": {"alea-core", "alea-math", "alea-ffi"},
-    "alea-mcmc": {"alea-core", "alea-math"},
-    "alea-smc": {"alea-core", "alea-math"},
-    "alea-ffi": set(),
-    "alea-runtime": {"alea-core", "alea-mcmc", "alea-math"},
-    "alea-cli": {"alea-core", "alea-math", "alea-autodiff", "alea-distributions", "alea-mcmc", "alea-runtime", "alea-smc"},
+    "alkat": {"alkat-core", "alkat-math", "alkat-mcmc", "alkat-runtime", "alkat-distributions", "alkat-autodiff"},
+    "alkat-math": set(),
+    "alkat-core": {"alkat-math"},
+    "alkat-autodiff": {"alkat-core"},
+    "alkat-distributions": {"alkat-core", "alkat-math", "alkat-ffi"},
+    "alkat-mcmc": {"alkat-core", "alkat-math"},
+    "alkat-smc": {"alkat-core", "alkat-math"},
+    "alkat-ffi": set(),
+    "alkat-runtime": {"alkat-core", "alkat-mcmc", "alkat-math"},
+    "alkat-cli": {"alkat-core", "alkat-math", "alkat-autodiff", "alkat-distributions", "alkat-mcmc", "alkat-runtime", "alkat-smc"},
 }
 
 

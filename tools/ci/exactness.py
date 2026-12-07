@@ -20,20 +20,20 @@ LAW_FIELDS = (
 LAW_STATUSES = {"closed", "open", "not_applicable", "omitted_by_design"}
 CHAIN_IMPL = re.compile(
     r"MarkovChain for "
-    r"(alea_mcmc::(?:[a-z_][a-z0-9_]*::)+[A-Z][A-Za-z0-9_]*)"
+    r"(alkat_mcmc::(?:[a-z_][a-z0-9_]*::)+[A-Z][A-Za-z0-9_]*)"
 )
 
 
 def discover_transitions(root: Path) -> set[str]:
-    snapshot = root / "tools/ci/public-api/alea-mcmc.txt"
+    snapshot = root / "tools/ci/public-api/alkat-mcmc.txt"
     return set(CHAIN_IMPL.findall(snapshot.read_text()))
 
 
 def discover_proposals(root: Path) -> set[str]:
     """Sealed integrators and public phase/batch proposal entry points."""
-    text = (root / "tools/ci/public-api/alea-mcmc.txt").read_text()
-    integrators = set(re.findall(r"SymmetricSplitting for (alea_mcmc::integrator::[A-Za-z0-9_]+)", text))
-    methods = set(re.findall(r"pub fn (alea_mcmc::(?:hamiltonian::Phase|batch::BatchedLeapfrog))<[^\n]*?::(step_with|step|advance)[<(]", text))
+    text = (root / "tools/ci/public-api/alkat-mcmc.txt").read_text()
+    integrators = set(re.findall(r"SymmetricSplitting for (alkat_mcmc::integrator::[A-Za-z0-9_]+)", text))
+    methods = set(re.findall(r"pub fn (alkat_mcmc::(?:hamiltonian::Phase|batch::BatchedLeapfrog))<[^\n]*?::(step_with|step|advance)[<(]", text))
     return integrators | {f"{owner}::{method}" for owner, method in methods}
 
 
@@ -160,7 +160,7 @@ def validate(root: Path, ledger: dict) -> dict[str, int]:
             raise ValueError("standalone proposal must require its caller's correction")
     features = ledger["feature_effects"]
     import tomllib
-    cargo = tomllib.loads((root / "crates/alea-mcmc/Cargo.toml").read_text())
+    cargo = tomllib.loads((root / "crates/alkat-mcmc/Cargo.toml").read_text())
     if set(features) != set(cargo["features"]):
         raise ValueError("feature-specific exactness inventory mismatch")
     for name, entry in features.items():
@@ -169,7 +169,7 @@ def validate(root: Path, ledger: dict) -> dict[str, int]:
         validate_evidence(root, dict(entry, path=name))
     # Feature-only new kernels cannot hide outside the default API inventory.
     implemented = set()
-    for path in (root / "crates/alea-mcmc/src").rglob("*.rs"):
+    for path in (root / "crates/alkat-mcmc/src").rglob("*.rs"):
         implemented.update(re.findall(r"impl[^;{]*?MarkovChain\s+for\s+(\w+)", path.read_text()))
     if implemented != {path.rsplit("::", 1)[1] for path in discovered}:
         raise ValueError("feature/source MarkovChain inventory differs from audited transitions")

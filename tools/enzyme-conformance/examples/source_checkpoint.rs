@@ -1,6 +1,6 @@
 //! Fixed-work source checkpoint controls, not inference or statistical efficiency.
-use alea::target::LogDensityGradient;
-use alea_enzyme_conformance as generated;
+use alkat::target::LogDensityGradient;
+use alkat_enzyme_conformance as generated;
 use std::{hint::black_box, time::Instant};
 
 fn measure(target: impl LogDensityGradient, q: &[f64], calls: usize) {

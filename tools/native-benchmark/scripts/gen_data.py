@@ -36,14 +36,14 @@ for name, n, k in [('linear', 1000, 8), ('logistic', 1000, 8), ('linear_large', 
                               'y': [int(y) for y in ys] if name.startswith('logistic') else ys})
 write('funnel', 0, 8, [], [], {'K': 8})
 # Reuse the retained PosteriorDB data, not another corpus/registry.
-school_path = Path(os.environ.get('ALEA_SCHOOLS_DATA', root.parents[1]/'tools/bench/corpus/vendor/eight_schools.json'))
+school_path = Path(os.environ.get('ALKAT_SCHOOLS_DATA', root.parents[1]/'tools/bench/corpus/vendor/eight_schools.json'))
 if school_path.is_file():
     schools = json.loads(school_path.read_text())
     for name in ['schools','schools_nc']:
         xs = [[s] for s in schools['sigma']]
         write(name,schools['J'],1,xs,schools['y'],{'N':schools['J'],'K':1,'X':xs,'y':schools['y']})
 else:
-    print('Schools data not installed; set ALEA_SCHOOLS_DATA to the existing PosteriorDB JSON. No replacement data generated.')
+    print('Schools data not installed; set ALKAT_SCHOOLS_DATA to the existing PosteriorDB JSON. No replacement data generated.')
 xs = []
 for i in range(32):
     a = (i%7)/4-.75
@@ -53,7 +53,7 @@ print(f'Created data in {data_dir}')
 
 # Optional varied-coordinate controls, using the same dimensions/registry as
 # the existing runner. Never replace the historical timing loop implicitly.
-if state_dir := os.environ.get('ALEA_BENCH_STATE_DIR'):
+if state_dir := os.environ.get('ALKAT_BENCH_STATE_DIR'):
     from bench import DIMENSIONS
     destination=Path(state_dir)
     destination.mkdir(parents=True,exist_ok=True)

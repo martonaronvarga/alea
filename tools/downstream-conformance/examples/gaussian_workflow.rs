@@ -1,5 +1,5 @@
 //! End-to-end native Gaussian fit -> separate intervals -> point forecasts -> JSON.
-use alea_downstream_conformance::gaussian_workflow::{CASES, write_case};
+use alkat_downstream_conformance::gaussian_workflow::{CASES, write_case};
 use std::error::Error;
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);

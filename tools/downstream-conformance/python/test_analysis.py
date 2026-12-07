@@ -24,7 +24,7 @@ class AnalysisTests(unittest.TestCase):
         rows = [["9", "sampling", "7", "draw", "", "-0", "-0", "0", "0.75", "", "0", "", "", "", "-1.25", "5e-324"],
                 ["9", "sampling", "8", "draw", "", "1.7976931348623157e308", "1.7976931348623157e308", "1", "1", "0", "1", "0", "0", "3", "-0.25", "-0"]]
         empty = {"first": None, "last": None, "rows": 0, "failures": 0}
-        m = {"format": "alea-analysis", "schema_version": 2, "kind": "sampling", "csv": {"columns": columns, "sha256": ""},
+        m = {"format": "alkat-analysis", "schema_version": 2, "kind": "sampling", "csv": {"columns": columns, "sha256": ""},
              "parameters": [{"name": 'μ,"x"\r\nnext', "dimension": None, "coordinate": None, "block": "group"}],
              "unconstrained_dimension": 1, "save_unconstrained": True, "predictions": ["future"],
              "provenance": {"model": "digest:model", "data": "digest:data", "source": "revision", "method": "NUTS", "settings": {"seed": "7"}},

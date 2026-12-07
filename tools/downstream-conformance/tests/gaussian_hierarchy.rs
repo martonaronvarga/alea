@@ -1,6 +1,6 @@
 //! Application checks are independent of the sampler's own target evaluation.
-use alea::target::LogDensityGradient;
-use alea_downstream_conformance::gaussian_hierarchy::{CASES, DATA, model, report};
+use alkat::target::LogDensityGradient;
+use alkat_downstream_conformance::gaussian_hierarchy::{CASES, DATA, model, report};
 use std::{
     io::Write,
     process::{Command, Stdio},

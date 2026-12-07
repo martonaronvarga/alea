@@ -1,6 +1,6 @@
 //! Native hierarchy fit and joint prediction against an analytic posterior.
 //! Fixed separation/start/nondecision/group scale isolate drift inference.
-use alea::{
+use alkat::{
     diagnostics::modern,
     distributions::{
         modeling::{normal, wiener4},
@@ -151,8 +151,8 @@ fn hierarchical_wiener_fit_matches_analytic_posterior_and_predicts_joint_events(
     }
     // Existing subjects use their fitted z. New subjects require a fresh z.
     let mut prediction = SmallRng::seed_from_u64(74002);
-    use alea::distribution::Sample;
-    let standard = alea::distributions::scalar::Normal::new(0., 1.)?;
+    use alkat::distribution::Sample;
+    let standard = alkat::distributions::scalar::Normal::new(0., 1.)?;
     let (mut existing_upper, mut new_upper, mut times) = (0, 0, Vec::new());
     let (mut expected_choices, mut choice_variance) = ([0.; 2], [0.; 2]);
     fn probability(v: f64) -> f64 {

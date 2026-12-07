@@ -1,4 +1,4 @@
-"""Validate and reproduce Alea's accepted public API snapshot matrix."""
+"""Validate and reproduce Alkat's accepted public API snapshot matrix."""
 
 from __future__ import annotations
 
@@ -20,53 +20,53 @@ POLICY = {
     "parameter_names": True,
 }
 FEATURE_VARIANTS = {
-    "alea-core+faer": {"package": "alea-core", "features": ["alea-core/faer"], "same_as": "alea-core"},
-    "alea-core+tracing": {"package": "alea-core", "features": ["alea-core/tracing"], "same_as": "alea-core"},
-    "alea-math+tracing": {"package": "alea-math", "features": ["alea-math/tracing"], "same_as": "alea-math"},
-    "alea-mcmc+tracing": {"package": "alea-mcmc", "features": ["alea-mcmc/tracing"], "same_as": "alea-mcmc"},
-    "alea-distributions+tracing": {"package": "alea-distributions", "features": ["alea-distributions/tracing"], "same_as": "alea-distributions"},
-    "alea-autodiff+tracing": {"package": "alea-autodiff", "features": ["alea-autodiff/tracing"], "same_as": "alea-autodiff"},
-    "alea-ffi+tracing": {"package": "alea-ffi", "features": ["alea-ffi/tracing"], "same_as": "alea-ffi"},
-    "alea+tracing": {"package": "alea", "features": ["alea/tracing"], "same_as": "alea"},
-    "alea-runtime+tracing": {"package": "alea-runtime", "features": ["alea-runtime/tracing"], "same_as": "alea-runtime"},
-    "alea+simd": {"package": "alea", "features": ["alea/simd"], "same_as": "alea"},
-    "alea-distributions+branch-hints": {
-        "package": "alea-distributions",
-        "features": ["alea-distributions/branch-hints"],
-        "same_as": "alea-distributions",
+    "alkat-core+faer": {"package": "alkat-core", "features": ["alkat-core/faer"], "same_as": "alkat-core"},
+    "alkat-core+tracing": {"package": "alkat-core", "features": ["alkat-core/tracing"], "same_as": "alkat-core"},
+    "alkat-math+tracing": {"package": "alkat-math", "features": ["alkat-math/tracing"], "same_as": "alkat-math"},
+    "alkat-mcmc+tracing": {"package": "alkat-mcmc", "features": ["alkat-mcmc/tracing"], "same_as": "alkat-mcmc"},
+    "alkat-distributions+tracing": {"package": "alkat-distributions", "features": ["alkat-distributions/tracing"], "same_as": "alkat-distributions"},
+    "alkat-autodiff+tracing": {"package": "alkat-autodiff", "features": ["alkat-autodiff/tracing"], "same_as": "alkat-autodiff"},
+    "alkat-ffi+tracing": {"package": "alkat-ffi", "features": ["alkat-ffi/tracing"], "same_as": "alkat-ffi"},
+    "alkat+tracing": {"package": "alkat", "features": ["alkat/tracing"], "same_as": "alkat"},
+    "alkat-runtime+tracing": {"package": "alkat-runtime", "features": ["alkat-runtime/tracing"], "same_as": "alkat-runtime"},
+    "alkat+simd": {"package": "alkat", "features": ["alkat/simd"], "same_as": "alkat"},
+    "alkat-distributions+branch-hints": {
+        "package": "alkat-distributions",
+        "features": ["alkat-distributions/branch-hints"],
+        "same_as": "alkat-distributions",
     },
-    "alea-autodiff+std-autodiff": {
-        "package": "alea-autodiff",
-        "features": ["alea-autodiff/std-autodiff"],
-        "same_as": "alea-autodiff",
+    "alkat-autodiff+std-autodiff": {
+        "package": "alkat-autodiff",
+        "features": ["alkat-autodiff/std-autodiff"],
+        "same_as": "alkat-autodiff",
     },
-    "alea-distributions+simd": {
-        "package": "alea-distributions",
-        "features": ["alea-distributions/simd"],
-        "same_as": "alea-distributions",
+    "alkat-distributions+simd": {
+        "package": "alkat-distributions",
+        "features": ["alkat-distributions/simd"],
+        "same_as": "alkat-distributions",
     },
-    "alea-math+simd": {
-        "package": "alea-math",
-        "features": ["alea-math/simd"],
-        "same_as": "alea-math",
+    "alkat-math+simd": {
+        "package": "alkat-math",
+        "features": ["alkat-math/simd"],
+        "same_as": "alkat-math",
     },
-    "alea-mcmc+simd": {
-        "package": "alea-mcmc",
-        "features": ["alea-mcmc/simd"],
-        "same_as": "alea-mcmc",
+    "alkat-mcmc+simd": {
+        "package": "alkat-mcmc",
+        "features": ["alkat-mcmc/simd"],
+        "same_as": "alkat-mcmc",
     },
 }
 FEATURE_SNAPSHOTS = {
-    "alea+analysis": {"package": "alea", "features": ["alea/analysis"]},
-    "alea-runtime+analysis": {"package": "alea-runtime", "features": ["alea-runtime/analysis"]},
-    "alea-runtime+faer": {"package": "alea-runtime", "features": ["alea-runtime/faer"]},
-    "alea+distributions": {"package": "alea", "features": ["alea/distributions"]},
-    "alea+autodiff": {"package": "alea", "features": ["alea/autodiff"]},
-    "alea+faer": {"package": "alea", "features": ["alea/faer"]},
-    "alea+distributions+autodiff+faer": {"package": "alea", "features": ["alea/distributions", "alea/autodiff", "alea/faer"]},
-    "alea-distributions+faer": {"package": "alea-distributions", "features": ["alea-distributions/faer"]},
-    "alea-math+faer": {"package": "alea-math", "features": ["alea-math/faer"]},
-    "alea-mcmc+faer": {"package": "alea-mcmc", "features": ["alea-mcmc/faer"]},
+    "alkat+analysis": {"package": "alkat", "features": ["alkat/analysis"]},
+    "alkat-runtime+analysis": {"package": "alkat-runtime", "features": ["alkat-runtime/analysis"]},
+    "alkat-runtime+faer": {"package": "alkat-runtime", "features": ["alkat-runtime/faer"]},
+    "alkat+distributions": {"package": "alkat", "features": ["alkat/distributions"]},
+    "alkat+autodiff": {"package": "alkat", "features": ["alkat/autodiff"]},
+    "alkat+faer": {"package": "alkat", "features": ["alkat/faer"]},
+    "alkat+distributions+autodiff+faer": {"package": "alkat", "features": ["alkat/distributions", "alkat/autodiff", "alkat/faer"]},
+    "alkat-distributions+faer": {"package": "alkat-distributions", "features": ["alkat-distributions/faer"]},
+    "alkat-math+faer": {"package": "alkat-math", "features": ["alkat-math/faer"]},
+    "alkat-mcmc+faer": {"package": "alkat-mcmc", "features": ["alkat-mcmc/faer"]},
 }
 
 

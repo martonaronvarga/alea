@@ -5,7 +5,7 @@ import shutil
 import tempfile
 import unittest
 
-from initial import validate
+from initial import FIRST_ALKAT_VERSION, validate
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,7 +17,8 @@ class InitialReleaseTests(unittest.TestCase):
         self.root = Path(self.temporary.name) / "current"
         self.baseline = Path(self.temporary.name) / "baseline"
         (self.root / "crates").mkdir(parents=True)
-        (self.root / "crates/Cargo.toml").write_text((ROOT / "crates/Cargo.toml").read_text().replace('version = "0.1.1"', 'version = "0.1.0"'))
+        manifest = (ROOT / "crates/Cargo.toml").read_text()
+        (self.root / "crates/Cargo.toml").write_text(manifest)
         shutil.copytree(ROOT / "tools/ci/public-api", self.root / "tools/ci/public-api")
         shutil.copyfile(ROOT / "tools/ci/api-review.json", self.root / "tools/ci/api-review.json")
         snapshots = self.baseline / "tools/ci/public-api"
@@ -26,7 +27,8 @@ class InitialReleaseTests(unittest.TestCase):
         for name, entry in review["packages"].items():
             after = set((self.root / "tools/ci/public-api" / f"{name}.txt").read_text().splitlines())
             before = (after - set(entry["added_lines"])) | set(entry["removed_lines"])
-            (snapshots / f"{name}.txt").write_text("\n".join(sorted(before)) + "\n")
+            original_name = "alea" + name.removeprefix("alkat")
+            (snapshots / f"{original_name}.txt").write_text("\n".join(sorted(before)) + "\n")
 
     def test_actual_review_endpoints_pass(self):
         validate(self.root, self.baseline)
@@ -49,8 +51,8 @@ class InitialReleaseTests(unittest.TestCase):
 
     def test_initial_exception_cannot_apply_to_subsequent_versions(self):
         p = self.root / "crates/Cargo.toml"
-        p.write_text(p.read_text().replace('version = "0.1.0"', 'version = "0.1.1"', 1))
-        with self.assertRaisesRegex(ValueError, "only for 0.1.0"):
+        p.write_text(p.read_text().replace(f'version = "{FIRST_ALKAT_VERSION}"', 'version = "1.0.0"', 1))
+        with self.assertRaisesRegex(ValueError, rf"only for Alkat {FIRST_ALKAT_VERSION}"):
             validate(self.root, self.baseline)
 
 

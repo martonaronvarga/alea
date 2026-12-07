@@ -1,5 +1,5 @@
 [package]
-name = "alea-compile-fail"
+name = "alkat-compile-fail"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.95"
@@ -9,7 +9,7 @@ autoexamples = false
 [workspace]
 
 [dependencies]
-alea = { path = "../../crates/alea", features = ["distributions"] }
+alkat = { path = "../../crates/alkat", features = ["distributions"] }
 rand = "0.10.1"
 
 [lib]

@@ -23,7 +23,8 @@ def main():
             path.write_text(f'{n} 8\n'+'\n'.join(rows[:n])+'\n')
             for engine,binary in [('baseline',args.baseline),('current',args.current)]:
                 p = subprocess.run([str(binary.resolve()),'linear',str(path.resolve())],
-                    env={**os.environ,'ALEA_BENCH_TIMED':'1'},text=True,capture_output=True,check=False)
+                    env={**os.environ,'ALKAT_BENCH_TIMED':'1','ALEA_BENCH_TIMED':'1'},
+                    text=True,capture_output=True,check=False)
                 record = dict(n=n,engine=engine,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr)
                 stream.write(json.dumps(record)+'\n')
                 stream.flush()

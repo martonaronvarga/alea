@@ -1,6 +1,6 @@
 [package]
-name = "alea-stan-bench"
-default-run = "alea-stan-bench"
+name = "alkat-stan-bench"
+default-run = "alkat-stan-bench"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
@@ -9,23 +9,23 @@ publish = false
 [workspace]
 
 [dependencies]
-alea = { path = "../../crates/alea", features = ["distributions"] }
+alkat = { path = "../../crates/alkat", features = ["distributions"] }
 serde_json = "1"
 rayon = "1.12"
 
 [build-dependencies]
-alea = { path = "../../crates/alea", features = ["autodiff", "distributions"], optional = true }
+alkat = { path = "../../crates/alkat", features = ["autodiff", "distributions"], optional = true }
 
 [features]
 default = ["classified"]
 classified = []
-simd = ["alea/simd"]
-faer = ["alea/faer"]
-openblas = ["alea/openblas"]
-enzyme = ["alea/std-autodiff"]
-branch-hints = ["alea/branch-hints"]
-tracing = ["alea/tracing"]
-analysis = ["alea/analysis"]
+simd = ["alkat/simd"]
+faer = ["alkat/faer"]
+openblas = ["alkat/openblas"]
+enzyme = ["alkat/std-autodiff"]
+branch-hints = ["alkat/branch-hints"]
+tracing = ["alkat/tracing"]
+analysis = ["alkat/analysis"]
 
 [profile.release]
 lto = "fat"

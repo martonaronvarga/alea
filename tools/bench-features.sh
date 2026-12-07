@@ -65,7 +65,7 @@ if [[ $command_kind == test ]]; then targets=("${tests[@]}"); fi
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 export OPENBLAS_NUM_THREADS=$threads OMP_NUM_THREADS=$threads MKL_NUM_THREADS=$threads
-export RAYON_NUM_THREADS=$threads STAN_NUM_THREADS=$threads ALEA_BENCH_THREADS=$threads
+export RAYON_NUM_THREADS=$threads STAN_NUM_THREADS=$threads ALKAT_BENCH_THREADS=$threads
 succeeded=()
 failed=0
 for i in "${!feature_sets[@]}"; do

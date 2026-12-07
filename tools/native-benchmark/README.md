@@ -1,4 +1,4 @@
-# Native Alea / CmdStan benchmark
+# Native Alkat / CmdStan benchmark
 
 Production models use ModelBuilder, native normal priors and the native fused
 normal/Bernoulli-logit regression factors. The target observer only counts and
@@ -6,7 +6,7 @@ times calls; it forwards values, gradients, typed errors and numerical-error
 classification. It contains no distribution, derivative or sampler algorithm.
 Independent equations in correctness.rs are test oracles and are never timed.
 
-The original archive is reproduced here with a local Alea path dependency and
+The original archive is reproduced here with a local Alkat path dependency and
 Cargo.lock. PINNED.json identifies the baseline commit, Rust Nixpkgs input and
 installed CmdStan 2.40.0 package/source tree. Each timing manifest seals the
 current commit **and working-tree patch**, every Rust/TOML/Python/Stan source,
@@ -124,12 +124,12 @@ for the current bounded-SIMD logarithm's accuracy contract and remaining gaps.
 The [Gaussian compression case study](../../docs/native-model-performance.md#12-removing-the-remaining-gaussian-observation-scan-2026-11-02)
 records O(P²) evaluation, preparation costs, numerical fallback and fresh references.
 
-### Current Alea / Stan / JAX comparison
+### Current Alkat / Stan / JAX comparison
 
 `scripts/three_engine.py` provides a separate, source-sealed CPU/float64 campaign.
 It keeps all six original datasets/posteriors and adds Stan's existing fused
 `normal_id_glm`/`bernoulli_logit_glm` kernels as **separate** references, never a
-silent replacement of the original vectorized Stan models. Alea remains native
+silent replacement of the original vectorized Stan models. Alkat remains native
 ModelBuilder/distribution assembly. JAX uses native elementary/statistical
 functions, automatic differentiation and BlackJAX NUTS; no sampler is rewritten.
 Use `tools/blackjax-reference/default.nix` for pinned JAX/jaxlib0.9.2/BlackJAX1.5.
@@ -168,13 +168,13 @@ adaptation, zero free initialization, .2 initial step and .8 target. Native engi
 adaptation policies/RNGs remain different. Full fresh-process wall time includes
 JAX imports/JIT and CSV; JAX additionally reports synchronized warmup/sampling,
 compilation and serialization separately. All engines retain draw CSV, but
-CmdStan writes richer statistics and uses four processes; Alea/JAX use one.
-Alea's process also performs its built-in diagnostic calculation, whereas the
+CmdStan writes richer statistics and uses four processes; Alkat/JAX use one.
+Alkat's process also performs its built-in diagnostic calculation, whereas the
 common external diagnostic readers for Stan/JAX are outside their measured
 process walls. The fixed-work Stan reference is a direct Stan Math reverse-AD
 client, not a generated model's optimized tape; actual CmdStan executables are
 used for inference. These scopes must not be conflated.
-Alea's existing diagnostic implementation evaluates every engine's coordinates.
+Alkat's existing diagnostic implementation evaluates every engine's coordinates.
 JAX gradient counts remain unavailable rather than inferred from leapfrog steps.
 Process ESS/sec comparisons require both engines' Rhat<=1.01, bulk/tailESS >=100,
 no retained divergences and means within six combined MCSE for every coordinate.
@@ -207,21 +207,21 @@ python3 tools/native-benchmark/scripts/bench.py \
 Seven repeats estimate timing spread; the four chains, rather than timing
 repeats of identical seeded chains, support R-hat/ESS diagnostics. Both engines
 use 1000 warmup/1000 retained draws, target .8, diagonal covariance adaptation,
-step .2, depth 10, no jitter and zero free initial values. Alea explicitly
+step .2, depth 10, no jitter and zero free initial values. Alkat explicitly
 disables reasonable-step search to reproduce the original workflow. Stan has
 its own initial search and adaptation; these are not identical policies.
 
 JSONL records, stdout/stderr, Stan draw/profile CSVs, manifests and a summary
 survive failures. Summaries retain attempted, failed and unstarted jobs. Failed
 runs never enter speed ratios. Mean/max tree depth, retained leapfrogs and
-divergences, final Alea step sizes, actual evaluation counts and evaluation time
+divergences, final Alkat step sizes, actual evaluation counts and evaluation time
 are distinct fields. Stan's posterior profile counts autodiff calls; its time
 excludes transforms/Jacobians outside the block and may include primal calls.
-Alea's observer covers the entire transformed target and costs a clock read
+Alkat's observer covers the entire transformed target and costs a clock read
 and uncontended mutex per call. No observer overhead is subtracted.
 
 ESS/sec uses the minimum bulk ESS across every parameter divided by the whole
-fresh-process time, including all sequential chains. The same Alea modern
+fresh-process time, including all sequential chains. The same Alkat modern
 diagnostic implementation analyzes both engines. Single-chain diagnostics are
 explicitly unavailable. Completion alone does not establish convergence.
 ESS/sec is eligible only for complete multi-chain runs with finite diagnostics
@@ -230,7 +230,7 @@ retained divergences. Missing diagnostics and failed gates retain explicit reaso
 and computational timings, but no eligible ESS/sec. Paired ESS/sec comparisons
 require both engines to qualify. Computational work/timing ratios are labelled
 separately and do not establish equivalent statistical efficiency.
-CmdStan chains use ids 1..C and seed 17; Alea uses ChaCha12 streams 0..C-1 and
+CmdStan chains use ids 1..C and seed 17; Alkat uses ChaCha12 streams 0..C-1 and
 the byte seed [17;32]. Different engines do not share random trajectories.
 
 ### Interrupted runs and journal replay
@@ -259,8 +259,8 @@ hardware-specific timing thresholds or a CmdStan-dependent measurement campaign.
 ## Attribution and regression harness
 
 ```sh
-ALEA_BENCH_EVALUATIONS=10000 tools/native-benchmark/target/release/alea-stan-bench linear tools/native-benchmark/data/linear.txt
-ALEA_BENCH_KERNEL=1 tools/native-benchmark/target/release/alea-stan-bench linear tools/native-benchmark/data/linear_large.txt
+ALKAT_BENCH_EVALUATIONS=10000 tools/native-benchmark/target/release/alkat-stan-bench linear tools/native-benchmark/data/linear.txt
+ALKAT_BENCH_KERNEL=1 tools/native-benchmark/target/release/alkat-stan-bench linear tools/native-benchmark/data/linear_large.txt
 python3 tools/native-benchmark/scripts/compare.py --baseline /path/to/baseline \
   --current /path/to/current --output /tmp/native-paired --reps 7 --cpu 2
 python3 tools/native-benchmark/scripts/reproduce.py --baseline /path/to/baseline \
@@ -291,11 +291,11 @@ for paired before/after multi-chain ESS/sec, and `--cases` to predeclare a subse
 Never treat a changed trajectory or a single chain as equal statistical work.
 
 Construction is separately timed. Kernel phase times exclude session/storage
-and diagnostics. Optional `--alea-csv` measures a separate serialization cohort;
+and diagnostics. Optional `--alkat-csv` measures a separate serialization cohort;
 serialization seconds are reported. Stan always writes its richer CSV, while
-Alea ordinarily collects/discards in memory. Alea multi-chain diagnostics run
+Alkat ordinarily collects/discards in memory. Alkat multi-chain diagnostics run
 inside its process; Stan CSV diagnostics run outside measured processes. Stan
-also starts one process per chain while Alea executes all chains sequentially
+also starts one process per chain while Alkat executes all chains sequentially
 in one process. These asymmetries remain explicit; a wall-time ratio is not a
 pure kernel or statistical-efficiency comparison.
 
@@ -338,7 +338,7 @@ per-evaluation construction. No benchmark-local probability or derivative is use
 The existing executable additionally accepts `schools`, `schools_nc` and
 `covariance`. The school models reuse the retained PosteriorDB eight-schools
 JSON and its centered/noncentered parameter ordering and Cauchy prior. They do
-not create another corpus. Set `ALEA_SCHOOLS_DATA` to that existing JSON when
+not create another corpus. Set `ALKAT_SCHOOLS_DATA` to that existing JSON when
 running `scripts/gen_data.py` from a source artifact without the local corpus;
 missing external data is reported, never replaced. Original six-case defaults
 remain unchanged. The covariance control is a separate 32-observation synthetic
@@ -347,7 +347,7 @@ Cholesky model, not a PosteriorDB posterior or an LKJ/Wishart benchmark.
 `simd`, `faer` and `openblas` forward the corresponding facade features. The
 optional `enzyme` feature generates a frozen covariance target from the retained scalar reference model (`conformance::build`) in
 `src/conformance.rs`, using the existing source exporter. Ordinary native runs
-use `conformance::native`, the composed block model; the routes are distinct. Runtime `ALEA_BENCH_BACKEND=enzyme` selects its **evaluation-only**
+use `conformance::native`, the composed block model; the routes are distinct. Runtime `ALKAT_BENCH_BACKEND=enzyme` selects its **evaluation-only**
 protocol. Changed frozen data and other models reject explicitly. The school
 prior uses the existing opaque Cauchy factor, whose source export is unsupported;
 do not replace it with a Normal prior to fill a timing cell.
@@ -393,13 +393,13 @@ permission is not needed for replay. These are fixed-work measurements, not
 statistical efficiency or proof of every support point.
 
 For inference, the existing `scripts/bench.py` accepts
-`--minimum-ess-per-chain 100 --both-coordinate-spaces --alea-csv --timed`.
+`--minimum-ess-per-chain 100 --both-coordinate-spaces --alkat-csv --timed`.
 The stronger policy is opt-in so historical reports retain their original
 thresholds. Compare mapped posterior functionals and independent references
 separately, and only rank ESS/sec after all required gates pass.
 
 Use `kernel_compare.py --suite matrix-providers` with `--before-env
-ALEA_MATRIX_KERNEL=compensated` and `--after-env ALEA_MATRIX_KERNEL=faer` (or
+ALKAT_MATRIX_KERNEL=compensated` and `--after-env ALKAT_MATRIX_KERNEL=faer` (or
 `blas`) to select actual tensor forward-and-VJP providers in one saved build.
 The kernel audit checks every value and score against compensated execution
 before timing. Provider scratch and changed reduction semantics remain explicit.
@@ -457,7 +457,7 @@ disable Gaussian compression. Provider controls explicitly select compensated,
 Faer or BLAS tensor GEMMs. Source/Enzyme rows currently cover the frozen covariance
 worker only; source-backed inference is explicitly unsupported, never silently
 measured as native inference. The broader PosteriorDB worker remains a separate
-existing suite; these nine models are not every Alea model or AD capability.
+existing suite; these nine models are not every Alkat model or AD capability.
 
 Build evidence is shared by many execution configurations. The runner enumerates
 the union of input paths before hashing, verifies each file once per admission
@@ -472,8 +472,8 @@ exclusion must not be assumed to have taken effect.
 
 `kernel_compare.py --suite normal-batching` compares scalar-factor assembly with
 the native vector Normal operation at small, tail and larger shapes. For a
-same-binary representation comparison, pass `--before-env ALEA_NORMAL_BATCH=0`
-and `--after-env ALEA_NORMAL_BATCH=1` with the same `kernel_audit` executable on
+same-binary representation comparison, pass `--before-env ALKAT_NORMAL_BATCH=0`
+and `--after-env ALKAT_NORMAL_BATCH=1` with the same `kernel_audit` executable on
 both sides. The density, parameters and all active event scores are unchanged;
 the existing exact-checksum admission remains in effect. This measures model
 representation, not a new sampler, general automatic plate fusion, or ESS/sec.
@@ -545,7 +545,7 @@ benchmark ranking.
 
 Historical evaluation varies coordinate zero only. For all-coordinate controls,
 the existing data generator optionally writes state banks when
-`ALEA_BENCH_STATE_DIR` is set. Generate them while preparing a **new** study, not
+`ALKAT_BENCH_STATE_DIR` is set. Generate them while preparing a **new** study, not
 by changing an active study's inputs. Pass `matrix-plan --state-bank-dir DIR`;
 each `<case>.txt` contains ten complete whitespace-delimited finite coordinate
 rows. Both executables load outside evaluation timing, cycle through the same
@@ -578,7 +578,7 @@ prior is still the production opaque law, without half-Cauchy renormalization.
 Normal symmetry expresses latent Normal priors through fixed-zero observation
 maps; their values and all coordinate scores are checked independently.
 
-`ALEA_BENCH_REPRESENTATION=scalar|block` selects the ordinary scalar or composed
+`ALKAT_BENCH_REPRESENTATION=scalar|block` selects the ordinary scalar or composed
 native implementation for covariance and both school models. The default remains
 `block`. Radon probes accept the same selection; its scalar control shares data
 and parameter declarations with the block constructor and uses the existing
@@ -600,16 +600,16 @@ particular, `first_value_gradient` includes dropping its setup target. Separate
 fixed-work first/steady phase receipts time the target calls, gradient poisoning,
 admission and output copies, excluding target construction/destruction and logging.
 
-`ALEA_RADON_DATA` selects the pinned Radon JSON here too; the observation count is
+`ALKAT_RADON_DATA` selects the pinned Radon JSON here too; the observation count is
 part of each benchmark identity, keeping the tiny default fixture separate.
-`ALEA_COMPOSITION_REVERSE=1` reverses representation order for paired campaigns.
+`ALKAT_COMPOSITION_REVERSE=1` reverses representation order for paired campaigns.
 Source rendering is a separate preparation case where eligible; it is not a
 compiled derivative measurement. Route receipts retain missing primals and
 unexecuted orders explicitly. Private target workspace sizes remain unknown;
 known input/output storage and process peak RSS are different measurements.
 
 For untimed validation, use `cargo bench --manifest-path crates/Cargo.toml
--p alea-core --bench model_pipeline -- --test` from the repository root. Direct
+-p alkat-core --bench model_pipeline -- --test` from the repository root. Direct
 Criterion executable invocations require `--bench` to collect samples; without
 that flag they run in test mode. Comparative timing belongs on an allocated ELTE
 compute node with frozen source/binaries, matched inputs and seven paired runs.
@@ -619,14 +619,14 @@ reduction differences must remain separate accuracy/performance tradeoffs.
 
 The same module supplies the Radon conformance constructor. It is exercised by
 `tools/downstream-conformance/tests/eight_schools.rs`, rather than adding another
-model registry or a sampling runner. The existing `ALEA_BENCH_PROBES` CLI also
+model registry or a sampling runner. The existing `ALKAT_BENCH_PROBES` CLI also
 accepts `radon <data.json>`. The same typed input now supports native sampling
 and the existing logical-chain phase control. Fixed-work CLI evaluation and
 Enzyme selection remain unsupported for Radon. Default tests use a small repeated-county
 fixture. To exercise the existing pinned PosteriorDB data explicitly:
 
 ```sh
-ALEA_RADON_DATA="$PWD/tools/bench/corpus/pdb-v2/radon_mn-radon_variable_intercept_noncentered/data.json" \
+ALKAT_RADON_DATA="$PWD/tools/bench/corpus/pdb-v2/radon_mn-radon_variable_intercept_noncentered/data.json" \
   cargo test --manifest-path tools/downstream-conformance/Cargo.toml \
   --test eight_schools --locked
 ```
@@ -649,7 +649,7 @@ original default case list:
 
 ```sh
 python3 tools/native-benchmark/scripts/check_stan.py \
-  --alea tools/native-benchmark/target/debug/alea-stan-bench \
+  --alkat tools/native-benchmark/target/debug/alkat-stan-bench \
   --cases covariance schools schools_nc radon \
   --stan-directory /path/to/compiled/stan/models --output /new/conformance-output
 ```
@@ -692,18 +692,18 @@ adaptation implementations differ; fixed draw counts are not equal work. Native
 counts are actual fused target calls; Stan counts are actual posterior-profile
 AD calls, with transforms/Jacobians outside that region explicitly excluded.
 Missing counters remain unknown. CSV phase footers retain their output-inclusive
-scope. Native phase counters come from the separate existing `ALEA_BENCH_KERNEL`
-control with `ALEA_BENCH_CHAIN=0..3`; they must be checked against the primary
+scope. Native phase counters come from the separate existing `ALKAT_BENCH_KERNEL`
+control with `ALKAT_BENCH_CHAIN=0..3`; they must be checked against the primary
 trajectory and counts before attribution. Their times are not subtracted from a
 primary run.
 
-`ALEA_BENCH_OUTPUT=memory|csv|discard` controls collection. CSV requires the
-create-new `ALEA_BENCH_CSV` path and currently serializes collected positions after
+`ALKAT_BENCH_OUTPUT=memory|csv|discard` controls collection. CSV requires the
+create-new `ALKAT_BENCH_CSV` path and currently serializes collected positions after
 sampling; memory retains positions; discard disables that collection while
 keeping energy evidence and the runtime's bounded diagnostic window. Per-chain
 `output_trajectory_hashes` permit same-binary/seed controls across these modes.
 Discard-mode output does not qualify scientific summaries. It is not an
-allocation-free execution promise. `ALEA_BENCH_SEED` accepts a byte (default 17).
+allocation-free execution promise. `ALKAT_BENCH_SEED` accepts a byte (default 17).
 
 Qualified reports include reference diagnostic-reader cost in the full workflow
 wall time, matching the inclusion of native diagnostics; component scopes remain

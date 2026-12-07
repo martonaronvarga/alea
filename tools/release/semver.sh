@@ -13,7 +13,7 @@ if [[ "$initial" == true ]]; then
   exit
 fi
 command -v cargo-semver-checks >/dev/null
-for package in alea-core alea-math alea-mcmc alea-runtime; do
+for package in alkat-core alkat-math alkat-mcmc alkat-runtime; do
   # Explicit selection is essential: cargo-semver-checks skips publish=false
   # packages by default and otherwise exits successfully without checking them.
   cargo semver-checks check-release --manifest-path "crates/$package/Cargo.toml" --package "$package" \

@@ -1,5 +1,5 @@
 [package]
-name = "alea-documentation"
+name = "alkat-documentation"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.95"
@@ -8,7 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
-alea = { path = "../../crates/alea", features = ["distributions", "analysis", "faer", "tracing"] }
+alkat = { path = "../../crates/alkat", features = ["distributions", "analysis", "faer", "tracing"] }
 rand = "0.10.1"
 rayon = "1.12"
 tokio-util = { version = "0.7", features = ["rt"] }

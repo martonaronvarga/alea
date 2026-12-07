@@ -34,7 +34,7 @@ def record(case="qualified"):
         predictions=dict(kind="plug_in_conditional_mean",status="available" if status=="consistent" else "withheld",
             rows=[dict(id=f"new-{i}",design=[1.,x],offset=o,mean=1.5-.75*x+o if status=="consistent" else None)
                   for i,(x,o) in enumerate(((-3.,.5),(0.,-.25),(4.,1.)))]))
-    return dict(format="alea-fit",schema_version=1,kind="point_estimate",
+    return dict(format="alkat-fit",schema_version=1,kind="point_estimate",
         provenance=dict(model="gaussian-fixed-effect-workflow:v1",data=f"gaussian-workflow:{case}:v1",source="public-native-gaussian-workflow:v1",method="fixture",settings=dict(case=case)),
         objective=dict(kind="likelihood",measure="Lebesgue in intercept, slope and positive sigma"),
         parameters=[dict(name=n,dimension=None,coordinate=None,block=None) for n in ("intercept","slope","sigma")],unconstrained_dimension=3,

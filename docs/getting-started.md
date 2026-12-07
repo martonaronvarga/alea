@@ -19,9 +19,9 @@ Follow [Installation](installation.md), then place this complete program in
 `src/main.rs`:
 
 ```rust
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::target::LogDensityGradient;
-use alea::{
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::target::LogDensityGradient;
+use alkat::{
     ensemble::Execution,
     session::{SamplerConfig, SessionBuilder, Warmup, storage::Discard},
 };
@@ -31,7 +31,7 @@ struct MeanModel {
     observations: Vec<f64>,
 }
 
-impl alea::target::TargetSpace for MeanModel {
+impl alkat::target::TargetSpace for MeanModel {
     type Error = Infallible;
     fn dimension(&self) -> usize {
         1

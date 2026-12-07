@@ -1,5 +1,5 @@
-use alea::math::{buffer::OwnedBuffer, metric::IdentityMetric};
-use alea::sampling::{
+use alkat::math::{buffer::OwnedBuffer, metric::IdentityMetric};
+use alkat::sampling::{
     Nuts,
     approximate::{ApproximateMclmc, ApproximateMclmcOptions, ApproximateTarget},
     config::TreeDepth,

@@ -1,12 +1,12 @@
 #![cfg(feature = "faer")]
-use alea::{
+use alkat::{
     distributions::modeling::regression::{
         RegressionData, bernoulli_logit_regression, poisson_log_regression,
     },
     model::assembly::ModelBuilder,
     target::LogDensityGradient,
 };
-use alea_downstream_conformance::glm_workflow::{CASES, FAMILIES, write_case};
+use alkat_downstream_conformance::glm_workflow::{CASES, FAMILIES, write_case};
 use serde_json::Value;
 use std::{
     io::Write,
@@ -207,8 +207,8 @@ fn original_export_io_error_is_not_replaced_by_a_success_report() {
         }
     }
     let e = write_case("poisson", "qualified", &mut Broken).unwrap_err();
-    let Some(alea::analysis::AnalysisError::Io(source)) =
-        e.downcast_ref::<alea::analysis::AnalysisError>()
+    let Some(alkat::analysis::AnalysisError::Io(source)) =
+        e.downcast_ref::<alkat::analysis::AnalysisError>()
     else {
         panic!("original I/O error lost")
     };

@@ -1,4 +1,4 @@
-//! Executable examples from the Alea user guide.
+//! Executable examples from the Alkat user guide.
 #[doc = include_str!("../../../docs/getting-started.md")]
 pub mod getting_started {}
 #[doc = include_str!("../../../docs/modeling.md")]
@@ -21,23 +21,23 @@ pub mod wiener {}
 #[doc = include_str!("../../../docs/installation.md")]
 pub mod installation {}
 
-#[doc = include_str!("../../../crates/alea/README.md")]
-pub mod alea {}
+#[doc = include_str!("../../../crates/alkat/README.md")]
+pub mod alkat {}
 
-#[doc = include_str!("../../../crates/alea-core/README.md")]
-pub mod alea_core {}
+#[doc = include_str!("../../../crates/alkat-core/README.md")]
+pub mod alkat_core {}
 
-#[doc = include_str!("../../../crates/alea-math/README.md")]
-pub mod alea_math {}
+#[doc = include_str!("../../../crates/alkat-math/README.md")]
+pub mod alkat_math {}
 
-#[doc = include_str!("../../../crates/alea-mcmc/README.md")]
-pub mod alea_mcmc {}
+#[doc = include_str!("../../../crates/alkat-mcmc/README.md")]
+pub mod alkat_mcmc {}
 
-#[doc = include_str!("../../../crates/alea-runtime/README.md")]
-pub mod alea_runtime {}
+#[doc = include_str!("../../../crates/alkat-runtime/README.md")]
+pub mod alkat_runtime {}
 
-#[doc = include_str!("../../../crates/alea-distributions/README.md")]
-pub mod alea_distributions {}
+#[doc = include_str!("../../../crates/alkat-distributions/README.md")]
+pub mod alkat_distributions {}
 
 #[doc = include_str!("../../../docs/metric-contract.md")]
 pub mod metric_contract {}
@@ -47,7 +47,7 @@ pub mod hierarchical_models {}
 
 /// The complete public hierarchical logistic program.
 #[doc = "```rust"]
-#[doc = include_str!("../../../crates/alea/examples/hierarchical_logistic.rs")]
+#[doc = include_str!("../../../crates/alkat/examples/hierarchical_logistic.rs")]
 #[doc = "```"]
 pub mod hierarchical_logistic {}
 

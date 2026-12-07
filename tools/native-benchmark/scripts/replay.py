@@ -114,7 +114,7 @@ def pack(directory, output, limit=32*1024*1024):
                     raise ValueError('evidence source changed during packing')
     finally:
         segments.finish()
-    index = dict(schema_version=1, format='alea-evidence-capsule', files=files,
+    index = dict(schema_version=1, format='alkat-evidence-capsule', files=files,
                  parts=[dict(name=p.name, bytes=p.stat().st_size, sha256=bench.sha(p)) for p in segments.paths])
     if len(index['parts']) > 999:
         raise ValueError('capsule exceeds 999 segment limit')
@@ -130,7 +130,7 @@ def capsule_index(directory):
         raise ValueError('capsule index must not be a symlink')
     index = bench.read_metrics(path.read_text())
     if (set(index) != {'schema_version','format','files','parts'} or type(index['schema_version']) is not int
-            or index['schema_version'] != 1 or index['format'] != 'alea-evidence-capsule'
+            or index['schema_version'] != 1 or index['format'] != 'alkat-evidence-capsule'
             or not isinstance(index['files'], dict) or not index['files']
             or not isinstance(index['parts'], list) or not 1 <= len(index['parts']) <= 999):
         raise ValueError('invalid capsule index')

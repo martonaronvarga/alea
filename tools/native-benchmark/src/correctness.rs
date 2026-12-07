@@ -45,7 +45,7 @@ fn covariance_reuse_selects_only_the_budgeted_sampling_query() {
 
     // Both declared-measure objectives exclude the two scale Jacobians.
     // Their selection and composition continue to use the original graph.
-    use alea::optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize};
+    use alkat::optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize};
     for kind in [ObjectiveKind::Likelihood, ObjectiveKind::Posterior] {
         let select = |model: NativeModel| match kind {
             ObjectiveKind::Likelihood => model.select_likelihood().unwrap(),
@@ -95,7 +95,7 @@ fn covariance_reuse_selects_only_the_budgeted_sampling_query() {
     selected.logp_grad(&q, &mut b).unwrap();
     assert_eq!(selected.probe_likelihood_replacement(&q), Some(true));
 
-    use alea::model::assembly::{PointwiseLikelihood, PredictiveUnit};
+    use alkat::model::assembly::{PointwiseLikelihood, PredictiveUnit};
     let units = ["first coordinate", "second conditional"].map(|name| PredictiveUnit {
         name: name.into(),
         factors: vec![name.into()],
@@ -115,7 +115,7 @@ fn covariance_reuse_selects_only_the_budgeted_sampling_query() {
 
 #[test]
 fn typed_covariance_fixture_discovers_the_pattern_without_changing_authored_scores() {
-    use alea::distributions::modeling::CholeskyNormalMatch;
+    use alkat::distributions::modeling::CholeskyNormalMatch;
 
     let (x, y) = conformance::covariance_data();
     let typed = conformance::covariance_typed(&x, &y).unwrap();
@@ -217,7 +217,7 @@ fn chain_parallelism_preserves_seeded_native_trajectories() {
         let outcome = session
             .run(
                 |_| {
-                    Ok::<_, alea::model::ModelError<AssemblyError>>(
+                    Ok::<_, alkat::model::ModelError<AssemblyError>>(
                         build_model_with_execution("mean", &input, RegressionExecution::Auto)
                             .unwrap()
                             .into_target()
@@ -327,7 +327,7 @@ fn compound_models_have_correct_scores_charts_and_recover_after_failure() {
             }
             let mut invalid = q.clone();
             invalid[if name == "covariance" { 2 } else { d - 1 }] = -1000.;
-            assert!(alea::target::evaluate(&target, &invalid, &mut g).is_err());
+            assert!(alkat::target::evaluate(&target, &invalid, &mut g).is_err());
             close(target.logp_grad(&q, &mut g).unwrap(), value, 2e-12);
         }
     }
@@ -406,7 +406,7 @@ fn generated_covariance_matches_native_and_rejects_invalid_points() {
             close(a, b, 2e-11);
         }
     }
-    assert!(alea::target::evaluate(&generated, &[0., 0., -1000., 0., 0.], &mut [0.; 5]).is_err());
+    assert!(alkat::target::evaluate(&generated, &[0., 0., -1000., 0., 0.], &mut [0.; 5]).is_err());
     assert!(generated.logp_grad(&[0.; 5], &mut [0.; 5]).is_ok());
 }
 
@@ -439,7 +439,7 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
 }
 
 // Stan's positive-real chart is sigma=exp(s). Its normal prior omits the
-// half-normal ln(2) constant; Alea's positive normal factor does so as well.
+// half-normal ln(2) constant; Alkat's positive normal factor does so as well.
 fn reference(name: &str, data: &Input, q: &[f64]) -> (f64, Vec<f64>) {
     let p = if name == "mean" { 1 } else { data.k };
     let mut value = -(p as f64) * (2_f64.ln() + 0.5 * std::f64::consts::TAU.ln());
@@ -568,7 +568,7 @@ fn extreme_coordinates_preserve_finite_values_or_explicit_errors() {
 
 #[test]
 fn original_seed_large_regression_recovers_from_second_warmup_transition() {
-    use alea::{
+    use alkat::{
         math::buffer::OwnedBuffer,
         output::ChainId,
         sampling::adapt::{NutsWarmup, WarmupOptions},
@@ -591,7 +591,7 @@ fn original_seed_large_regression_recovers_from_second_warmup_transition() {
         WarmupOptions::new(2).with_search(None),
     )
     .unwrap();
-    let mut rng = alea::ensemble::chain_rng([17; 32], ChainId(0));
+    let mut rng = alkat::ensemble::chain_rng([17; 32], ChainId(0));
     let (chain, report) = warmup.run(&mut rng).unwrap();
     assert_eq!(report.iterations, 2);
     assert_eq!(report.divergences, 2);
@@ -819,14 +819,14 @@ fn output_modes_validate_paths_and_discard_preserves_the_actual_trajectory() {
         let evidence: Vec<_> = (0..4)
             .map(|_| Mutex::new(RetainedEvidence::default()))
             .collect();
-        let observer = alea::session::storage::Observer(|draw: &alea::session::OwnedDraw| {
+        let observer = alkat::session::storage::Observer(|draw: &alkat::session::OwnedDraw| {
             evidence[draw.chain.0 as usize].lock().unwrap().record(draw);
             Ok(())
         });
         let result = session
             .run(
                 |_| {
-                    Ok::<_, alea::model::ModelError<AssemblyError>>(
+                    Ok::<_, alkat::model::ModelError<AssemblyError>>(
                         build_model("mean", &input).unwrap().into_target().unwrap(),
                     )
                 },

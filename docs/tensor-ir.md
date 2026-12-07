@@ -1,6 +1,6 @@
 # Tensor regions, immutable data and explicit lowering
 
-Alea now has a shape-specialized deterministic tensor SSA IR alongside its
+Alkat now has a shape-specialized deterministic tensor SSA IR alongside its
 scalar probability assembly tape. It represents whole array operations and
 structured control flow; it is not a generative modeling language. Native
 distributions, parameter charts, Jacobians and samplers are unchanged.
@@ -89,7 +89,7 @@ registers matrix-level reverse callbacks, retaining whole values rather than
 requiring a scalar AD object per matrix entry. Its
 [callback implementation](https://github.com/stan-dev/math/blob/develop/stan/math/rev/core/callback_vari.hpp)
 and [arena-backed stack](https://github.com/stan-dev/math/blob/develop/stan/math/rev/core/autodiffstackstorage.hpp)
-also make lifetime ownership part of correctness. Alea uses immutable shared
+also make lifetime ownership part of correctness. Alkat uses immutable shared
 plans and execution-local owned scratch instead of adopting a global arena stack.
 
 [JAX's jaxpr](https://docs.jax.dev/en/latest/601/jaxpr.html) makes numerical
@@ -97,14 +97,14 @@ operations and subregions explicit. Its
 [scan](https://docs.jax.dev/en/latest/_autosummary/jax.lax.scan.html) keeps carry
 shapes fixed and retains a loop instead of host-language unrolling.
 [cond](https://docs.jax.dev/en/latest/_autosummary/jax.lax.cond.html) distinguishes
-conditional execution from evaluating both sides then selecting a value. Alea
+conditional execution from evaluating both sides then selecting a value. Alkat
 adopts these structural ideas, not JAX's tracing, batching, XLA or GPU backend.
 These are implementation references, not evidence that the systems are identical.
 
 ## Fixed-shape block programming
 
 ```rust
-use alea::model::{
+use alkat::model::{
     assembly::ModelBuilder,
     tensor::{BinaryOp, Shape},
 };
@@ -161,7 +161,7 @@ Opaque and control-flow calls keep their checked region frames. Curvature
 uses those frames for all calls.
 
 ```rust
-use alea::model::{
+use alkat::model::{
     ConstrainedModel,
     assembly::ModelBuilder,
     tensor::Shape,
@@ -381,7 +381,7 @@ without scalarizing the group effects. This small fixture uses repeated county
 indices and independent exact value/score answers; it is not a Radon density port:
 
 ```rust
-use alea::model::{
+use alkat::model::{
     assembly::ModelBuilder,
     tensor::{BinaryOp as B, Shape},
 };
@@ -416,7 +416,7 @@ assert_eq!(scores, [2., 2., 4., 4., 9., 2.]);
 # }
 ```
 
-Existing `alea-core/tests/tensor_ir.rs` controls cover repeated-gather scatter
+Existing `alkat-core/tests/tensor_ir.rs` controls cover repeated-gather scatter
 addition and seed linearity, broadcast reduction, reshape aliases, rectangular
 and empty matrix products, foreign owners, invalid shapes/indices, staged errors
 and recovery. The distribution `block_observations` suite exercises all three
@@ -492,7 +492,7 @@ This follows the distinction between indexing and storage in
 [Futhark's memory work](https://futhark-lang.org/publications/sc22-mem.pdf) and
 the explicit reindexer obligations in
 [ATL's verified lowering](https://adam.chlipala.net/papers/AtlPLDI24/AtlPLDI24.pdf).
-Neither is a formal proof of Alea or of floating-point AD. No tensor-layout,
+Neither is a formal proof of Alkat or of floating-point AD. No tensor-layout,
 copy-elision, speculative branch, reassociation or checkpoint-policy change is
 included here.
 
@@ -505,7 +505,7 @@ explicit first-order checkpoint source routes. Higher derivatives still use the
 qualified compiler reverse, not differentiation of the checkpointed pullback.
 
 The post-cutover admission inventory is below. Native integration names refer to
-`crates/alea-core/tests/tensor_ir.rs`; compiler cases live in the existing
+`crates/alkat-core/tests/tensor_ir.rs`; compiler cases live in the existing
 `tools/enzyme-conformance` fixtures and tests.
 
 | Case | Native evidence | Compiled-source evidence |
@@ -532,7 +532,7 @@ iteration: setup allocation is excluded, but workspace destruction is included.
 The existing fixed-work receipt additionally distinguishes one first and four
 steady target calls; optional phase timing still requires a compute allocation.
 Run these
-through `cargo bench -p alea-core --bench tensor_tape -- tensor_broadcast` from
+through `cargo bench -p alkat-core --bench tensor_tape -- tensor_broadcast` from
 the crate workspace, on an ELTE HPC compute allocation. Compare saved before/after
 sources on the same host, retaining nonbroadcast/scan controls. Storage/source
 complexity is established by code and allocation tests; the remote native latency
@@ -713,11 +713,11 @@ lane. Zero lanes perform no numerical work.
 
 ### Explicit Faer and BLAS matrix kernels
 
-Enable `alea/faer` or `alea/openblas` (direct core users: `alea-core/faer` or
-`alea-core/openblas`), then select a kernel on the matrix operation:
+Enable `alkat/faer` or `alkat/openblas` (direct core users: `alkat-core/faer` or
+`alkat-core/openblas`), then select a kernel on the matrix operation:
 
 ```rust,ignore
-use alea::model::tensor::{MatrixRequest, MatrixProvider};
+use alkat::model::tensor::{MatrixRequest, MatrixProvider};
 let product = builder.matmul_with_request(a, b, MatrixRequest::standard(MatrixProvider::Faer))?;
 // MatrixProvider::Blas explicitly requests LP64 CBLAS instead.
 ```
@@ -738,9 +738,9 @@ alone never changes `matmul`'s default. Shared-storage reverse operands and any
 zero seed retain the ordered scalar pullback, preserving interleaved aliases and
 skipped derivatives. Empty inner dimensions produce zero without calling BLAS;
 ordinary nonfinite admission, typed failures and caller-output staging remain.
-The safe adapter lives in `alea-math::gemm`; core remains free of unsafe code.
+The safe adapter lives in `alkat-math::gemm`; core remains free of unsafe code.
 
-Workspace budgets count Alea-owned storage, **not** provider packing buffers,
+Workspace budgets count Alkat-owned storage, **not** provider packing buffers,
 thread-local allocations or thread stacks. Value and explicit-first source export
 retain the selected Faer/BLAS provider, including resolved `Auto`; they do not
 substitute compensated primal arithmetic. First-order lowering uses the existing
@@ -768,8 +768,8 @@ not the highest-order convenience exporter. This does not qualify compiler AD
 through provider calls or differentiation of the explicit pullback.
 
 ```rust,ignore
-use alea::model::assembly::{CurvatureRoute, DerivativeOrder, SourceMode, SourceRequest};
-let source = alea::autodiff::codegen::source(&model, SourceRequest {
+use alkat::model::assembly::{CurvatureRoute, DerivativeOrder, SourceMode, SourceRequest};
+let source = alkat::autodiff::codegen::source(&model, SourceRequest {
     mode: SourceMode::Density,
     order: DerivativeOrder::First,
     curvature: CurvatureRoute::Unavailable,
@@ -806,7 +806,7 @@ its LP64 C static assertion are unchanged. Faer enters Rust matrix code (this
 shape dispatches to row-major matvec); the symbol table confirms that path.
 CBLAS uses 32-bit dimension/stride declarations and a foreign call. The loaded
 OpenBLAS exports `cblas_dgemm` and Fortran `dlascl_`, but not `cblas_dlascl`.
-No provider-specific AD rule was found in the inspected Alea/Faer/CBLAS wrappers;
+No provider-specific AD rule was found in the inspected Alkat/Faer/CBLAS wrappers;
 no custom rule, helper shim or alternative arithmetic was added for these probes.
 
 These are bounded configuration-specific failures, not proofs that all Faer or
@@ -815,7 +815,7 @@ custom-rule composition, higher derivatives and inference are unqualified.
 Primal success and generated derivative code alone are not derivative evidence.
 Direct compiler reverse and curvature remain unsupported; the separate explicit
 first-order lowering above avoids these compiler paths.
-The test target's opt-in `alea_probe_reverse` cfg isolates deliberate failing
+The test target's opt-in `alkat_probe_reverse` cfg isolates deliberate failing
 reverse probes; the named `openblas` feature selects the BLAS feature cell. See
 the existing [Enzyme conformance instructions](../tools/enzyme-conformance/README.md) for
 commands and the untimed default/Faer/BLAS/combined feature runner. Provider
@@ -851,13 +851,13 @@ program qualification or inference/ESS evidence.
 
 Reference contracts: [Faer matrix multiplication](https://docs.rs/faer/0.24.0/faer/linalg/matmul/fn.matmul.html)
 and [BLAS DGEMM](https://netlib.org/lapack/explore-html/dd/d09/group__gemm_ga1e899f8453bcbfde78e91a86a2dab984.html).
-`alea-core`'s `tensor_gemm` Criterion group compares compensated/Faer/BLAS
+`alkat-core`'s `tensor_gemm` Criterion group compares compensated/Faer/BLAS
 value-and-VJP execution on identical inputs, validates values and both scores
 before timing, and reuses workspaces. It excludes construction and does not
 measure ESS/sec, source AD, Stan or JAX.
 
 ```sh
-nix develop .#blas --command env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 cargo bench --manifest-path crates/Cargo.toml -p alea-core --features faer,openblas --bench tensor_tape -- tensor_gemm
+nix develop .#blas --command env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 cargo bench --manifest-path crates/Cargo.toml -p alkat-core --features faer,openblas --bench tensor_tape -- tensor_gemm
 ```
 
 November 3 microbenchmark qualification: same-revision policy comparison, three
@@ -897,7 +897,7 @@ zero seeds, empty dimensions and overflow/output-staging recovery are covered.
 ## Structured conditional and loop semantics
 
 ```rust
-use alea::model::{
+use alkat::model::{
     assembly::ModelBuilder,
     tensor::{BinaryOp, Shape},
 };
@@ -966,7 +966,7 @@ The operation author installs optional `NativeRules::batch` and
 `NativeRules::source` capabilities in the typed rule bundle.
 The standard scalar Normal and all three native regression families implement
 these rules. Registration keeps one fused native analytic likelihood/VJP;
-**reporting does not scalarize the sampler's graph**. Pointwise rules reuse Alea's
+**reporting does not scalarize the sampler's graph**. Pointwise rules reuse Alkat's
 existing normalized scalar distributions; no likelihood formula is reimplemented.
 
 `model.batch_likelihood()` consumes/selects the likelihood and applies the
@@ -1023,8 +1023,8 @@ executed examples, not a guarantee that the experimental compiler handles every
 shape/program, nor statistical qualification of a tensor inference workload.
 
 ```sh
-nix develop .#stable --command cargo test --manifest-path crates/Cargo.toml -p alea-core --test tensor_ir --test primitive_lowering
-nix develop .#stable --command cargo test --manifest-path crates/Cargo.toml -p alea-distributions --test batch_lowering
+nix develop .#stable --command cargo test --manifest-path crates/Cargo.toml -p alkat-core --test tensor_ir --test primitive_lowering
+nix develop .#stable --command cargo test --manifest-path crates/Cargo.toml -p alkat-distributions --test batch_lowering
 nix develop .#autodiff --command cargo test --manifest-path tools/enzyme-conformance/Cargo.toml --release --locked --test tensor_source --test generated --test tensor_matrix --test tensor_control
 ```
 
@@ -1040,7 +1040,7 @@ incorrect third derivative.
 
 The original forward-over-reverse matrix fixture failed Enzyme type analysis with
 `Illegal updateAnalysis ... Float@double ... Integer`. A standalone 2×2 matrix
-calculation, with no Alea dependency, distributions, compensation or validation,
+calculation, with no Alkat dependency, distributions, compensation or validation,
 reproduced it. In the emitted LLVM, local floating buffers and their shadows were
 byte-initialized or copied through integer storage; nested differentiation then
 conflicted with floating loads/stores. Updating to a newer content-pinned compiler
@@ -1049,7 +1049,7 @@ was necessary for this failure.
 
 Forensic minimal reproducer (the intentionally failing version, not the fixed
 lowering): save this as `repro.rs`, then run the command below on the pinned
-toolchain. It has no Alea dependency.
+toolchain. It has no Alkat dependency.
 
 ```rust,ignore
 #![feature(autodiff)]
@@ -1107,7 +1107,7 @@ A raw JVP with **zero position direction** still returned a nonzero derivative.
 This is a differentiation defect, not finite-difference noise or a tolerable
 floating-point difference.
 
-The effective correction is in `alea-autodiff/src/codegen.rs`: the HVP direction
+The effective correction is in `alkat-autodiff/src/codegen.rs`: the HVP direction
 is passed to the outer forward AD as `Dual` with an **explicit zero tangent**,
 instead of `Const`. This is mathematically the same constant-direction partial
 derivative, but avoids the pinned backend's erroneous nested treatment of that
@@ -1182,7 +1182,7 @@ confidence intervals or a full noise model.
 Tensor-factor throughput changed from 29,453 to 86,825 evaluations/second at
 1,000 elements and 2,945 to 8,507 at 10,000. The measured factor improvement is
 2.95×/2.89× over the **first implementation in this increment**, not a historical
-Alea or Stan speedup. The final factor is 2.11×/2.24× faster than the corresponding
+Alkat or Stan speedup. The final factor is 2.11×/2.24× faster than the corresponding
 scalar control on this fixture. Afterward, the profile was 43.73% forward,
 52.86% reverse including the extracted kernel, and 3.30% memory copy. Relative
 profile shares alone do not establish absolute improvement; the timings do.
@@ -1200,9 +1200,9 @@ benchmark. An overlapping exploratory run and an earlier-source run were exclude
 before this comparison; a slow final direct-process result remains in the range.
 
 ```sh
-nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml -p alea-core --bench tensor_tape -- --save-baseline tensor-hoisted-forward-1
-nix develop .#stable --command env ALEA_TENSOR_REVERSE=1 cargo bench --manifest-path crates/Cargo.toml -p alea-core --bench tensor_tape -- --save-baseline tensor-hoisted-reverse-1
-nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml -p alea-core --bench tensor_tape -- --save-baseline tensor-hoisted-forward-2
+nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml -p alkat-core --bench tensor_tape -- --save-baseline tensor-hoisted-forward-1
+nix develop .#stable --command env ALKAT_TENSOR_REVERSE=1 cargo bench --manifest-path crates/Cargo.toml -p alkat-core --bench tensor_tape -- --save-baseline tensor-hoisted-reverse-1
+nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml -p alkat-core --bench tensor_tape -- --save-baseline tensor-hoisted-forward-2
 ```
 
 ## Execution-plan follow-up: immutable bindings and active adjoints
@@ -1246,7 +1246,7 @@ alias, singular-inactive-data, empty-output, branch and scan contracts still pas
 
 ### Current native timings
 
-Evidence: `../alea-inference-evidence/tensor-lowering-2026-11-02.32pDo4`.
+Evidence: `../alkat-inference-evidence/tensor-lowering-2026-11-02.32pDo4`.
 Baseline production is the previous sufficient-statistics qualified source
 archive `0712bb70d0a4f48cf9d729e2aea9b4dbbec0fec09bb31ff4f2afbfc89a0b9769`.
 Both saved executables use the **identical benchmark-only harness overlay** for
@@ -1317,7 +1317,7 @@ assertion; output gradients are blackboxed and the independent conformance suite
 checks all coordinates. This is descriptive backend comparison, **not** measured
 before/after improvement of source generation or the large tensor workloads.
 
-`alea/tests/tensor_workflow.rs` now composes a 64-element tensor map/reduction,
+`alkat/tests/tensor_workflow.rs` now composes a 64-element tensor map/reduction,
 lazy conditional and three-step scan into the mean of an existing native Normal
 likelihood, with a native Normal prior. Independent equations verify full density
 and score; no probability distribution or sampler is reimplemented. Four seeded
@@ -1530,7 +1530,7 @@ lowering, automatic global CPU scheduling and source-AD checkpoint placement
 remained unimplemented. The follow-up below addresses pointwise scheduling and
 first-order source replay, not the other compiler/backend gaps.
 [MLIR Linalg](https://mlir.llvm.org/docs/Dialects/Linalg/) is a useful reference
-for dependency/index-map-aware fusion; it is not an Alea backend. This increment
+for dependency/index-map-aware fusion; it is not an Alkat backend. This increment
 does not close those gaps or establish Stan/JAX inference or ESS/sec parity.
 
 ## Implementation lessons
@@ -1629,7 +1629,7 @@ Inspecting the actual pinned compiler's emitted LLVM IR identifies the mechanism
 the reverse rule for `sqrt` compares its **input** with zero and selects no
 adjoint increment at zero instead of propagating `seed / (2 * sqrt(input))`.
 The product's reverse then receives zero. This is an explicit branch in generated
-derivative code; it is not evidence that Alea lost the aliased input or that the
+derivative code; it is not evidence that Alkat lost the aliased input or that the
 compiler simplified the entire expression to an absolute-value operation. The
 emitted derivative arithmetic also carries LLVM `fast` flags; this inspection
 does not establish that those flags cause the zero-input selection.
@@ -1952,7 +1952,7 @@ selective, dispatch and plain-interpreter cohorts are retained too. Do not
 choose their stronger individual gains over the final whole-cohort numbers.
 
 Evidence capsule: `fusion-source-2026-11-03.t8QwOJ` under the maintainer's external
-`alea-inference-evidence` directory. It retains saved executables, manifests,
+`alkat-inference-evidence` directory. It retains saved executables, manifests,
 all raw jobs/pair decisions/summaries, compiler failures, profiles and source
 archives. Final wall evidence is `paired-boxed/`, executable SHA-256
 `b01efb1b459c47f03b42e55ed1e4a9d1b71331ab4a85f3d5642aaaf963e25aad`;
@@ -2036,7 +2036,7 @@ whole-arena finite check.
 Active scalar and broadcast adjoints use the ordinary ordered reduction.
 General broadcast read maps, additional checked regions, split primal/reverse
 calls and higher derivatives use the materialized route. The candidate is
-available in builds with `RUSTFLAGS="--cfg alea_l42_joint"` for direct native
+available in builds with `RUSTFLAGS="--cfg alkat_l42_joint"` for direct native
 evaluation and `value_and_vjp` calls. For the qualified terminal group the
 workspace compares the principal arena span of 256-wide joint tiles with ordered
 reverse placement and the current tiled reverse placement. It selects the
@@ -2231,7 +2231,7 @@ exists; the ordered compensated implementation is not silently relabeled.
 `BoundProgram::matrix_policies()` reports original requests and resolved physical
 calls recursively in active plan traversal order. Generated value/first source
 uses resolved physical constants, with no hot policy resolution. Provider scratch
-remains outside Alea workspace budgets. Regression arithmetic/CPU APIs are
+remains outside Alkat workspace budgets. Regression arithmetic/CPU APIs are
 unchanged by this dense-matrix request boundary.
 
 ### Remote qualification of the adjoint planner

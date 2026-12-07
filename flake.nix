@@ -1,5 +1,5 @@
 {
-  description = "Alea: reproducible Rust, SIMD, Miri, and experimental autodiff environments";
+  description = "Alkat: reproducible Rust, SIMD, Miri, and experimental autodiff environments";
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
@@ -163,13 +163,13 @@
         };
         apps.default = {
           type = "app";
-          program = "${rustPackage}/bin/alea";
-          meta.description = "Run the Alea experiment application";
+          program = "${rustPackage}/bin/alkat";
+          meta.description = "Run the Alkat experiment application";
         };
         formatter = treefmtEval.config.build.wrapper;
         checks = {
           formatting = treefmtEval.config.build.check self;
-          toolchain = pkgs.runCommand "alea-toolchain-check" {nativeBuildInputs = [rustToolchain];} ''
+          toolchain = pkgs.runCommand "alkat-toolchain-check" {nativeBuildInputs = [rustToolchain];} ''
             rustc --version
             cargo --version
             cargo clippy --version
@@ -186,7 +186,7 @@
           };
           nightly = self.devShells.${system}.default;
           stable = mkRustShell stableToolchain {};
-          # Optional external analysis checks; native Alea does not require these.
+          # Optional external analysis checks; native Alkat does not require these.
           analysis = mkRustShell stableToolchain {
             packages = [
               stableToolchain

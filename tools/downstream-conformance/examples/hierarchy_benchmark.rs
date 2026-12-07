@@ -1,9 +1,9 @@
 //! Identical hierarchical logistic target, expanded or weighted trial likelihood.
-use alea::{
+use alkat::{
     optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize},
     target::LogDensityGradient,
 };
-use alea_downstream_conformance::{
+use alkat_downstream_conformance::{
     modeling::{Observation, hierarchy, hierarchy_counts},
     profiling::EvaluationObserver,
 };

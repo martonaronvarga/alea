@@ -131,10 +131,10 @@ def main():
                 for rep in range(args.reps):
                     pair = {}
                     for engine in (['baseline','current'] if rep%2==0 else ['current','baseline']):
-                        env = dict(os.environ, ALEA_BENCH_CHAINS=str(args.chains),ALEA_BENCH_TIMED='1',
+                        env = dict(os.environ, ALKAT_BENCH_CHAINS=str(args.chains),ALKAT_BENCH_TIMED='1',
                                    OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1',RAYON_NUM_THREADS='1')
                         if mode=='evaluation':
-                            env['ALEA_BENCH_EVALUATIONS'] = '10000'
+                            env['ALKAT_BENCH_EVALUATIONS'] = '10000'
                         start = time.perf_counter_ns()
                         result = run_process([str(binaries[engine]),model,str(ROOT/'data'/f'{case}.txt')],
                                                 env=env,text=True,capture_output=True,check=False)

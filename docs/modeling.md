@@ -1,10 +1,10 @@
 # Models and parameter constraints
 
-A Bayesian model combines a prior with a likelihood. Alea's `ModelBuilder` lets
+A Bayesian model combines a prior with a likelihood. Alkat's `ModelBuilder` lets
 you express those terms using named parameters and distribution factors. It
 computes derivatives and applies parameter transforms for you.
 
-Enable the `distributions` feature on your `alea` dependency for the examples on
+Enable the `distributions` feature on your `alkat` dependency for the examples on
 this page. See [Installation](installation.md) for the dependency and C compiler.
 
 ## A normal model with an unknown scale
@@ -13,14 +13,14 @@ Here both the population mean and measurement scale are unknown. We use a normal
 prior on the mean and an exponential prior with rate 1 on the scale.
 
 ```rust
-use alea::distributions::modeling::ModelBuilderExt;
-use alea::{
+use alkat::distributions::modeling::ModelBuilderExt;
+use alkat::{
     model::assembly::{AssemblyError, NativeModel},
     target::LogDensityGradient,
 };
 
 fn model(observations: &[f64]) -> Result<NativeModel, AssemblyError> {
-    alea::model! { |builder|
+    alkat::model! { |builder|
         parameters { mean: real(), scale: positive() }
         {
             builder.normal_prior("mean prior", &mean, 0.0, 2.0)?;
@@ -81,7 +81,7 @@ share a constant, bind `let zero = builder.constant(0.0)?;` once. Arguments reta
 builder ownership and their original charts; invalid literals/foreign handles
 fail before the input list adds any nodes.
 
-`ModelBuilderExt` (also in `alea::prelude`) provides named `normal_prior`,
+`ModelBuilderExt` (also in `alkat::prelude`) provides named `normal_prior`,
 `normal_likelihood`, `bernoulli_logit_likelihood`, and the three native
 `*_regression_likelihood` methods. Each constructs the existing native factor and
 registers its explicit role. Unknown support/truncation normalizers are not
@@ -100,7 +100,7 @@ units. See [tensor regions and batch lowering](tensor-ir.md).
 For a non-regression Normal observation map, use vector locations/scales directly:
 
 ```rust
-use alea::{model::assembly::ModelBuilder, distributions::modeling::ModelBuilderExt};
+use alkat::{model::assembly::ModelBuilder, distributions::modeling::ModelBuilderExt};
 let mut builder = ModelBuilder::new();
 let means = builder.real_vector("means", &["a", "b", "c"])?;
 let sigma = builder.positive("sigma")?;
@@ -149,7 +149,7 @@ used by the VJP. The generic whole-model observation constructor and
 `NormalBatch` keep their existing contracts.
 
 ```rust
-use alea::{model::{assembly::ModelBuilder, tensor::Shape},
+use alkat::{model::{assembly::ModelBuilder, tensor::Shape},
     distributions::{modeling::{normal_observation_block, observations}, scalar::{BernoulliLogit, PoissonLog}}};
 let mut builder = ModelBuilder::new();
 let beta = builder.real_vector("beta", &["intercept", "slope"])?;
@@ -168,7 +168,7 @@ let offsets = builder.constant_block(Shape::new(vec![3])?, vec![0.1, 0., -0.1])?
 let mut region = builder.region();
 let eta = region.input("predictor", Shape::new(vec![3])?)?;
 let exposure = region.input("offsets", Shape::new(vec![3])?)?;
-let eta = region.binary(alea::model::tensor::BinaryOp::Add, eta, exposure)?;
+let eta = region.binary(alkat::model::tensor::BinaryOp::Add, eta, exposure)?;
 let binding = region.compile(eta)?.bind(&[])?;
 let log_rate = builder.call_region(&[predictor, offsets], binding)?;
 let counts = observations::<PoissonLog, _, _>(&mut builder,
@@ -208,7 +208,7 @@ output alone does not determine marginal or row-reporting semantics.
 For regression, named vector declarations are convenient:
 
 ```rust
-use alea::{distributions::modeling::ModelBuilderExt, model::assembly::ModelBuilder};
+use alkat::{distributions::modeling::ModelBuilderExt, model::assembly::ModelBuilder};
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let mut builder = ModelBuilder::new();
 let beta = builder.real_vector("beta", &["intercept", "slope"])?;
@@ -234,7 +234,7 @@ factor names without creating another builder, copying a graph or changing the
 parameter measure:
 
 ```rust
-use alea::{
+use alkat::{
     distributions::modeling::ModelBuilderExt,
     model::assembly::{AssemblyError, Value, ModelBuilder},
 };
@@ -281,7 +281,7 @@ captured datasets are borrowed, not copied. The retained analytic evaluator does
 not construct graph snapshots or inspect signatures.
 
 ```rust
-use alea::{
+use alkat::{
     distributions::modeling::{ModelBuilderExt, regression::NormalRegression},
     model::assembly::{ArgumentShape, ModelBuilder},
 };
@@ -340,7 +340,7 @@ separately timing construction and fused evaluation at 1,000 and 10,000 rows:
 
 ```bash
 nix develop .#stable --command cargo bench --manifest-path crates/Cargo.toml \
-  -p alea-distributions --bench model_semantics --locked
+  -p alkat-distributions --bench model_semantics --locked
 ```
 
 This measures interface overhead, not a historical before/after speedup or
@@ -378,7 +378,7 @@ desktop with the `powersave` governor, without affinity or frequency control.
 The initial exploratory process is not pooled into the three-process summary.
 Reproduce the named baselines using the benchmark command above, adding
 `-- --noplot --save-baseline semantic-forward-1`; for the middle process set
-`ALEA_SEMANTICS_REVERSE=1` and name it `semantic-reverse-1`, then run forward again
+`ALKAT_SEMANTICS_REVERSE=1` and name it `semantic-reverse-1`, then run forward again
 as `semantic-forward-2`. Criterion's local `estimates.json` files retain the
 run estimates and within-process bootstrap intervals.
 
@@ -390,7 +390,7 @@ graphs and multi-chain construction overhead were not measured by this check.
 
 ## Understand the sampling coordinates
 
-The scale must be positive, so Alea samples `log(scale)`. In the example,
+The scale must be positive, so Alkat samples `log(scale)`. In the example,
 `q = [1.0, 0.0]` means a mean of 1 and a scale of `exp(0) = 1`.
 
 `into_target` adds the transform's Jacobian once. Do not add another Jacobian to
@@ -402,7 +402,7 @@ positions back to parameter units before plotting or reporting them.
 | `builder.real("mean")` | Any finite real | The parameter itself |
 | `builder.positive("scale")` | Positive | Logarithm |
 | `builder.unit_interval("probability")` | Between 0 and 1 | Log odds |
-| `builder.vector::<alea::model::assembly::DynamicDomain>(..., transform)` | Depends on the transform | Transform-specific coordinates |
+| `builder.vector::<alkat::model::assembly::DynamicDomain>(..., transform)` | Depends on the transform | Transform-specific coordinates |
 
 Simplex and correlation transforms change dimension. A simplex with three
 probabilities has two unconstrained coordinates. Do not assume that a stored
@@ -414,8 +414,8 @@ Use a Bernoulli likelihood in log-odds coordinates to avoid manually taking logs
 of probabilities close to zero or one:
 
 ```rust
-use alea::distributions::modeling::{bernoulli_logit, normal};
-use alea::model::assembly::ModelBuilder;
+use alkat::distributions::modeling::{bernoulli_logit, normal};
+use alkat::model::assembly::ModelBuilder;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = ModelBuilder::new();
@@ -453,9 +453,9 @@ Prediction asks what observations the fitted model would generate. It is separat
 from fitting: draw parameter values from the posterior, then simulate new data.
 
 ```rust
-use alea::distribution::Sample;
-use alea::distributions::scalar::Normal;
-use alea::{
+use alkat::distribution::Sample;
+use alkat::distributions::scalar::Normal;
+use alkat::{
     model::prediction::posterior_predict,
     transform::{ParameterLayout, Transform},
 };
@@ -491,7 +491,7 @@ preparation cache. Workspaces must be `Send` when moved with their owner; they
 need not be `Sync` or cloneable.
 
 ```rust
-use alea::{model::assembly::ModelBuilder, target::LogDensityGradient};
+use alkat::{model::assembly::ModelBuilder, target::LogDensityGradient};
 use std::sync::Arc;
 let mut builder = ModelBuilder::new();
 let x = builder.positive("x")?;
@@ -570,9 +570,9 @@ after converting free coordinates into the declared parameter domains. It applie
 the gradient, without a density-change Jacobian.
 
 ```rust
-use alea::distributions::modeling::normal_observation;
-use alea::model::assembly::{AssemblyError, NativeModel, ModelBuilder};
-use alea::target::LogDensityGradient;
+use alkat::distributions::modeling::normal_observation;
+use alkat::model::assembly::{AssemblyError, NativeModel, ModelBuilder};
+use alkat::target::LogDensityGradient;
 
 fn likelihood() -> Result<NativeModel, AssemblyError> {
     let mut b = ModelBuilder::new();
@@ -637,14 +637,14 @@ pointwise leave-out unit for cross-validation.
 
 ## Maximum likelihood and posterior modes
 
-`alea::optimize::maximize` runs a bounded local L-BFGS search over a supplied
+`alkat::optimize::maximize` runs a bounded local L-BFGS search over a supplied
 objective. Select the statistical factors first. Use `into_objective()` for MLE
 or MAP in the original parameter measure; retain `into_target()` for sampling.
 
 ```rust
-use alea::distributions::modeling::regression::{normal_regression, RegressionData};
-use alea::model::{assembly::ModelBuilder, prediction::NamedOutput};
-use alea::optimize::{
+use alkat::distributions::modeling::regression::{normal_regression, RegressionData};
+use alkat::model::{assembly::ModelBuilder, prediction::NamedOutput};
+use alkat::optimize::{
     maximize, LbfgsOptions, NamedFit, ObjectiveDescription, ObjectiveKind, OptimizationTermination,
 };
 
@@ -726,7 +726,7 @@ lower triangle. For a two-coordinate observation, the packed order is
 they are estimated.
 
 ```rust,ignore
-use alea::distributions::modeling::ModelBuilderExt;
+use alkat::distributions::modeling::ModelBuilderExt;
 
 builder.multivariate_normal_cholesky_likelihood(
     "paired observations",
@@ -765,7 +765,7 @@ value and mapped gradient against one budget. A failed check sends the entire
 point to authored evaluation. With `NativeModel::batch_likelihood()`, each
 checked affine row keeps its original factor name and row index.
 
-`alea::distributions::modeling::regression` supplies three analytic batch factors:
+`alkat::distributions::modeling::regression` supplies three analytic batch factors:
 
 | Function | Response | Linear predictor |
 | --- | --- | --- |
@@ -862,7 +862,7 @@ likelihood, with ordinary floating-point reduction differences.
 
 ### Fit a masked Gaussian latent profile likelihood
 
-`alea::distributions::modeling::gaussian_lpa` supplies an observed-data
+`alkat::distributions::modeling::gaussian_lpa` supplies an observed-data
 likelihood for four Gaussian indicators and one to eight profiles. Choose
 equal or varying covariance, with diagonal or full covariance blocks.
 `GaussianLpaData::new` takes four `Option<f64>` values per row and packs
@@ -1001,10 +1001,10 @@ the descriptor. This uses the **same fused kernel**, not a second distribution o
 a different posterior:
 
 ```rust
-use alea::distributions::modeling::regression::{
+use alkat::distributions::modeling::regression::{
     BernoulliLogitRegression, RegressionData, RegressionExecution,
 };
-use alea::model::assembly::ModelBuilder;
+use alkat::model::assembly::ModelBuilder;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = ModelBuilder::new();
@@ -1059,7 +1059,7 @@ proof of a finite MLE. No standard errors are inferred from L-BFGS history.
 ## Export a point-estimation report
 
 With the optional `analysis` feature, `analysis::write_fit` exports a `NamedFit`
-as one UTF-8 JSON document (`alea-fit`, version 1). This is separate from the
+as one UTF-8 JSON document (`alkat-fit`, version 1). This is separate from the
 sampling-table format: it has no chain/draw axes, fabricated posterior samples,
 covariance or standard errors. It retains the original objective kind and measure,
 named constrained estimates, free-coordinate position and score, numerical policy,
@@ -1067,7 +1067,7 @@ work counters, exact termination and both line-search failure reasons. An absent
 candidate remains null; a retained candidate after failure is not a successful fit.
 
 ```rust
-use alea::{
+use alkat::{
     analysis::{write_fit, Provenance},
     optimize::NamedFit,
 };
@@ -1128,7 +1128,7 @@ the declared chart Jacobians. Both adapters differentiate the nonlinear
 chart as well as the constrained model.
 
 ```rust
-use alea::{
+use alkat::{
     capability::PotentialHessianVector,
     math::information::InformationOptions,
     optimize::{NamedFit, information::{observed_information, ObservedInformation,
@@ -1222,7 +1222,7 @@ follow the [R linear-model summary convention](https://www.stat.ethz.ch/R-manual
 
 The downstream qualification consumer
 `tools/enzyme-conformance/examples/gaussian_uncertainty.rs` exercises this
-distinction using Alea's public native batch normal regression, the existing SVD
+distinction using Alkat's public native batch normal regression, the existing SVD
 assessment, and generated HVPs of the equivalent scalar-native likelihood.
 It does not implement another distribution, gradient or optimizer. Three dyadic
 fixtures retain nonzero coefficient cross-covariance and known offsets while
@@ -1239,7 +1239,7 @@ unqualified rather than returning manufactured uncertainty.
 The standard-library checker independently solves these two-column fixtures
 using exact `Fraction` arithmetic. Its optional SciPy mode executes
 [LAPACK column-pivoted QR](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.qr.html)
-and triangular solves, including unpivoting the covariance. Neither Alea's SVD
+and triangular solves, including unpivoting the covariance. Neither Alkat's SVD
 coefficient estimate nor this QR reference solves floating-point normal equations.
 From the repository root:
 
@@ -1275,7 +1275,7 @@ intervals. This is a separate least-squares fit, not an interpretation of an
 arbitrary `NamedFit` or a sampling posterior:
 
 ```rust
-use alea::distributions::modeling::regression::{
+use alkat::distributions::modeling::regression::{
     RegressionData, diagnostics::GaussianIntervalOptions,
 };
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1332,7 +1332,7 @@ errors. No partial interval report is returned, and original numerical errors
 remain available through their typed source chain. Representation checks are
 conservative, not a full-range guarantee.
 
-A fixed-seed coverage smoke test uses Alea's native Normal sampler and public
+A fixed-seed coverage smoke test uses Alkat's native Normal sampler and public
 interval API: `4096` replications for each `(n,p)=(6,1),(12,2),(32,3)`, two levels
 `0.90,0.95`, and all coefficient margins. Its twelve predeclared checks use a
 Hoeffding/union-bound count allowance of about `143.72`, with family error budget
@@ -1367,7 +1367,7 @@ nix develop .#stable --command bash -euo pipefail -c '
 ```
 
 For a single case, replace `all` with its name and add `--case NAME` to the reader.
-Each output line is an existing standalone `alea-fit` version-1 report. Its caller
+Each output line is an existing standalone `alkat-fit` version-1 report. Its caller
 assessment uses `gaussian-workflow` version 1; the generic fit schema is unchanged.
 The fixture contains six observations, an explicit intercept and slope column,
 known offsets and an estimated positive sigma. Native optimization selects the
@@ -1416,7 +1416,7 @@ This downstream correctness gate supplies no new timing, ESS or Stan comparison.
 
 The checkout [GLM workflow](../tools/downstream-conformance/src/glm_workflow.rs)
 connects the public native batch factors, likelihood optimization, named
-finite-attainment/rank evidence, conditional means and `alea-fit` export. It uses
+finite-attainment/rank evidence, conditional means and `alkat-fit` export. It uses
 two independent real coefficients with fixed design/offsets and no priors,
 weights, penalties or coefficient constraints. It does not implement a density,
 gradient, optimizer or sampler. Reproduce all sixteen planned family/case pairs:
@@ -1431,7 +1431,7 @@ nix develop .#stable --command bash -euo pipefail -c '
 
 To inspect one pair, append e.g. `-- poisson zero_no_intercept` to the Rust command
 and `--family poisson --case zero_no_intercept` to the reader. Faer supplies the
-existing SVD rank assessment; the likelihoods and optimizer remain Alea's native
+existing SVD rank assessment; the likelihoods and optimizer remain Alkat's native
 implementations. Each JSON line is a standalone version-1 point-fit report with
 caller `glm-workflow` version-1 evidence, not a new production inference schema.
 
@@ -1500,7 +1500,7 @@ For supported fixed-design models, describe the affine map, law and reduction
 without choosing a CPU kernel:
 
 ```rust
-use alea::{distributions::modeling::regression::RegressionData,
+use alkat::{distributions::modeling::regression::RegressionData,
            model::assembly::ModelBuilder};
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let mut builder = ModelBuilder::new();
@@ -1575,7 +1575,7 @@ exists. Finite offsets do not change these conditions. See
 [Santos Silva and Tenreyro](https://doi.org/10.1016/j.econlet.2010.02.020).
 
 ```rust
-use alea::distributions::modeling::regression::{
+use alkat::distributions::modeling::regression::{
     RegressionData, diagnostics::{DirectionAssessment, RecessionKind},
 };
 
@@ -1609,7 +1609,7 @@ Use `bernoulli_mle_existence(options)` or `poisson_mle_existence(options)` to
 search combinations of columns and assess the entire recession cone:
 
 ```rust
-use alea::distributions::modeling::regression::{
+use alkat::distributions::modeling::regression::{
     RegressionData, diagnostics::{ConeSearchOptions, MleExistence},
 };
 
@@ -1669,13 +1669,13 @@ zero responses automatically.
 
 ### Gaussian rank and residual scale
 
-Enable Alea's `faer` feature for `gaussian_assessment`. It uses the existing
+Enable Alkat's `faer` feature for `gaussian_assessment`. It uses the existing
 Faer thin-SVD backend, not normal equations, with an explicit relative singular-
 value cutoff. The same least-squares calculation is available independently as
-`alea::math::least_squares::solve`.
+`alkat::math::least_squares::solve`.
 
 ```rust
-use alea::distributions::modeling::regression::RegressionData;
+use alkat::distributions::modeling::regression::RegressionData;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data = RegressionData::new(
@@ -1716,7 +1716,7 @@ these assumptions, and which design directions are numerically identified?
 Keep both records, even when their conclusions differ.
 
 ```rust
-use alea::{
+use alkat::{
     distributions::modeling::regression::{
         RegressionData, bernoulli_logit_regression,
         diagnostics::{ConeSearchOptions, RegressionEvidence, MleExistence},
@@ -1773,7 +1773,7 @@ search remains unresolved, including when the optimizer meets its score toleranc
 second means the next trial rounded to the current position. Neither proves
 that the maximum or the score tolerance was reached. A large dataset or a large
 constant in the objective can make strict objective improvements unresolvable
-before a stringent score tolerance is met. Alea does not accept equal-valued
+before a stringent score tolerance is met. Alkat does not accept equal-valued
 steps or silently loosen the tolerance in that situation.
 
 The optimizer reuses scaled-score, trial-position and trial-gradient buffers within
@@ -1818,7 +1818,7 @@ The returned map converts coefficients explicitly. Floating-point reconstruction
 still has limits, especially for large cancelling original coefficients.
 
 ```rust
-use alea::{
+use alkat::{
     distributions::modeling::regression::{RegressionData, poisson_log_regression},
     model::assembly::ModelBuilder,
     optimize::{maximize, LbfgsOptions, ObjectiveDescription, ObjectiveKind},
@@ -1950,8 +1950,8 @@ The output order follows the unit list, preserving alignment with your data.
 Priors, arbitrary potentials and parameter-transform Jacobians are excluded.
 
 ```rust
-use alea::distributions::modeling::normal_observation;
-use alea::model::assembly::{ModelBuilder, PointwiseLikelihood, PredictiveUnit};
+use alkat::distributions::modeling::normal_observation;
+use alkat::model::assembly::{ModelBuilder, PointwiseLikelihood, PredictiveUnit};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut b = ModelBuilder::new();
@@ -2043,7 +2043,7 @@ that establish which source produced each binary.
 
 Pass `--attribution` to the regression benchmark runner to compare plain,
 call-counted and timed target evaluation using one binary. The observer lives in
-the downstream benchmark package, outside Alea's production crates. It forwards
+the downstream benchmark package, outside Alkat's production crates. It forwards
 the target's concrete error type, values and gradients without changing them.
 Count-only observation reads no clock. Timed observation sums returned target-call
 wall durations, including parameter transforms and graph evaluation. It includes
@@ -2074,7 +2074,7 @@ Bernoulli-logit modeling evaluates the log probability and its log-odds score
 through one distribution kernel. For response sign `s` (one for true, minus one
 for false) and log odds `eta`, they are `-softplus(-s*eta)` and
 `s*sigmoid(-s*eta)`. The elementary helper
-`alea::math::numeric::softplus_and_sigmoid` shares one exponential between these
+`alkat::math::numeric::softplus_and_sigmoid` shares one exponential between these
 functions. It does not subtract a rounded probability from one, so representable
 tail scores remain available. Analytic distribution jets use the same helper;
 density-only evaluation keeps its separate path. Predictor products and score
@@ -2128,7 +2128,7 @@ The runner checks the reported width and retains process failures. The independe
 from the same executable, verified by its hash. Run it in the analysis Nix shell;
 it checks initial and final values and scores against NumPy/SciPy, and estimates
 against SVD least squares or analytic-score root finding. Solver status, objective
-accuracy, predictor agreement and Alea's stopping condition remain separate checks.
+accuracy, predictor agreement and Alkat's stopping condition remain separate checks.
 
 A one-host comparison at 2, 8 and 32 coefficients, 1,000 and 10,000 observations,
 and three repetitions completed all 108 planned fits. All 18 scalar/batch cohorts

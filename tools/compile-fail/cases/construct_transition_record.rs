@@ -1,4 +1,4 @@
-use alea::sampling::prelude::HmcTransition;
+use alkat::sampling::prelude::HmcTransition;
 
 fn transition() -> HmcTransition {
     HmcTransition {

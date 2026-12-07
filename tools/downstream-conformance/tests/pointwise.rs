@@ -1,5 +1,5 @@
 //! One public-facade graph is fitted, then reused for aligned group likelihoods.
-use alea::{
+use alkat::{
     distributions::modeling::{bernoulli_logit, normal},
     math::buffer::OwnedBuffer,
     model::assembly::{ModelBuilder, PointwiseLikelihood, PredictiveUnit},

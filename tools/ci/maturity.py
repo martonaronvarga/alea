@@ -1,4 +1,4 @@
-"""Enforce Alea's public maturity, adoption, and guarantee inventory.
+"""Enforce Alkat's public maturity, adoption, and guarantee inventory.
 
 The ledger combines source-module classification with explicit public namespace
 boundaries: every file containing an unrestricted ``pub`` declaration inherits
@@ -67,7 +67,7 @@ def discover_api_namespaces(root: Path) -> set[tuple[str, str]]:
     """Discover named maturity facades from accepted API snapshots."""
     namespaces = set()
     snapshot_root = root / "tools/ci/public-api"
-    for snapshot in snapshot_root.glob("alea*.txt"):
+    for snapshot in snapshot_root.glob("alkat*.txt"):
         crate = snapshot.stem.split("+", 1)[0]
         crate_path = crate.replace("-", "_")
         lines = set(snapshot.read_text().splitlines())
@@ -82,7 +82,7 @@ def discover_root_items(root: Path) -> set[tuple[str, str]]:
     """Discover non-module items exported directly from each crate root."""
     items = set()
     snapshot_root = root / "tools/ci/public-api"
-    for snapshot in snapshot_root.glob("alea*.txt"):
+    for snapshot in snapshot_root.glob("alkat*.txt"):
         crate = snapshot.stem.split("+", 1)[0]
         crate_path = crate.replace("-", "_")
         for line in snapshot.read_text().splitlines():
@@ -99,7 +99,7 @@ def discover_api_items(root: Path) -> set[tuple[str, str]]:
     """Every rendered declaration/impl is individually classified, including aliases."""
     return {
         (snapshot.stem.split("+", 1)[0], line)
-        for snapshot in (root / "tools/ci/public-api").glob("alea*.txt")
+        for snapshot in (root / "tools/ci/public-api").glob("alkat*.txt")
         for line in snapshot.read_text().splitlines()
     }
 

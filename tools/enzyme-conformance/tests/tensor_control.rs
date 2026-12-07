@@ -1,16 +1,16 @@
 //! Independent derivatives and directional laws for lazy branches and scans.
-use alea::{
+use alkat::{
     autodiff::autodiff::AutodiffError,
     capability::{PotentialHessianDerivative, PotentialHessianVector},
     target::LogDensityGradient,
 };
-use alea_enzyme_conformance::{
+use alkat_enzyme_conformance::{
     tensor_checkpoint, tensor_checkpoint_zero, tensor_control, tensor_empty, tensor_zero_scan,
 };
 
 #[test]
 fn source_checkpoint_long_replay_and_mixed_native_prior_chart_match_independent_scores() {
-    use alea_enzyme_conformance::{
+    use alkat_enzyme_conformance::{
         tensor_checkpoint_long as long, tensor_checkpoint_mixed as mixed,
     };
     const {
@@ -75,7 +75,7 @@ fn source_checkpoint_long_replay_and_mixed_native_prior_chart_match_independent_
 
 #[test]
 fn source_checkpoint_gradient_reuses_explicit_workspace_without_heap_tape() {
-    use alea_enzyme_conformance::{
+    use alkat_enzyme_conformance::{
         tensor_checkpoint_long as checkpoint, tensor_retained_long as retained,
     };
     let q = [0.4, 0.53];
@@ -98,7 +98,7 @@ fn source_checkpoint_gradient_reuses_explicit_workspace_without_heap_tape() {
 
 #[test]
 fn source_replay_preserves_first_activity_and_rejects_a_genuine_singular_score() {
-    use alea_enzyme_conformance::tensor_checkpoint_activity as model;
+    use alkat_enzyme_conformance::tensor_checkpoint_activity as model;
     let target = model::target();
     let mut g = [41.];
     for gain in [0.25_f64, 0.5, 2.] {
@@ -145,7 +145,7 @@ fn source_replay_preserves_first_activity_and_rejects_a_genuine_singular_score()
 
 #[test]
 fn compact_source_adjoints_preserve_aliases_and_immutable_singular_primals() {
-    use alea_enzyme_conformance::tensor_checkpoint_immutable as model;
+    use alkat_enzyme_conformance::tensor_checkpoint_immutable as model;
     const {
         assert!(model::SOURCE_CHECKPOINTED);
     }
@@ -161,7 +161,7 @@ fn compact_source_adjoints_preserve_aliases_and_immutable_singular_primals() {
     assert!(target.logp_grad(&[1e308], &mut g).is_err());
     assert!(target.logp_grad(&[0.5], &mut g).is_ok());
     close(g[0], 6.);
-    let constant = alea_enzyme_conformance::tensor_checkpoint_constant::target();
+    let constant = alkat_enzyme_conformance::tensor_checkpoint_constant::target();
     for gain in [-2., 0., 1e308] {
         close(constant.logp_grad(&[gain], &mut g).unwrap(), 6.);
         close(g[0], 0.);
@@ -170,7 +170,7 @@ fn compact_source_adjoints_preserve_aliases_and_immutable_singular_primals() {
 
 #[test]
 fn source_segment_primals_preserve_vector_carries_and_partial_segments() {
-    use alea_enzyme_conformance::tensor_checkpoint_vector as model;
+    use alkat_enzyme_conformance::tensor_checkpoint_vector as model;
     for q in [[0.2_f64, -0.4, 0.7], [1., 2., -0.3], [0., 0., 0.]] {
         let mut value = [q[0], q[1]];
         let mut initial = [1.; 2];
@@ -212,7 +212,7 @@ fn close(actual: f64, expected: f64) {
 
 #[test]
 fn compact_source_scan_routes_rows_and_shared_captures_in_operand_order() {
-    use alea_enzyme_conformance::tensor_checkpoint_routes as model;
+    use alkat_enzyme_conformance::tensor_checkpoint_routes as model;
     let target = model::target();
     for q in [
         [0.2, 0.1, -0.4, 0.5, 0.7],
@@ -358,7 +358,7 @@ fn selected_domain_errors_survive_empty_outputs_and_zero_trip_loops_and_recover(
     check(tensor_zero_scan::target(), [0., 1.], [-1., 0.5]);
     check(tensor_empty::target(), [-1.], [0.]);
     check(
-        alea_enzyme_conformance::tensor_checkpoint_empty::target(),
+        alkat_enzyme_conformance::tensor_checkpoint_empty::target(),
         [-1.],
         [0.],
     );

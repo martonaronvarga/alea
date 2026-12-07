@@ -24,7 +24,7 @@ def conditional(tau):
     """Integrate mu and group effects analytically at fixed physical tau.
 
     Group means (-.5,1) have covariance V*I+11', V=tau²+1/3.
-    This direct two-group algebra is independent of Alea's four-dimensional graph.
+    This direct two-group algebra is independent of Alkat's four-dimensional graph.
     """
     v = tau*tau+1/3
     mu, mu_var = .5/(v+2), v/(v+2)

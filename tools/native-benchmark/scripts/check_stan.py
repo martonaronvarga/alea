@@ -22,7 +22,7 @@ def close(a,b,tolerance):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--alea', type=Path, default=ROOT/'target/release/alea-stan-bench')
+    parser.add_argument('--alkat', type=Path, default=ROOT/'target/release/alkat-stan-bench')
     parser.add_argument('--cases', nargs='+', choices=['mean','linear','linear_large','logistic','logistic_large','schools','schools_nc','covariance','radon'])
     parser.add_argument('--stan-directory', type=Path, default=ROOT/'stan')
     parser.add_argument('--radon-data', type=Path, default=ROOT.parents[1]/'tools/bench/corpus/pdb-v2/radon_mn-radon_variable_intercept_noncentered/data.json')
@@ -59,10 +59,10 @@ def main():
         stan_file = args.output/f'{case}-stan-points.json'
         native_file.write_text(json.dumps(points))
         stan_file.write_text(json.dumps(dict(params_r=points)))
-        native = subprocess.run([str(args.alea.resolve()),model,str(native_data)],
-            env={**os.environ,'ALEA_BENCH_PROBES':str(native_file.resolve())},text=True,capture_output=True,check=False)
-        (args.output/f'{case}-alea.stdout').write_text(native.stdout)
-        (args.output/f'{case}-alea.stderr').write_text(native.stderr)
+        native = subprocess.run([str(args.alkat.resolve()),model,str(native_data)],
+            env={**os.environ,'ALKAT_BENCH_PROBES':str(native_file.resolve())},text=True,capture_output=True,check=False)
+        (args.output/f'{case}-alkat.stdout').write_text(native.stdout)
+        (args.output/f'{case}-alkat.stderr').write_text(native.stderr)
         native.check_returncode()
         actual = json.loads(native.stdout)
         output = args.output/f'{case}-stan.csv'

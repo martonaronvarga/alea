@@ -20,24 +20,24 @@ def verify_archive(path: Path) -> int:
             raise ValueError("duplicate source archive members")
         for member in members:
             parts = PurePosixPath(member.name).parts
-            if (not member.isfile() or not parts or parts[0] != "alea"
+            if (not member.isfile() or not parts or parts[0] != "alkat"
                     or any(p in {"..", ".agent", ".git", ".codex"} for p in parts)
                     or member.name.startswith("/") or member.size > 256 * 1024 * 1024
                     or member.uid != 0 or member.gid != 0 or member.mtime != 0
                     or member.mode not in {0o644, 0o755}):
                 raise ValueError(f"invalid source member: {member.name}")
-        manifest_member = tar.getmember("alea/SOURCE-MANIFEST.json")
+        manifest_member = tar.getmember("alkat/SOURCE-MANIFEST.json")
         if manifest_member.size > 16 * 1024 * 1024:
             raise ValueError("oversized source manifest")
         with tar.extractfile(manifest_member) as stream:
             manifest = json.load(stream)
         if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
             raise ValueError("unsupported source manifest schema")
-        expected = {"alea/SOURCE-MANIFEST.json"}
+        expected = {"alkat/SOURCE-MANIFEST.json"}
         for entry in manifest["files"]:
             if not allowed_source_path(PurePosixPath(entry["path"])):
                 raise ValueError("excluded source manifest path")
-            name = "alea/" + entry["path"]
+            name = "alkat/" + entry["path"]
             if name in expected:
                 raise ValueError("duplicate source manifest entry")
             expected.add(name)
@@ -48,7 +48,7 @@ def verify_archive(path: Path) -> int:
                 raise ValueError(f"source content/mode differs: {name}")
         if set(names) != expected:
             raise ValueError("source manifest coverage differs from archive")
-        check_source_links({e['path']: tar.extractfile('alea/' + e['path']).read()
+        check_source_links({e['path']: tar.extractfile('alkat/' + e['path']).read()
                             for e in manifest['files']})
     return len(manifest["files"])
 
@@ -66,7 +66,7 @@ def main():
     if args.allowed_signers:
         with digest_path.open("rb") as digest:
             subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(args.allowed_signers),
-                            "-I", args.identity, "-n", "alea-source-v1", "-s",
+                            "-I", args.identity, "-n", "alkat-source-v1", "-s",
                             str(digest_path) + ".sig"], stdin=digest, check=True)
     match = re.fullmatch(r"([0-9a-f]{64})  ([^\r\n]+)\n", digest_text)
     with args.archive.open("rb") as archive:

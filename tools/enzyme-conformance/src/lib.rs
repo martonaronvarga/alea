@@ -4,21 +4,21 @@
 The faer first-order target is available, but carries no curvature capability.
 
 ```
-use alea::target::LogDensityGradient;
-let target = alea_enzyme_conformance::provider_faer_rect::target();
+use alkat::target::LogDensityGradient;
+let target = alkat_enzyme_conformance::provider_faer_rect::target();
 target.logp_grad(&[1.; 9], &mut [0.; 9]).unwrap();
 ```
 
 ```compile_fail
-use alea::capability::PotentialHessianVector;
+use alkat::capability::PotentialHessianVector;
 fn requires<T: PotentialHessianVector>(_: T) {}
-requires(alea_enzyme_conformance::provider_faer_rect::target());
+requires(alkat_enzyme_conformance::provider_faer_rect::target());
 ```
 
 ```compile_fail
-use alea::capability::PotentialHessianDerivative;
+use alkat::capability::PotentialHessianDerivative;
 fn requires<T: PotentialHessianDerivative>(_: T) {}
-requires(alea_enzyme_conformance::provider_faer_rect::target());
+requires(alkat_enzyme_conformance::provider_faer_rect::target());
 ```
 "#
 )]
@@ -28,21 +28,21 @@ requires(alea_enzyme_conformance::provider_faer_rect::target());
 The blas first-order target is available, but carries no curvature capability.
 
 ```
-use alea::target::LogDensityGradient;
-let target = alea_enzyme_conformance::provider_blas_rect::target();
+use alkat::target::LogDensityGradient;
+let target = alkat_enzyme_conformance::provider_blas_rect::target();
 target.logp_grad(&[1.; 9], &mut [0.; 9]).unwrap();
 ```
 
 ```compile_fail
-use alea::capability::PotentialHessianVector;
+use alkat::capability::PotentialHessianVector;
 fn requires<T: PotentialHessianVector>(_: T) {}
-requires(alea_enzyme_conformance::provider_blas_rect::target());
+requires(alkat_enzyme_conformance::provider_blas_rect::target());
 ```
 
 ```compile_fail
-use alea::capability::PotentialHessianDerivative;
+use alkat::capability::PotentialHessianDerivative;
 fn requires<T: PotentialHessianDerivative>(_: T) {}
-requires(alea_enzyme_conformance::provider_blas_rect::target());
+requires(alkat_enzyme_conformance::provider_blas_rect::target());
 ```
 "#
 )]

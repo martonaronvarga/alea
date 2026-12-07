@@ -11,7 +11,7 @@ import fit_analysis
 
 class FitAnalysisTests(unittest.TestCase):
     def fixture(self):
-        return {"format":"alea-fit", "schema_version":1, "kind":"point_estimate",
+        return {"format":"alkat-fit", "schema_version":1, "kind":"point_estimate",
                 "provenance":{"model":"m", "data":"d", "source":"s", "method":"L-BFGS", "settings":{"seed":str(2**64-1)}},
                 "objective":{"kind":"likelihood", "measure":"Lebesgue"},
                 "parameters":[{"name":'σ,"λ"\n', "dimension":None, "coordinate":None, "block":None}],

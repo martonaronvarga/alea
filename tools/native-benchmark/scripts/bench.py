@@ -292,7 +292,7 @@ def functional_agreement(actual, reference, standard_errors=6.):
 
 
 def summarize(rows, plan=None):
-    groups = {(case,engine):[] for case in plan['cases'] for engine in ['alea','stan']} if plan else {}
+    groups = {(case,engine):[] for case in plan['cases'] for engine in ['alkat','stan']} if plan else {}
     for row in rows:
         groups.setdefault((row['case'], row['engine']), []).append(row)
     result = []
@@ -364,25 +364,25 @@ def parse_stan(paths, allow_missing_profile=False):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cmdstan', type=Path, required=True)
-    p.add_argument('--alea', type=Path, default=ROOT/'target/release/alea-stan-bench')
+    p.add_argument('--alkat', type=Path, default=ROOT/'target/release/alkat-stan-bench')
     p.add_argument('--stan-directory',type=Path,default=ROOT/'stan',help='prebuilt Stan executables; never rebuild during timing')
     p.add_argument('--results', type=Path, required=True)
     p.add_argument('--cases', nargs='+', choices=list(CASES), default=DEFAULT_CASES)
     p.add_argument('--reps', type=int, default=7)
     p.add_argument('--chains', type=int, default=4)
-    p.add_argument('--chain-workers',type=int,default=1,help='equal CPU budget for Alea pool and concurrent Stan chains')
+    p.add_argument('--chain-workers',type=int,default=1,help='equal CPU budget for Alkat pool and concurrent Stan chains')
     p.add_argument('--cpu', type=int)
     p.add_argument('--timed', action='store_true')
     p.add_argument('--qualify', action='store_true', help='I4.5 strict scientific/energy/depth gates, independent seeds and raw replay')
-    p.add_argument('--alea-csv', action='store_true')
+    p.add_argument('--alkat-csv', action='store_true')
     p.add_argument('--minimum-ess-per-chain',type=int)
     p.add_argument('--both-coordinate-spaces',action='store_true')
     p.add_argument('--target-acceptance',type=float,default=.8)
     args = p.parse_args()
-    cholesky_covariance = os.environ.get('ALEA_BENCH_COVARIANCE_CHOLESKY')
+    cholesky_covariance = os.environ.get('ALKAT_BENCH_COVARIANCE_CHOLESKY')
     if cholesky_covariance is not None and (cholesky_covariance != '1'
             or args.cases != ['covariance']
-            or os.environ.get('ALEA_BENCH_REPRESENTATION', 'block') != 'block'):
+            or os.environ.get('ALKAT_BENCH_REPRESENTATION', 'block') != 'block'):
         p.error('Cholesky covariance requires value 1 and only the native covariance case')
     if (min(args.reps,args.chains) < 1 or not math.isfinite(args.target_acceptance)
             or not 0 < args.target_acceptance < 1
@@ -391,7 +391,7 @@ def main():
     if args.qualify:
         if args.chains<4 or args.reps<7:p.error('qualification requires four chains and seven repetitions')
         if not os.environ.get('SLURM_JOB_ID'):p.error('qualification sampling requires a compute allocation')
-        args.minimum_ess_per_chain=100;args.both_coordinate_spaces=True;args.alea_csv=True
+        args.minimum_ess_per_chain=100;args.both_coordinate_spaces=True;args.alkat_csv=True
     if args.cpu is not None:
         os.sched_setaffinity(0, {args.cpu})
     if not 1 <= args.chain_workers <= min(args.chains,16,len(os.sched_getaffinity(0))):
@@ -400,16 +400,16 @@ def main():
         os.sched_setaffinity(0,set(sorted(os.sched_getaffinity(0))[:args.chain_workers]))
     results = args.results.resolve()
     results.mkdir(parents=True, exist_ok=False)
-    alea = args.alea.resolve()
-    if not alea.is_file() or any(not (args.stan_directory/CASES[c]).is_file() for c in args.cases):
-        p.error('build Alea and all requested Stan models before measurement')
+    alkat = args.alkat.resolve()
+    if not alkat.is_file() or any(not (args.stan_directory/CASES[c]).is_file() for c in args.cases):
+        p.error('build Alkat and all requested Stan models before measurement')
     lock = json.loads((REPO/'flake.lock').read_text())
-    manifest = dict(alea_commit=command_output(['git','-C',str(REPO),'rev-parse','HEAD']),
+    manifest = dict(alkat_commit=command_output(['git','-C',str(REPO),'rev-parse','HEAD']),
                     source_diff=command_output(['git','-C',str(REPO),'diff','--binary']),
                     source_sha256={str(f.relative_to(REPO)):sha(f) for directory in [REPO/'crates',ROOT]
                         for f in directory.rglob('*') if f.is_file() and 'target' not in f.parts
                         and f.suffix in ('.rs','.toml','.py','.stan')},
-                    binary_sha256=sha(alea), cargo_lock_sha256=sha(ROOT/'Cargo.lock'),
+                    binary_sha256=sha(alkat), cargo_lock_sha256=sha(ROOT/'Cargo.lock'),
                     stan_binary_sha256={model:sha(args.stan_directory/model) for model in set(CASES[c] for c in args.cases)},
                     pins=json.loads((ROOT/'PINNED.json').read_text()),
                     flake_lock_sha256=sha(REPO/'flake.lock'), nixpkgs=lock['nodes']['nixpkgs']['locked'],
@@ -422,10 +422,10 @@ def main():
                     flags={k:os.environ.get(k) for k in ['RUSTFLAGS','CXXFLAGS','CARGO_ENCODED_RUSTFLAGS']},
                     chains=args.chains, chain_workers=args.chain_workers, reps=args.reps, cases=args.cases,total_planned=2*args.reps*len(args.cases), warmup=1000, draws=1000, max_depth=10,
                     minimum_ess_per_chain=args.minimum_ess_per_chain,both_coordinate_spaces=args.both_coordinate_spaces,
-                    target_acceptance=args.target_acceptance, step_size=0.2, data_seed=20261029, alea_seed_bytes=[17]*32,
+                    target_acceptance=args.target_acceptance, step_size=0.2, data_seed=20261029, alkat_seed_bytes=[17]*32,
                     stan_seed=17, initial_free_coordinates=0, timed=args.timed,
-                    storage='Alea collects in memory, no serialization; Stan writes retained CSV (preserved). Process comparison includes this asymmetry.',
-                    schedule=f'Alea bounded pool in one process; Stan bounded concurrent chain processes; {args.chain_workers} workers, library threads=1',
+                    storage='Alkat collects in memory, no serialization; Stan writes retained CSV (preserved). Process comparison includes this asymmetry.',
+                    schedule=f'Alkat bounded pool in one process; Stan bounded concurrent chain processes; {args.chain_workers} workers, library threads=1',
                     data={c:sha(sampling_data(c)) for c in args.cases},
                     stan_data={c:sha(ROOT/'data'/f'{c}.json') for c in args.cases})
     if cholesky_covariance is not None:
@@ -433,23 +433,23 @@ def main():
     if args.qualify:
         manifest.update(posterior_qualification=dict(minimum_ebfmi=.3,maximum_depth_saturations=0,reference_standard_errors=6.),
                         seed_policy='independent predeclared repetitions: byte17+rep/native and integer17+rep/Stan',
-                        native_representation=os.environ.get('ALEA_BENCH_REPRESENTATION','block'))
+                        native_representation=os.environ.get('ALKAT_BENCH_REPRESENTATION','block'))
     (results/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     env = dict(os.environ, OMP_NUM_THREADS='1',OPENBLAS_NUM_THREADS='1',MKL_NUM_THREADS='1',
-               RAYON_NUM_THREADS='1',STAN_NUM_THREADS='1',ALEA_BENCH_CHAINS=str(args.chains),
-               ALEA_BENCH_TARGET_ACCEPT=str(args.target_acceptance))
-    env['ALEA_BENCH_CHAIN_THREADS']=str(args.chain_workers)
+               RAYON_NUM_THREADS='1',STAN_NUM_THREADS='1',ALKAT_BENCH_CHAINS=str(args.chains),
+               ALKAT_BENCH_TARGET_ACCEPT=str(args.target_acceptance))
+    env['ALKAT_BENCH_CHAIN_THREADS']=str(args.chain_workers)
     if args.timed:
-        env['ALEA_BENCH_TIMED'] = '1'
+        env['ALKAT_BENCH_TIMED'] = '1'
     rows = []
     (results/'summary.json').write_text(json.dumps(summarize(rows,manifest),indent=2)+'\n')
     with (results/'records.jsonl').open('x') as output:
         for case in args.cases:
             model = CASES[case]
             for rep in range(args.reps):
-                for engine in (('alea','stan') if rep%2==0 else ('stan','alea')):
+                for engine in (('alkat','stan') if rep%2==0 else ('stan','alkat')):
                     label = f'{case}-{rep}-{engine}'
-                    commands = [[str(alea),model,str(sampling_data(case))]]
+                    commands = [[str(alkat),model,str(sampling_data(case))]]
                     paths = []
                     if engine == 'stan':
                         commands = []
@@ -461,8 +461,8 @@ def main():
                                 'metric=diag_e','stepsize=0.2','data',f'file={ROOT/"data"/f"{case}.json"}',
                                 'random',f'seed={17+rep if args.qualify else 17}',f'id={chain+1}','init=0','output',f'file={path}',f'profile_file={path.with_suffix(".profile.csv")}','sig_figs=17','refresh=0'])
                     started = time.perf_counter_ns()
-                    run_env = {**env,'ALEA_BENCH_CSV':str(results/f'{label}.csv')} if engine=='alea' and args.alea_csv else env
-                    if args.qualify:run_env={**run_env,'ALEA_BENCH_SEED':str(17+rep)}
+                    run_env = {**env,'ALKAT_BENCH_CSV':str(results/f'{label}.csv')} if engine=='alkat' and args.alkat_csv else env
+                    if args.qualify:run_env={**run_env,'ALKAT_BENCH_SEED':str(17+rep)}
                     processes = run_chain_processes(commands,run_env,args.chain_workers)
                     wall = (time.perf_counter_ns()-started)/1e9
                     for i,process in enumerate(processes):
@@ -472,14 +472,14 @@ def main():
                     row = dict(case=case,engine=engine,rep=rep,wall_seconds=wall,success=success,
                                commands=commands,returncodes=[c.returncode for c in processes])
                     try:
-                        if engine == 'alea':
+                        if engine == 'alkat':
                             row['metrics'] = read_metrics(processes[0].stdout.splitlines()[-1])
                             row['success'] &= row['metrics']['completed']==1000*args.chains and not row['metrics']['failures']
                         elif success:
                             row['metrics'] = parse_stan(paths,allow_missing_profile=args.qualify)
                             diag_started=time.perf_counter()
-                            diag = run_process([str(alea),model,str(sampling_data(case))],
-                                env={**env,'ALEA_BENCH_STAN_CSVS':':'.join(map(str,paths))},text=True,capture_output=True,check=False)
+                            diag = run_process([str(alkat),model,str(sampling_data(case))],
+                                env={**env,'ALKAT_BENCH_STAN_CSVS':':'.join(map(str,paths))},text=True,capture_output=True,check=False)
                             row['diagnostic_returncode']=diag.returncode
                             row['diagnostic_wall_seconds']=time.perf_counter()-diag_started
                             if args.qualify:
@@ -557,23 +557,23 @@ def scientific_pairs(rows, plan):
         ratios=[];reasons=[];details=[]
         for rep in range(plan['reps']):
             both={r['engine']:r for r in rows if (r['case'],r['rep'])==(case,rep)}
-            if not all(e in both and statistical_qualification(both[e],plan)[0] for e in ('alea','stan')):
+            if not all(e in both and statistical_qualification(both[e],plan)[0] for e in ('alkat','stan')):
                 reasons.append(dict(rep=rep,reason='incomplete or diagnostic-ineligible pair'));continue
-            a,b=(both[e] for e in ('alea','stan'))
+            a,b=(both[e] for e in ('alkat','stan'))
             qa,qb=(r['metrics']['scientific_quantities'] for r in (a,b))
             if [(q['name'],q['kind'],q['coordinate']) for q in qa]!=[(q['name'],q['kind'],q['coordinate']) for q in qb] or not functional_agreement(qa,qb,6.):
                 reasons.append(dict(rep=rep,reason='scientific mean/second-moment disagreement with combined reference MCSE'));continue
             ess=lambda r:min(q['bulk_ess'] for q in r['metrics']['scientific_quantities'])/r['wall_seconds']
             ratios.append(ess(a)/ess(b))
-            details.append(dict(rep=rep,alea_ess_per_second=ess(a),stan_ess_per_second=ess(b),
-                quantities=[dict(name=x['name'],alea_mean=x['mean'],stan_mean=y['mean'],alea_mcse=x['mcse_mean'],stan_mcse=y['mcse_mean'],combined_mcse=math.hypot(x['mcse_mean'],y['mcse_mean'])) for x,y in zip(qa,qb,strict=True)]))
+            details.append(dict(rep=rep,alkat_ess_per_second=ess(a),stan_ess_per_second=ess(b),
+                quantities=[dict(name=x['name'],alkat_mean=x['mean'],stan_mean=y['mean'],alkat_mcse=x['mcse_mean'],stan_mcse=y['mcse_mean'],combined_mcse=math.hypot(x['mcse_mean'],y['mcse_mean'])) for x,y in zip(qa,qb,strict=True)]))
         admitted=len(ratios)==plan['reps'] and plan['reps']>=7
         interval=None
         if admitted:
             medians=sorted(statistics.median(rng.choices(ratios,k=len(ratios))) for _ in range(10000))
             interval=dict(level=.95,lower=medians[250],upper=medians[9749],method='paired repetition percentile bootstrap; seven independent seed sets; exploratory coverage')
         output.append(dict(case=case,qualified_pairs=len(ratios),planned=plan['reps'],rankable=admitted,
-            withheld=reasons,alea_over_stan_scientific_ess_per_second=describe(ratios) if admitted else None,
+            withheld=reasons,alkat_over_stan_scientific_ess_per_second=describe(ratios) if admitted else None,
             interval=interval,per_repetition=details,
             scope='full process workflows including output and diagnostics; estimator-specific mixing/MCSE admission; no equivalent-adaptation claim'))
     return output
@@ -586,12 +586,12 @@ def sampling_report(directory):
     records=[];seen=set()
     for row in journal(directory/'records.jsonl'):
         key=row['case'],row['engine'],row['rep']
-        if key in seen or key[0] not in plan['cases'] or key[1] not in ('alea','stan') or type(key[2]) is not int or not 0<=key[2]<plan['reps']:
+        if key in seen or key[0] not in plan['cases'] or key[1] not in ('alkat','stan') or type(key[2]) is not int or not 0<=key[2]<plan['reps']:
             raise ValueError('duplicate or unknown sampling identity')
         seen.add(key)
         label=f'{row["case"]}-{row["rep"]}-{row["engine"]}'
         required={f'{label}-0.stdout',f'{label}-0.stderr',f'{label}-process.json'}
-        if row['engine']=='alea':required.add(f'{label}.csv')
+        if row['engine']=='alkat':required.add(f'{label}.csv')
         else:
             required.update(f'{label}-{c}.csv' for c in range(plan['chains']))
             if row.get('diagnostic_returncode')==0:required.add(f'{label}-diagnostics.stdout')
@@ -607,7 +607,7 @@ def sampling_report(directory):
             raise ValueError('missing raw sampling evidence')
         try:
             if any(code!=0 for code in row['returncodes']):raise ValueError('failed child')
-            if row['engine']=='alea':row['metrics']=read_metrics((directory/f'{label}-0.stdout').read_text().splitlines()[-1])
+            if row['engine']=='alkat':row['metrics']=read_metrics((directory/f'{label}-0.stdout').read_text().splitlines()[-1])
             else:
                 row['metrics']=parse_stan([directory/f'{label}-{c}.csv' for c in range(plan['chains'])],allow_missing_profile=True)
                 if row.get('diagnostic_returncode')!=0:raise ValueError('failed reference diagnostics')

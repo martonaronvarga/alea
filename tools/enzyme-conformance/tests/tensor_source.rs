@@ -16,7 +16,7 @@ mod fixed {
 mod rebound {
     include!(concat!(env!("OUT_DIR"), "/tensor_fixed_rebound_primal.rs"));
 }
-use alea::target::LogDensityGradient;
+use alkat::target::LogDensityGradient;
 
 #[test]
 fn compiled_tensor_regions_match_native_in_both_branches_and_after_loop_execution() {

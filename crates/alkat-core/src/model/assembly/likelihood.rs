@@ -1,0 +1,1151 @@
+//! Cold statistical lowering over checked lexical calls. The original graph
+//! supplies recognition and reporting. Explicit constrained contexts can
+//! try a qualified replacement before running the authored evaluator.
+use super::{
+    AssemblyError, DataBinding, EvaluationContext, Executable, FactorMetadata, FactorRole, Op,
+    PlanWorkspace, PrimitiveMetadata, Transform, Value, blocks::Call,
+};
+use crate::model::tensor::{BoundProgram, LikelihoodOperation as L};
+use alkat_math::gemm::ResolvedMatrix;
+use alkat_math::numeric::CompensatedSum;
+use std::cell::RefCell;
+use std::{any::Any, ops::Range, sync::Arc};
+
+mod affine;
+mod composed;
+mod elimination;
+mod pattern;
+mod replacement;
+pub use elimination::GroupedElimination;
+pub(in crate::model) use pattern::RowPattern;
+pub use pattern::{
+    LikelihoodMatch, LikelihoodPattern, LikelihoodPatternRule, PatternCandidate, PatternOperation,
+};
+pub use replacement::BoundedPatternEvaluation;
+
+struct OrderedExecution {
+    factor: usize,
+    removed: Box<[bool]>,
+    writes: Box<[Vec<(usize, usize)>]>,
+    kernel: Box<BoundedLikelihoodEvaluation>,
+}
+
+type GroupedCut = (Box<[bool]>, Box<[Vec<(usize, usize)>]>);
+
+enum SamplingExecution {
+    Isolated(Box<BoundedLikelihoodEvaluation>),
+    Ordered(OrderedExecution),
+    Pair(composed::PairExecution),
+}
+
+struct OrderedWorkspace {
+    scores: Vec<f64>,
+    bounds: Vec<f64>,
+}
+
+impl OrderedExecution {
+    fn evaluate(
+        &self,
+        model: &Executable,
+        point: &[f64],
+        gradient: &mut [f64],
+        errors: &mut [f64],
+        work: &mut PlanWorkspace,
+        workspace: &mut OrderedWorkspace,
+    ) -> Option<(f64, f64)> {
+        let OrderedWorkspace { scores, bounds } = workspace;
+        scores.fill(0.);
+        bounds.fill(0.);
+        let (value, bound) = (self.kernel)(point, scores, bounds)?;
+        let density = Enclosure::from_error(value, bound)?;
+        if model.active_nodes.is_some() {
+            model.forward_with_cut::<true, true>(point, work, &self.removed)
+        } else {
+            model.forward_with_cut::<false, true>(point, work, &self.removed)
+        }
+        .ok()?;
+        work.values[self.factor] = value;
+
+        let total = bounded_factor_sum(model.retained_factors().iter().map(|&node| {
+            let value = work.values[node];
+            (
+                value,
+                if node == self.factor {
+                    density
+                } else {
+                    Enclosure::exact(value)
+                },
+            )
+        }))?;
+        bounded_reverse(model, work, gradient, errors, |node, endpoint, adjoints| {
+            for &(parameter, slot) in &self.writes[node] {
+                adjoints[parameter] += Enclosure::from_error(scores[slot], bounds[slot])
+                    .ok_or(AssemblyError::Numerical)?
+                    .endpoint(scores[slot], endpoint);
+            }
+            Ok(())
+        })?;
+        Some(total)
+    }
+}
+
+fn bounded_factor_sum(terms: impl Iterator<Item = (f64, Enclosure)>) -> Option<(f64, f64)> {
+    let mut total = CompensatedSum::default();
+    let mut sum = Enclosure::exact(0.);
+    let mut correction = sum;
+    for (value, term) in terms {
+        total.add(value);
+        let next = sum.add(term)?;
+        // Both residual expressions are possible only if the magnitude
+        // comparison is uncertain. Enclose the actual rounded branch.
+        let [sum_min, sum_max] = sum.magnitude();
+        let [term_min, term_max] = term.magnitude();
+        let residual = if sum_min >= term_max {
+            sum.sub(next)?.add(term)?
+        } else if sum_max < term_min {
+            term.sub(next)?.add(sum)?
+        } else {
+            sum.sub(next)?.add(term)?.union(term.sub(next)?.add(sum)?)
+        };
+        correction = correction.add(residual)?;
+        sum = next;
+    }
+    let total = total.total();
+    Some((total, sum.add(correction)?.distance(total)?))
+}
+
+// The cut scores enter parameter leaves. Retained adjoint additions are
+// monotone in those scores and use the original reverse order in every pass.
+fn bounded_reverse(
+    model: &Executable,
+    work: &mut PlanWorkspace,
+    gradient: &mut [f64],
+    errors: &mut [f64],
+    mut write: impl FnMut(usize, Option<bool>, &mut [f64]) -> Result<(), AssemblyError>,
+) -> Option<()> {
+    for endpoint in [None, Some(false), Some(true)] {
+        work.adjoints.fill(0.);
+        work.gradient.fill(0.);
+        for &node in model.retained_factors() {
+            work.adjoints[node] += 1.;
+        }
+        let visit = |node, adjoints: &mut [f64]| write(node, endpoint, adjoints);
+        if model.active_nodes.is_some() {
+            model.reverse.apply::<true>(
+                &work.values,
+                &mut work.adjoints,
+                &work.locals,
+                &mut work.gradient,
+                model.active_nodes.as_deref(),
+                visit,
+            )
+        } else {
+            model.reverse.apply::<false>(
+                &work.values,
+                &mut work.adjoints,
+                &work.locals,
+                &mut work.gradient,
+                None,
+                visit,
+            )
+        }
+        .ok()?;
+        if work.gradient.iter().any(|score| !score.is_finite()) {
+            return None;
+        }
+        if endpoint.is_none() {
+            gradient.copy_from_slice(&work.gradient);
+            errors.fill(0.);
+        } else {
+            for ((bound, &center), &edge) in
+                errors.iter_mut().zip(gradient.iter()).zip(&work.gradient)
+            {
+                *bound = bound.max(crate::model::distance(center, edge));
+            }
+        }
+    }
+    Some(())
+}
+
+#[derive(Clone, Copy)]
+struct Enclosure {
+    lower: f64,
+    upper: f64,
+}
+
+impl Enclosure {
+    fn exact(value: f64) -> Self {
+        Self {
+            lower: value,
+            upper: value,
+        }
+    }
+
+    fn checked(lower: f64, upper: f64) -> Option<Self> {
+        (lower.is_finite() && upper.is_finite()).then_some(Self { lower, upper })
+    }
+
+    fn from_error(value: f64, error: f64) -> Option<Self> {
+        if !value.is_finite() || !error.is_finite() || error < 0. {
+            return None;
+        }
+        if error == 0. {
+            Some(Self::exact(value))
+        } else {
+            Self::checked((value - error).next_down(), (value + error).next_up())
+        }
+    }
+
+    fn endpoint(self, center: f64, upper: Option<bool>) -> f64 {
+        match upper {
+            None => center,
+            Some(false) => self.lower,
+            Some(true) => self.upper,
+        }
+    }
+
+    fn add(self, other: Self) -> Option<Self> {
+        Self::checked(self.lower + other.lower, self.upper + other.upper)
+    }
+
+    fn sub(self, other: Self) -> Option<Self> {
+        Self::checked(self.lower - other.upper, self.upper - other.lower)
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            lower: self.lower.min(other.lower),
+            upper: self.upper.max(other.upper),
+        }
+    }
+
+    fn magnitude(self) -> [f64; 2] {
+        let smallest = if self.lower <= 0. && self.upper >= 0. {
+            0.
+        } else {
+            self.lower.abs().min(self.upper.abs())
+        };
+        [smallest, self.lower.abs().max(self.upper.abs())]
+    }
+
+    fn distance(self, center: f64) -> Option<f64> {
+        let error = crate::model::distance(center, self.lower)
+            .max(crate::model::distance(center, self.upper));
+        error.is_finite().then_some(error)
+    }
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub enum LikelihoodScalar {
+    Fixed(f64),
+    Parameter { slot: usize, chart: Transform },
+}
+
+#[doc(hidden)]
+pub enum AffineOffset {
+    None,
+    Scalar(LikelihoodScalar),
+    Rows(Arc<[f64]>),
+    Grouped {
+        effects: Range<usize>,
+        indices: Arc<[usize]>,
+    },
+}
+
+#[doc(hidden)]
+pub struct AffinePredictor {
+    pub design: Arc<[f64]>,
+    pub rows: usize,
+    pub coefficients: Range<usize>,
+    pub offset: AffineOffset,
+    pub matrix: ResolvedMatrix,
+}
+
+#[doc(hidden)]
+pub struct LikelihoodInputs<'a> {
+    pub predictor: &'a AffinePredictor,
+    pub factor: &'a FactorMetadata,
+    /// Non-predictor operands in the law's original argument order.
+    pub other: &'a [LikelihoodScalar],
+}
+
+pub(super) struct AffineCandidate {
+    factor: usize,
+    predictor: AffinePredictor,
+    law: Arc<dyn Any + Send + Sync>,
+    sampling: Option<Arc<ErasedSamplingPreparation>>,
+    argument: Option<LikelihoodScalar>,
+    cut: affine::Cut,
+}
+
+pub(super) enum Candidate {
+    Affine(AffineCandidate),
+    Pattern(PatternCandidate),
+}
+
+pub(super) type Candidates = Option<Arc<[Candidate]>>;
+pub(super) type Evaluation = dyn Fn(&[f64], &mut [f64]) -> Option<f64> + Send;
+
+/// Qualified ordered first-order affine body. The source receives the
+/// structural design slice, coefficient slice, and a mutable score slice.
+#[doc(hidden)]
+pub type LikelihoodSourceRule<T> = fn(&T) -> String;
+
+pub(in crate::model) type ErasedLikelihoodSource = dyn Fn(&dyn Any) -> Option<String> + Send + Sync;
+
+pub(super) struct AffineSource {
+    pub factor: usize,
+    pub design: Range<usize>,
+    pub writes: [usize; 2],
+    pub body: String,
+}
+
+/// An isolated likelihood kernel reporting a value and absolute error as well
+/// as constrained scores and their absolute errors.
+#[doc(hidden)]
+pub type BoundedLikelihoodEvaluation =
+    dyn Fn(&[f64], &mut [f64], &mut [f64]) -> Option<(f64, f64)> + Send;
+
+/// Cold policy inputs for a law-owned sampling implementation.
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct LikelihoodSamplingRequest<'a> {
+    pub expected_evaluations: usize,
+    pub budget: &'a [[f64; 2]],
+    pub constrained_dimension: usize,
+    pub retained_nodes: usize,
+    pub retained_factors: usize,
+    pub likelihood_factors: usize,
+    pub isolated: bool,
+}
+
+/// Qualified local evaluator and its supported replacement boundary.
+#[doc(hidden)]
+pub enum PreparedLikelihoodSampling {
+    Isolated {
+        kernel: Box<BoundedLikelihoodEvaluation>,
+        replay_safe: fn(&PrimitiveMetadata) -> bool,
+    },
+    Ordered {
+        kernel: Box<BoundedLikelihoodEvaluation>,
+        replay_safe: fn(&PrimitiveMetadata) -> bool,
+    },
+}
+
+/// Prepares a bounded sampling evaluator only when the law's policy admits it.
+#[doc(hidden)]
+pub type LikelihoodSamplingPreparation<T> =
+    fn(&AffinePredictor, &T, LikelihoodSamplingRequest<'_>) -> Option<PreparedLikelihoodSampling>;
+
+pub(in crate::model) type ErasedSamplingPreparation = dyn Fn(
+        &AffinePredictor,
+        &dyn Any,
+        LikelihoodSamplingRequest<'_>,
+    ) -> Option<PreparedLikelihoodSampling>
+    + Send
+    + Sync;
+
+/// Tests a per-output budget against a conservative lower bound on the
+/// reference magnitude. Inputs are finite and the bound and tolerances are
+/// nonnegative.
+#[doc(hidden)]
+pub fn likelihood_within_budget(value: f64, error: f64, [absolute, relative]: [f64; 2]) -> bool {
+    let reference_min = (value.abs() - error).next_down().max(0.);
+    let relative_allowance = (relative * reference_min).next_down().max(0.);
+    let allowance = (absolute + relative_allowance).next_down().max(absolute);
+    error <= allowance
+}
+
+impl Executable {
+    pub(super) fn structural_affine(
+        &self,
+        ranges: &[Option<Range<usize>>],
+    ) -> Option<AffineSource> {
+        use crate::model::tensor::LikelihoodNode;
+        use alkat_math::gemm::MatrixArithmetic;
+
+        let &[root] = self.retained_factors() else {
+            return None;
+        };
+        let candidate = self.isolated_likelihood(Value {
+            node: root,
+            owner: self.owner,
+        })?;
+        let predictor = &candidate.predictor;
+        if self.layout.constrained_dimension() != 2
+            || predictor.coefficients != (0..2)
+            || !(128..=512).contains(&predictor.rows)
+            || !matches!(predictor.offset, AffineOffset::None)
+            || candidate.argument.is_some()
+            || predictor.matrix.is_accelerated()
+            || predictor.matrix.requested().arithmetic != MatrixArithmetic::Compensated
+        {
+            return None;
+        }
+        let design = ranges.get(candidate.cut.design)?.clone()?;
+        if design.len() != predictor.rows * 2 {
+            return None;
+        }
+        let (region, row, _) = candidate.cut.report;
+        let LikelihoodNode::Rows(rule, _) = self.binding.regions[region].likelihood_node(row)?
+        else {
+            return None;
+        };
+        let source = rule.source.as_ref()?;
+        let mut writes = [0; 2];
+        self.visit_ordered_score_writes(candidate, |_, node, score| writes[score] = node)?;
+        Some(AffineSource {
+            factor: root,
+            design,
+            writes,
+            body: source(candidate.law.as_ref())?,
+        })
+    }
+
+    pub(super) fn affine_report_rows(&self, root: usize) -> Option<(usize, usize, usize)> {
+        let candidate = self.likelihood(Value {
+            node: root,
+            owner: self.owner,
+        })?;
+        Some(candidate.cut.report)
+    }
+
+    /// Looks up a typed recipe result in the current executable selection.
+    #[doc(hidden)]
+    pub fn likelihood_lowering<T: 'static>(&self, factor: Value) -> Option<(&AffinePredictor, &T)> {
+        let candidate = self.likelihood(factor)?;
+        Some((&candidate.predictor, candidate.law.downcast_ref()?))
+    }
+
+    fn likelihood(&self, factor: Value) -> Option<&AffineCandidate> {
+        if factor.owner != self.owner || !self.retained_factors().contains(&factor.node) {
+            return None;
+        }
+        self.likelihoods
+            .as_deref()?
+            .iter()
+            .find_map(|candidate| match candidate {
+                Candidate::Affine(c) if c.factor == factor.node => Some(c),
+                _ => None,
+            })
+    }
+
+    /// Checks the first supported replacement boundary: one complete selected
+    /// likelihood in constrained coordinates. The type still identifies the
+    /// law, which owns numerical qualification of the replacement.
+    #[doc(hidden)]
+    pub fn isolated_likelihood_lowering<T: 'static>(
+        &self,
+        factor: Value,
+    ) -> Option<(&AffinePredictor, &T)> {
+        let candidate = self.isolated_likelihood(factor)?;
+        Some((&candidate.predictor, candidate.law.downcast_ref()?))
+    }
+
+    fn isolated_likelihood(&self, factor: Value) -> Option<&AffineCandidate> {
+        let candidate = self.likelihood(factor)?;
+        if self.retained_factors() != [factor.node] {
+            return None;
+        }
+        let needed = self.checked_likelihood_nodes(factor.node)?;
+        needed
+            .into_iter()
+            .enumerate()
+            .all(|(node, needed)| {
+                needed == self.active_nodes.as_ref().is_none_or(|mask| mask[node])
+            })
+            .then_some(candidate)
+    }
+
+    /// Looks up a grouped candidate whose removable regions have no shared
+    /// consumers in the retained graph and whose active scores each have one
+    /// authored reverse write. Direct scalar leaves can feed both sides.
+    #[doc(hidden)]
+    pub fn grouped_likelihood_lowering<T: 'static>(
+        &self,
+        factor: Value,
+    ) -> Option<(&AffinePredictor, &T)> {
+        let candidate = self.likelihood(factor)?;
+        let law = candidate.law.downcast_ref()?;
+        self.visit_grouped_score_writes(candidate, |_, _, _| {})?;
+        Some((&candidate.predictor, law))
+    }
+
+    // Visits (writer node, parameter node, local score index) at the original
+    // reverse region/operand positions. Ignore tentative writes on decline.
+    fn visit_grouped_score_writes(
+        &self,
+        candidate: &AffineCandidate,
+        write: impl FnMut(usize, usize, usize),
+    ) -> Option<Vec<bool>> {
+        if !matches!(candidate.predictor.offset, AffineOffset::Grouped { .. }) {
+            return None;
+        }
+        self.visit_ordered_score_writes(candidate, write)
+    }
+
+    fn visit_ordered_score_writes(
+        &self,
+        candidate: &AffineCandidate,
+        mut write: impl FnMut(usize, usize, usize),
+    ) -> Option<Vec<bool>> {
+        let effects = match &candidate.predictor.offset {
+            AffineOffset::Grouped { effects, .. } => effects.clone(),
+            AffineOffset::None
+            | AffineOffset::Rows(_)
+            | AffineOffset::Scalar(LikelihoodScalar::Fixed(_)) => 0..0,
+            AffineOffset::Scalar(LikelihoodScalar::Parameter { .. }) => return None,
+        };
+        let argument_slot = match candidate.argument {
+            Some(LikelihoodScalar::Parameter { slot, .. }) => Some(slot),
+            None | Some(LikelihoodScalar::Fixed(_)) => None,
+        };
+        let needed = self.checked_likelihood_nodes(candidate.factor)?;
+        let uses = use_counts(self, self.retained_factors(), self.active_nodes.as_deref());
+        if needed.iter().enumerate().any(|(node, &needed)| {
+            needed && matches!(self.nodes[node], Op::Region(_)) && uses[node] != 1
+        }) {
+            return None;
+        }
+
+        let coefficients = &candidate.predictor.coefficients;
+        let argument_score = coefficients.len() + effects.len();
+        let score_count = argument_score + usize::from(argument_slot.is_some());
+        let mut seen = vec![false; score_count];
+        for region in self.reverse.regions().filter(|&region| needed[region]) {
+            let Op::Region(call) = &self.nodes[region] else {
+                unreachable!("region edge");
+            };
+            for &parameter in &call.inputs {
+                let Op::Parameter(slot) = self.nodes[parameter] else {
+                    continue;
+                };
+                let score = if coefficients.contains(&slot) {
+                    slot - coefficients.start
+                } else if effects.contains(&slot) {
+                    coefficients.len() + (slot - effects.start)
+                } else if argument_slot == Some(slot) {
+                    argument_score
+                } else {
+                    return None;
+                };
+                if std::mem::replace(&mut seen[score], true) {
+                    return None;
+                }
+                write(region, parameter, score);
+            }
+        }
+        seen.into_iter().all(|written| written).then_some(needed)
+    }
+
+    /// Installs a bounded first-order grouped likelihood in the current graph.
+    /// The law's factory certifies local scores in constrained slot order and
+    /// explicitly identifies its replay-safe scalar primitives.
+    #[doc(hidden)]
+    pub fn target_with_grouped_likelihood<T: 'static>(
+        &self,
+        factor: Value,
+        budget: &[[f64; 2]],
+        replay_safe: impl Fn(&PrimitiveMetadata) -> bool,
+        prepare: impl FnOnce(&AffinePredictor, &T) -> Option<Box<BoundedLikelihoodEvaluation>>,
+    ) -> Option<crate::model::TransformedTarget<super::NativeModel>> {
+        if budget.len() != self.layout.unconstrained_dimension() + 1
+            || budget.iter().flatten().any(|&b| !b.is_finite() || b < 0.)
+            || !self.likelihood_sampling_charts()
+        {
+            return None;
+        }
+        let candidate = self.likelihood(factor)?;
+        let law = candidate.law.downcast_ref()?;
+        if !matches!(candidate.predictor.offset, AffineOffset::Grouped { .. }) {
+            return None;
+        }
+        let (removed, writes) = self.ordered_execution_cut(candidate, replay_safe)?;
+        let kernel = prepare(&candidate.predictor, law)?;
+        let mut target = self.clone().into_target().ok()?;
+        Self::attach_ordered_execution(
+            &mut target,
+            budget,
+            OrderedExecution {
+                factor: candidate.factor,
+                removed,
+                writes,
+                kernel,
+            },
+        );
+        Some(target)
+    }
+
+    fn ordered_execution_cut(
+        &self,
+        candidate: &AffineCandidate,
+        replay_safe: impl Fn(&PrimitiveMetadata) -> bool,
+    ) -> Option<GroupedCut> {
+        let mut writes = vec![Vec::new(); self.nodes.len()];
+        let mut removed = self.visit_ordered_score_writes(candidate, |region, parameter, _| {
+            let Op::Parameter(slot) = self.nodes[parameter] else {
+                unreachable!("checked score destination")
+            };
+            writes[region].push((parameter, slot));
+        })?;
+        for (node, op) in self.nodes.iter().enumerate() {
+            removed[node] &= matches!(op, Op::Region(_));
+            if removed[node] || self.active_nodes.as_ref().is_some_and(|mask| !mask[node]) {
+                continue;
+            }
+            match op {
+                Op::Region(_) => return None,
+                Op::Factor { .. } => {
+                    let (_, metadata) = self.primitives.iter().find(|(i, _)| *i == node)?;
+                    if !replay_safe(metadata) {
+                        return None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Some((removed.into(), writes.into()))
+    }
+
+    fn attach_ordered_execution(
+        target: &mut crate::model::TransformedTarget<super::NativeModel>,
+        budget: &[[f64; 2]],
+        execution: OrderedExecution,
+    ) {
+        let dimension = target.model().layout().constrained_dimension();
+        let mut workspace = OrderedWorkspace {
+            scores: vec![0.; dimension],
+            bounds: vec![0.; dimension],
+        };
+        Self::attach_cut(
+            target,
+            budget,
+            move |model, work, point, gradient, errors| {
+                execution.evaluate(model, point, gradient, errors, work, &mut workspace)
+            },
+        );
+    }
+
+    fn checked_likelihood_nodes(&self, factor: usize) -> Option<Vec<bool>> {
+        let candidate = self.likelihood(Value {
+            node: factor,
+            owner: self.owner,
+        })?;
+        if !candidate.cut.complete {
+            return None;
+        }
+        let mut needed = vec![false; self.nodes.len()];
+        for &node in &candidate.cut.nodes {
+            needed[node] = true;
+        }
+        Some(needed)
+    }
+
+    /// Builds a constrained context for a law-owned implementation of an
+    /// isolated likelihood. The law receives its typed lowering from this
+    /// snapshot and may decline at binding or evaluation. A successful rule
+    /// supplies the full normalized value and writes into zeroed constrained
+    /// gradient scratch. Evaluation decline retries the authored path.
+    #[doc(hidden)]
+    pub fn context_with_isolated_likelihood<T, F>(
+        &self,
+        factor: Value,
+        prepare: impl FnOnce(&AffinePredictor, &T) -> Option<F>,
+    ) -> Option<EvaluationContext>
+    where
+        T: 'static,
+        F: Fn(&[f64], &mut [f64]) -> Option<f64> + Send + 'static,
+    {
+        let (predictor, law) = self.isolated_likelihood_lowering(factor)?;
+        let evaluate = prepare(predictor, law)?;
+        let mut context = self.context();
+        context.isolated_likelihood = Some(Box::new(evaluate));
+        Some(context)
+    }
+
+    /// Builds a sampling target for an isolated replacement with explicit
+    /// density and unconstrained-score budgets. The law reports a constrained
+    /// value and its absolute error and writes scores and bounds into zeroed
+    /// buffers. An inconclusive chart enclosure uses the authored evaluator.
+    #[doc(hidden)]
+    pub fn target_with_isolated_likelihood<T: 'static>(
+        &self,
+        factor: Value,
+        budget: &[[f64; 2]],
+        prepare: impl FnOnce(&AffinePredictor, &T) -> Option<Box<BoundedLikelihoodEvaluation>>,
+    ) -> Option<crate::model::TransformedTarget<super::NativeModel>> {
+        let (predictor, law) = self.isolated_likelihood_lowering(factor)?;
+        if budget.len() != self.layout.unconstrained_dimension() + 1
+            || budget.iter().flatten().any(|&b| !b.is_finite() || b < 0.)
+            || !self.likelihood_sampling_charts()
+        {
+            return None;
+        }
+        let candidate = prepare(predictor, law)?;
+        let mut target = self.clone().into_target().ok()?;
+        target.attach_isolated_likelihood(candidate, budget);
+        Some(target)
+    }
+
+    /// Builds a sampling target with automatic selection among qualified
+    /// likelihood implementations. `expected_evaluations` is the
+    /// caller's estimate per target and immutable binding. Each budget entry
+    /// is an absolute and relative tolerance for the density followed by the
+    /// unconstrained scores. Unqualified requests use the authored evaluator.
+    /// A selected implementation may still decline at an individual point.
+    ///
+    /// # Errors
+    /// Rejects a wrong budget length or nonfinite or negative tolerances.
+    pub fn into_target_with_reuse(
+        self,
+        expected_evaluations: usize,
+        budget: &[[f64; 2]],
+    ) -> Result<
+        crate::model::TransformedTarget<super::NativeModel>,
+        crate::model::ModelError<AssemblyError>,
+    > {
+        use crate::{model::ModelError, target::EvaluationError};
+        if budget.len() != self.layout.unconstrained_dimension() + 1 {
+            return Err(ModelError::Dimension);
+        }
+        if budget.iter().flatten().any(|&b| !b.is_finite() || b < 0.) {
+            return Err(ModelError::Evaluation(EvaluationError::Model(
+                AssemblyError::Numerical,
+            )));
+        }
+        let request = LikelihoodSamplingRequest {
+            expected_evaluations,
+            budget,
+            constrained_dimension: self.layout.constrained_dimension(),
+            retained_nodes: self.active_nodes.as_ref().map_or(self.nodes.len(), |mask| {
+                mask.iter().filter(|&&active| active).count()
+            }),
+            retained_factors: self.retained_factors().len(),
+            likelihood_factors: self
+                .selected_factors()
+                .filter(|metadata| metadata.role() == FactorRole::Likelihood)
+                .count(),
+            isolated: false,
+        };
+        if let Some(target) = self.likelihoods.as_deref().and_then(|candidates| {
+            candidates.iter().find_map(|candidate| {
+                let Candidate::Pattern(candidate) = candidate else {
+                    return None;
+                };
+                candidate.sampling?(&self, candidate, request)
+            })
+        }) {
+            return Ok(target);
+        }
+        let prepared = self.prepare_likelihood_sampling(request);
+        let mut target = self.into_target()?;
+        match prepared {
+            Some(SamplingExecution::Isolated(kernel)) => {
+                target.attach_isolated_likelihood(kernel, budget)
+            }
+            Some(SamplingExecution::Ordered(execution)) => {
+                Self::attach_ordered_execution(&mut target, budget, execution);
+            }
+            Some(SamplingExecution::Pair(execution)) => execution.attach(&mut target, budget),
+            None => {}
+        }
+        Ok(target)
+    }
+
+    fn prepare_likelihood_sampling(
+        &self,
+        mut request: LikelihoodSamplingRequest<'_>,
+    ) -> Option<SamplingExecution> {
+        let mut active = self
+            .retained_factors()
+            .iter()
+            .copied()
+            .zip(self.selected_factors());
+        let (node, _) = active.find(|(_, metadata)| metadata.role() == FactorRole::Likelihood)?;
+        if let Some((second, _)) =
+            active.find(|(_, metadata)| metadata.role() == FactorRole::Likelihood)
+        {
+            if request.likelihood_factors != 2 {
+                return None;
+            }
+            return self
+                .prepare_likelihood_pair([node, second], request)
+                .map(SamplingExecution::Pair);
+        }
+        let factor = Value {
+            node,
+            owner: self.owner,
+        };
+        let candidate = self.likelihood(factor)?;
+        let prepare = candidate.sampling.as_ref()?;
+        if !self.likelihood_sampling_charts() {
+            return None;
+        }
+        request.isolated =
+            request.retained_factors == 1 && self.isolated_likelihood(factor).is_some();
+        let prepared = prepare(&candidate.predictor, candidate.law.as_ref(), request)?;
+        match prepared {
+            PreparedLikelihoodSampling::Isolated { kernel, .. } => {
+                if !request.isolated {
+                    return None;
+                }
+                Some(SamplingExecution::Isolated(kernel))
+            }
+            PreparedLikelihoodSampling::Ordered {
+                kernel,
+                replay_safe,
+            } => {
+                let (removed, writes) = self.ordered_execution_cut(candidate, replay_safe)?;
+                Some(SamplingExecution::Ordered(OrderedExecution {
+                    factor: node,
+                    removed,
+                    writes,
+                    kernel,
+                }))
+            }
+        }
+    }
+
+    fn likelihood_sampling_charts(&self) -> bool {
+        self.layout.blocks().iter().all(|block| {
+            let chart = block.transform();
+            chart.domain() == crate::transform::TransformDomain::Real
+                || Transform::positive(1).is_ok_and(|positive| positive == *chart)
+        })
+    }
+}
+
+pub(super) fn discover(binding: &DataBinding, dynamic: &[bool]) -> Candidates {
+    let checked = Recognition { binding, dynamic };
+    let mut uses = None;
+    let mut candidates = Vec::new();
+    for (index, (&factor, metadata)) in binding
+        .factors
+        .iter()
+        .zip(&binding.factor_metadata)
+        .enumerate()
+    {
+        if metadata.role() != FactorRole::Likelihood
+            || !matches!(binding.nodes[factor], Op::Region(_))
+        {
+            continue;
+        }
+        if let Some(candidate) = affine::discover(&checked, factor, metadata, &mut uses) {
+            candidates.push(Candidate::Affine(candidate));
+        }
+        if let Some(rule) = checked.pattern_rule(factor)
+            && let Some(candidate) = pattern::discover_pattern(&checked, index, rule, &mut uses)
+        {
+            candidates.push(Candidate::Pattern(candidate));
+        }
+    }
+    (!candidates.is_empty()).then(|| candidates.into())
+}
+
+struct Recognition<'a> {
+    binding: &'a DataBinding,
+    dynamic: &'a [bool],
+}
+
+impl Recognition<'_> {
+    fn pattern_rule(&self, factor: usize) -> Option<&'static LikelihoodPatternRule> {
+        let (sum, _, L::Sum(slot)) = pattern::lexical_operation(self, factor)? else {
+            return None;
+        };
+        let node = *sum.inputs.get(slot)?;
+        let (_, _, L::Rows(recipe, _)) = pattern::lexical_operation(self, node)? else {
+            return None;
+        };
+        Some(recipe.pattern.as_ref()?.rule)
+    }
+
+    fn region(&self, node: usize) -> Option<(&Call, &BoundProgram)> {
+        match &self.binding.nodes[node] {
+            Op::Region(call) if call.preparation.is_none() => {
+                Some((call, &self.binding.regions[call.slot]))
+            }
+            _ => None,
+        }
+    }
+
+    fn underlying(&self, mut node: usize) -> Option<usize> {
+        for _ in 0..128 {
+            let Some((call, _)) = self
+                .region(node)
+                .filter(|(_, program)| program.is_input_view())
+            else {
+                return Some(node);
+            };
+            node = call.inputs[0];
+        }
+        None
+    }
+
+    fn fixed(&self, node: usize) -> Option<Arc<[f64]>> {
+        let (call, bound) = self.region(self.underlying(node)?)?;
+        if !call.inputs.is_empty() || self.dynamic[node] {
+            return None;
+        }
+        match bound.likelihood_operation()? {
+            L::Fixed(values) => Some(values),
+            _ => None,
+        }
+    }
+
+    fn scalar(&self, node: usize) -> Option<LikelihoodScalar> {
+        if let Op::Region(call) = &self.binding.nodes[node]
+            && !self.binding.regions[call.slot]
+                .output_shape()
+                .axes()
+                .is_empty()
+        {
+            return None;
+        }
+        let node = self.underlying(node)?;
+        match self.binding.nodes[node] {
+            Op::Constant(value) => Some(LikelihoodScalar::Fixed(value)),
+            Op::Parameter(slot) => self.binding.layout.blocks().iter().find_map(|block| {
+                (block.constrained_range() == (slot..slot + 1)).then_some(
+                    LikelihoodScalar::Parameter {
+                        slot,
+                        chart: *block.transform(),
+                    },
+                )
+            }),
+            Op::Region(_) if self.region(node)?.1.output_shape().axes().is_empty() => {
+                Some(LikelihoodScalar::Fixed(self.fixed(node)?[0]))
+            }
+            _ => None,
+        }
+    }
+
+    fn parameter_pack(&self, node: usize) -> Option<Range<usize>> {
+        let (pack, _) = self.region(node)?;
+        let len = pack.inputs.len();
+        if !pack.parameter_pack || len == 0 {
+            return None;
+        }
+        let Op::Parameter(first) = self.binding.nodes[pack.inputs[0]] else {
+            return None;
+        };
+        let coefficients = first..first.checked_add(len)?;
+        if !pack
+            .inputs
+            .iter()
+            .zip(coefficients.clone())
+            .all(|(&node, slot)| matches!(self.binding.nodes[node], Op::Parameter(i) if i == slot))
+        {
+            return None;
+        }
+        let chart = Transform::identity(len).ok()?;
+        if !self
+            .binding
+            .layout
+            .blocks()
+            .iter()
+            .any(|b| b.constrained_range() == coefficients && *b.transform() == chart)
+        {
+            return None;
+        }
+        Some(coefficients)
+    }
+}
+
+fn use_counts(binding: &DataBinding, factors: &[usize], active: Option<&[bool]>) -> Vec<usize> {
+    let mut counts = vec![0_usize; binding.nodes.len()];
+    let mut add = |node: usize| counts[node] = counts[node].saturating_add(1);
+    for &factor in factors {
+        add(factor);
+    }
+    for (node, op) in binding.nodes.iter().enumerate() {
+        if active.is_some_and(|mask| !mask[node]) {
+            continue;
+        }
+        match op {
+            Op::Add(a, b) | Op::Multiply(a, b) => {
+                add(*a);
+                add(*b);
+            }
+            Op::Exp(a) | Op::Log(a) => add(*a),
+            Op::Factor { inputs, .. } => inputs.iter().copied().for_each(&mut add),
+            Op::Region(call) => call.inputs.iter().copied().for_each(&mut add),
+            Op::Parameter(_) | Op::Constant(_) => {}
+        }
+    }
+    counts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{
+        assembly::ModelBuilder,
+        tensor::{BinaryOp, BlockRules, BlockType, ElementType, Shape},
+    };
+
+    #[test]
+    fn grouped_scores_exit_at_authored_pack_and_scale_pullbacks() {
+        let vector = Shape::new(vec![2]).unwrap();
+        let matrix = Shape::new(vec![2, 1]).unwrap();
+        let column = Shape::new(vec![1, 1]).unwrap();
+        for scale_view in [false, true] {
+            let mut b = ModelBuilder::new();
+            let beta = b.real_vector("beta", &["slope"]).unwrap();
+            let effects = b.real_vector("u", &["a", "b"]).unwrap();
+            let effect = effects.expressions()[0];
+            let scale = b.positive("scale").unwrap().expr();
+            let huge = (1_u64 << 54) as f64;
+            let early = b.multiply(effect, huge).unwrap();
+            b.prior("early", early).unwrap();
+            let beta = b.vector_value(&beta, column.clone()).unwrap();
+            let effects = b.vector_value(&effects, vector.clone()).unwrap();
+            let design = b.constant_block(matrix.clone(), vec![0., 0.]).unwrap();
+            let linear = b.matmul(design, beta).unwrap();
+            let linear = b.reshape(linear, vector.clone()).unwrap();
+
+            let mut gather = b.region();
+            let input = gather.input("effects", vector.clone()).unwrap();
+            let gathered = gather.gather(input, vector.clone(), vec![0, 1]).unwrap();
+            let gather = b
+                .call_region(
+                    &[effects],
+                    gather.compile(gathered).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap();
+            let mut add = b.region();
+            let x = add.input("linear", vector.clone()).unwrap();
+            let u = add.input("gathered", vector.clone()).unwrap();
+            let sum = add.binary(BinaryOp::Add, x, u).unwrap();
+            let location = b
+                .call_region(
+                    &[linear, gather],
+                    add.compile(sum).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap();
+
+            let scale_input = if scale_view {
+                let vector = b.reshape(scale, Shape::new(vec![1]).unwrap()).unwrap();
+                let scalar = b.reshape(vector, Shape::scalar()).unwrap();
+                (scalar, vector)
+            } else {
+                (scale, scale)
+            };
+            let mut law = b.region();
+            let mu = law.input("location", vector.clone()).unwrap();
+            let sd = law.input("scale", Shape::scalar()).unwrap();
+            let real = |shape| BlockType {
+                dtype: ElementType::Real,
+                shape,
+            };
+            let densities = law
+                .register_block(
+                    &[mu, sd],
+                    (),
+                    BlockRules {
+                        inputs: vec![real(vector.clone()), real(Shape::scalar())],
+                        output: vector.clone(),
+                        workspace: |_| (),
+                        heap_bytes: 0,
+                        preparation: None,
+                        forward: |_, args, out, _| {
+                            out[0] = args.real(0)?[0] - args.real(1)?[0];
+                            out[1] = 0.;
+                            Ok(())
+                        },
+                        vjp: Some(|_, _, _, seed, scores, _| {
+                            scores.copy_from_slice(&[seed[0], 0., -seed[0]]);
+                            Ok(())
+                        }),
+                    },
+                )
+                .unwrap();
+            law.attach_likelihood_recipe(densities, 0, |_| Some(()), None)
+                .unwrap();
+            let rows = b
+                .call_region(
+                    &[location, scale_input.0],
+                    law.compile(densities).unwrap().bind(&[]).unwrap(),
+                )
+                .unwrap();
+            let factor = b.sum_value(rows).unwrap();
+            b.likelihood("grouped", factor).unwrap();
+            let late = b.multiply(effect, -huge).unwrap();
+            b.prior("late", late).unwrap();
+
+            let model = b.finish().unwrap().bind().compile().unwrap();
+            let candidate = model.likelihood(factor).unwrap();
+            let mut writes = Vec::new();
+            model
+                .visit_grouped_score_writes(candidate, |writer, parameter, score| {
+                    let Op::Parameter(slot) = model.nodes[parameter] else {
+                        unreachable!()
+                    };
+                    writes.push((writer, parameter, slot, score));
+                })
+                .unwrap();
+            let scale_writer = if scale_view { scale_input.1 } else { rows };
+            assert_eq!(
+                writes
+                    .iter()
+                    .map(|&(writer, _, slot, score)| (writer, slot, score))
+                    .collect::<Vec<_>>(),
+                [
+                    (scale_writer.node, 3, 3),
+                    (effects.node, 1, 1),
+                    (effects.node, 2, 2),
+                    (beta.node, 0, 0)
+                ]
+            );
+
+            let point = [0., 0., 0., 1.];
+            let mut authored = [f64::NAN; 4];
+            model
+                .evaluate(&mut model.context(), &point, &mut authored)
+                .unwrap();
+            assert_eq!(authored, [0., 0., 0., -1.]);
+
+            let needed = model.checked_likelihood_nodes(factor.node).unwrap();
+            let mut context = model.context();
+            model.forward::<false>(&point, &mut context.work).unwrap();
+            let work = &mut context.work;
+            for &node in model.retained_factors() {
+                work.adjoints[node] = 1.;
+            }
+            let scores = [0., 1., 0., -1.];
+            model
+                .reverse
+                .apply::<false>(
+                    &work.values,
+                    &mut work.adjoints,
+                    &work.locals,
+                    &mut work.gradient,
+                    None,
+                    |node, adjoints| {
+                        if needed[node] {
+                            for &(_, parameter, _, score) in
+                                writes.iter().filter(|write| write.0 == node)
+                            {
+                                adjoints[parameter] += scores[score];
+                            }
+                            Ok(())
+                        } else {
+                            let Op::Region(call) = &model.nodes[node] else {
+                                unreachable!()
+                            };
+                            call.reverse(adjoints, &mut work.blocks, node)
+                        }
+                    },
+                )
+                .unwrap();
+            assert_eq!(*work.gradient, authored);
+
+            let mut prior = [f64::NAN; 4];
+            let prior_model = model.select_prior().unwrap();
+            prior_model
+                .evaluate(&mut prior_model.context(), &point, &mut prior)
+                .unwrap();
+            assert_eq!(prior[1] + scores[1], 1.);
+        }
+    }
+}

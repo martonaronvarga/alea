@@ -1,11 +1,11 @@
-Alea uses per-package licensing.
+Alkat uses per-package licensing.
 
-Original Alea code is licensed under either the MIT License (LICENSE-MIT) or
+Original Alkat code is licensed under either the MIT License (LICENSE-MIT) or
 the Apache License, Version 2.0 (LICENSE-APACHE), at your option, except for
 the GPL-covered package trees listed below.
 
-crates/alea, crates/alea-ffi, crates/alea-distributions and crates/alea-cli are licensed
-under GPL-3.0-or-later (LICENSE-GPL) as distributed packages. The public alea crate optionally enables GPL-covered cubature through
+crates/alkat, crates/alkat-ffi, crates/alkat-distributions and crates/alkat-cli are licensed
+under GPL-3.0-or-later (LICENSE-GPL) as distributed packages. The public alkat crate optionally enables GPL-covered cubature through
 its distributions feature; the other six production libraries
 do not depend on cubature.
 

@@ -1,6 +1,6 @@
-use alea::distributions::modeling::{bernoulli_logit, normal};
-use alea::model::assembly::{NativeRules, OperationDescriptor, SourceBody, SourceRule};
-use alea::{
+use alkat::distributions::modeling::{bernoulli_logit, normal};
+use alkat::model::assembly::{NativeRules, OperationDescriptor, SourceBody, SourceRule};
+use alkat::{
     model::assembly::{AssemblyError, ModelBuilder, NativeModel},
     transform::Transform,
 };
@@ -39,8 +39,8 @@ pub enum RouteCompanion {
 
 struct RouteTrusted;
 impl RouteTrusted {
-    fn signature(&self) -> alea::model::assembly::PrimitiveSignature {
-        use alea::model::assembly::{ArgumentShape, PrimitiveArgument, PrimitiveSignature};
+    fn signature(&self) -> alkat::model::assembly::PrimitiveSignature {
+        use alkat::model::assembly::{ArgumentShape, PrimitiveArgument, PrimitiveSignature};
         PrimitiveSignature {
             name: "route trusted score control",
             arguments: vec![
@@ -69,7 +69,7 @@ impl RouteTrusted {
     fn source_rule(&self) -> Option<fn(&Self) -> String> {
         Some(|_| "x[0]*x[1]".into())
     }
-    fn source_gradient_rule(&self) -> Option<fn(&Self) -> alea::model::assembly::SourceGradient> {
+    fn source_gradient_rule(&self) -> Option<fn(&Self) -> alkat::model::assembly::SourceGradient> {
         Some(|_| "g[0]=if x[0]==2. {f64::NAN} else {x[1]};g[1]=x[0];x[0]*x[1]".into())
     }
 }
@@ -91,7 +91,7 @@ pub fn route_isolation(
     companion: RouteCompanion,
     selected_a: bool,
 ) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut b = ModelBuilder::new();
     let x = b.real("x")?.expr();
     let mut a = b.region();
@@ -150,7 +150,7 @@ pub fn route_isolation(
 }
 
 pub fn tensor_score_admission() -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let branch = |singular: bool| -> Result<_, AssemblyError> {
         let mut t = ModelBuilder::new().region();
         let x = t.input("x", Shape::scalar())?;
@@ -192,7 +192,7 @@ pub fn tensor_score_admission() -> Result<NativeModel, AssemblyError> {
 pub fn regression() -> Result<NativeModel, AssemblyError> {
     // Same graph/order as the explicit construction, now exercising the public
     // macro in an actual downstream build-script -> Enzyme compilation path.
-    alea::model! { |b| parameters { mu: real(), sigma: positive() } {
+    alkat::model! { |b| parameters { mu: real(), sigma: positive() } {
         let zero = b.constant(0.0)?;
         let one = b.constant(1.0)?;
         let prior = normal(&mut b, mu, zero, one)?;
@@ -293,7 +293,7 @@ pub fn transformed(transform: Transform) -> Result<NativeModel, AssemblyError> {
         .map(|i| i.to_string())
         .collect();
     let names: Vec<_> = names.iter().map(String::as_str).collect();
-    let x = b.vector::<alea::model::assembly::DynamicDomain>(
+    let x = b.vector::<alkat::model::assembly::DynamicDomain>(
         "x",
         "coordinates",
         &names,
@@ -335,7 +335,7 @@ pub fn native_batch(family: usize) -> Result<NativeModel, AssemblyError> {
     native_batch_rows(family, 3)
 }
 pub fn normal_vector(observed: bool) -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::NormalBatch;
+    use alkat::distributions::modeling::NormalBatch;
     let mut b = ModelBuilder::new();
     let mu = b.real("mu")?.expr();
     let sigma = b.positive("sigma")?.expr();
@@ -367,7 +367,7 @@ pub fn normal_vector(observed: bool) -> Result<NativeModel, AssemblyError> {
     b.compile()
 }
 pub fn native_batch_rows(family: usize, rows: usize) -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::regression::*;
+    use alkat::distributions::modeling::regression::*;
     let mut b = ModelBuilder::new();
     let a = b.real("a")?;
     let slope = b.real("slope")?;
@@ -424,7 +424,7 @@ pub fn native_batch_rows(family: usize, rows: usize) -> Result<NativeModel, Asse
     b.compile()
 }
 pub fn tensor_fixed_data(rebound: bool) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut t = ModelBuilder::new().region();
     let q = t.input("q", Shape::new(vec![2, 1])?)?;
     let data = t.data("data", Shape::new(vec![2, 2])?)?;
@@ -454,8 +454,8 @@ pub fn tensor_matrix() -> Result<NativeModel, AssemblyError> {
 }
 
 pub fn tensor_whole_model() -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::normal_region_observations;
-    use alea::model::tensor::Shape;
+    use alkat::distributions::modeling::normal_region_observations;
+    use alkat::model::tensor::Shape;
     let mut model = ModelBuilder::new();
     let beta = model.real_vector("beta", &["intercept", "slope"])?;
     let beta = model.vector_value(&beta, Shape::new(vec![2, 1])?)?;
@@ -490,8 +490,8 @@ pub fn structural_normal(
     design: &[f64; 6],
     response: &[f64; 3],
 ) -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::normal_region_observations;
-    use alea::model::tensor::{BinaryOp, Shape};
+    use alkat::distributions::modeling::normal_region_observations;
+    use alkat::model::tensor::{BinaryOp, Shape};
     let mut model = ModelBuilder::new();
     let mut data = |name, shape, values| {
         let mut region = model.region();
@@ -538,8 +538,8 @@ pub fn structural_logit(
     offset: bool,
     flip_event: bool,
 ) -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::bernoulli_logit_region_observations;
-    use alea::model::tensor::{BinaryOp, Shape};
+    use alkat::distributions::modeling::bernoulli_logit_region_observations;
+    use alkat::model::tensor::{BinaryOp, Shape};
 
     let rows = AFFINE_LOGIT_ROWS;
     let design_shape = Shape::new([rows, 2])?;
@@ -573,11 +573,11 @@ pub fn structural_logit(
 }
 
 pub fn tensor_registered_observations() -> Result<NativeModel, AssemblyError> {
-    use alea::distributions::modeling::{
+    use alkat::distributions::modeling::{
         bernoulli_logit_region_observations, normal_region_observations,
         poisson_log_region_observations,
     };
-    use alea::model::tensor::{BinaryOp, Shape, UnaryOp};
+    use alkat::model::tensor::{BinaryOp, Shape, UnaryOp};
 
     let mut model = ModelBuilder::new();
     let inputs = [
@@ -610,7 +610,7 @@ pub fn tensor_checkpoint_broadcast() -> Result<NativeModel, AssemblyError> {
     tensor_broadcast_policy(true, 2)
 }
 fn tensor_broadcast_policy(checkpoint: bool, width: usize) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut t = ModelBuilder::new().region();
     let q = t.input("q", Shape::new(vec![2])?)?;
     // The left map has TWO contributing axes, while the right map repeats
@@ -647,10 +647,10 @@ pub fn tensor_checkpoint_matrix() -> Result<NativeModel, AssemblyError> {
     tensor_matrix_policy(true)
 }
 fn checkpoint_identity(
-    t: &mut alea::model::tensor::RegionBuilder,
-    value: alea::model::assembly::Value,
-) -> Result<alea::model::assembly::Value, AssemblyError> {
-    use alea::model::tensor::*;
+    t: &mut alkat::model::tensor::RegionBuilder,
+    value: alkat::model::assembly::Value,
+) -> Result<alkat::model::assembly::Value, AssemblyError> {
+    use alkat::model::tensor::*;
     let mut body = ModelBuilder::new().region();
     let carry = body.input("carry", Shape::scalar())?;
     let _row = body.input("row", Shape::scalar())?;
@@ -660,10 +660,10 @@ fn checkpoint_identity(
 }
 #[cfg(any(feature = "faer", feature = "openblas"))]
 fn provider_matrix(
-    kernel: alea::model::tensor::MatrixRequest,
+    kernel: alkat::model::tensor::MatrixRequest,
     variant: usize,
 ) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut t = ModelBuilder::new().region();
     let q = t.input("q", Shape::new(vec![9])?)?;
     let (a, b) = if variant == 1 {
@@ -776,7 +776,7 @@ fn provider_matrix(
     b.compile()
 }
 fn tensor_matrix_policy(checkpoint: bool) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut t = ModelBuilder::new().region();
     let q = t.input("q", Shape::new(vec![2, 1])?)?;
     let matrix = t.data("matrix", Shape::new(vec![2, 2])?)?;
@@ -821,7 +821,7 @@ pub fn tensor_checkpoint_mixed() -> Result<NativeModel, AssemblyError> {
     tensor_control_steps(3, true, true)
 }
 pub fn tensor_checkpoint_activity() -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut body = ModelBuilder::new().region();
     let carry = body.input("carry", Shape::scalar())?;
     let _row = body.input("row", Shape::scalar())?;
@@ -848,7 +848,7 @@ pub fn tensor_checkpoint_constant() -> Result<NativeModel, AssemblyError> {
     tensor_checkpoint_immutable_policy(false)
 }
 fn tensor_checkpoint_immutable_policy(variable: bool) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut t = ModelBuilder::new().region();
     let gain = t.input("gain", Shape::scalar())?;
     let alias = t.reshape(gain, Shape::new(vec![1])?)?;
@@ -872,7 +872,7 @@ fn tensor_checkpoint_immutable_policy(variable: bool) -> Result<NativeModel, Ass
     b.compile()
 }
 pub fn tensor_checkpoint_vector() -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut body = ModelBuilder::new().region();
     let carry = body.input("carry", Shape::new(vec![2])?)?;
     let row = body.input("row", Shape::scalar())?;
@@ -899,7 +899,7 @@ pub fn tensor_checkpoint_vector() -> Result<NativeModel, AssemblyError> {
     b.compile()
 }
 pub fn tensor_checkpoint_routes() -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut body = ModelBuilder::new().region();
     let carry = body.input("carry", Shape::scalar())?;
     let row = body.input("row", Shape::scalar())?;
@@ -932,7 +932,7 @@ fn tensor_control_steps(
     checkpoint: bool,
     mixed: bool,
 ) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::*;
+    use alkat::model::tensor::*;
     let mut body = ModelBuilder::new().region();
     let carry = body.input("carry", Shape::scalar())?;
     let row = body.input("row", Shape::scalar())?;
@@ -999,7 +999,7 @@ pub fn tensor_checkpoint_empty() -> Result<NativeModel, AssemblyError> {
     tensor_empty_policy(true)
 }
 fn tensor_empty_policy(checkpoint: bool) -> Result<NativeModel, AssemblyError> {
-    use alea::model::tensor::{Comparison, Shape, UnaryOp};
+    use alkat::model::tensor::{Comparison, Shape, UnaryOp};
     let branch = |log: bool| -> Result<_, AssemblyError> {
         let mut b = ModelBuilder::new().region();
         let x = b.input("x", Shape::scalar())?;
@@ -1080,8 +1080,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_inverse",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 4,
             )?,
@@ -1090,8 +1090,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_inverse",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 4,
             )?,
@@ -1100,8 +1100,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_mixed",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 5,
             )?,
@@ -1110,8 +1110,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_mixed",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 5,
             )?,
@@ -1120,8 +1120,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_inactive",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 6,
             )?,
@@ -1130,8 +1130,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_inactive",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 6,
             )?,
@@ -1140,8 +1140,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_gemm",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 7,
             )?,
@@ -1150,8 +1150,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_gemm",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 7,
             )?,
@@ -1160,8 +1160,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_branch",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 8,
             )?,
@@ -1170,8 +1170,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_scan",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 9,
             )?,
@@ -1180,8 +1180,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_checkpoint",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 10,
             )?,
@@ -1190,8 +1190,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_branch",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 8,
             )?,
@@ -1200,8 +1200,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_scan",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 9,
             )?,
@@ -1210,8 +1210,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_checkpoint",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 10,
             )?,
@@ -1220,8 +1220,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_empty_inner",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 11,
             )?,
@@ -1230,8 +1230,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_empty_columns",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 12,
             )?,
@@ -1240,8 +1240,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_empty_inner",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 11,
             )?,
@@ -1250,8 +1250,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_empty_columns",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 12,
             )?,
@@ -1263,8 +1263,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_rect",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 0,
             )?,
@@ -1273,8 +1273,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_alias",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 1,
             )?,
@@ -1283,8 +1283,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_empty",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 2,
             )?,
@@ -1293,8 +1293,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_faer_zero",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Faer,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Faer,
                 ),
                 3,
             )?,
@@ -1303,8 +1303,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_rect",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 0,
             )?,
@@ -1313,8 +1313,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_alias",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 1,
             )?,
@@ -1323,8 +1323,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_empty",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 2,
             )?,
@@ -1333,8 +1333,8 @@ pub fn all() -> Result<Vec<(&'static str, NativeModel)>, AssemblyError> {
         (
             "provider_blas_zero",
             provider_matrix(
-                alea::model::tensor::MatrixRequest::standard(
-                    alea::model::tensor::MatrixProvider::Blas,
+                alkat::model::tensor::MatrixRequest::standard(
+                    alkat::model::tensor::MatrixProvider::Blas,
                 ),
                 3,
             )?,

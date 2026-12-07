@@ -3,11 +3,11 @@ set -euo pipefail
 # Execute Enzyme lowering; cargo check alone is not an autodiff gate.
 rustc --version --verbose
 args=(--manifest-path crates/Cargo.toml --release --locked)
-cargo test "${args[@]}" -p alea-autodiff --features std-autodiff --test autodiff --test models --test m14_models --test codegen --test numerical
-cargo test "${args[@]}" -p alea-core --test transforms
+cargo test "${args[@]}" -p alkat-autodiff --features std-autodiff --test autodiff --test models --test m14_models --test codegen --test numerical
+cargo test "${args[@]}" -p alkat-core --test transforms
 # A real downstream build script emits the primal and executes nested Enzyme AD.
 cargo test --manifest-path tools/enzyme-conformance/Cargo.toml --release --locked
-if [[ "${ALEA_ENZYME_MEMCHECK:-0}" == 1 ]]; then
+if [[ "${ALKAT_ENZYME_MEMCHECK:-0}" == 1 ]]; then
   # Enzyme's reverse tape uses libc allocation outside the Rust allocator.
   host=$(rustc -vV | sed -n 's/^host: //p')
   runner="CARGO_TARGET_${host^^}_RUNNER"
@@ -20,5 +20,5 @@ cargo run --manifest-path tools/enzyme-conformance/Cargo.toml --release --featur
 python3 -m unittest discover -s tools/enzyme-conformance/python
 cargo clippy --manifest-path tools/enzyme-conformance/Cargo.toml --release --all-targets --locked -- -D warnings
 cargo clippy --manifest-path tools/enzyme-conformance/Cargo.toml --release --features faer --all-targets --locked -- -D warnings
-cargo clippy "${args[@]}" -p alea-autodiff -p alea-cli --features alea-autodiff/std-autodiff,alea-cli/std-autodiff --all-targets -- -D warnings
-cargo run "${args[@]}" -p alea-cli --features std-autodiff --bin alea-gradient-check -- all
+cargo clippy "${args[@]}" -p alkat-autodiff -p alkat-cli --features alkat-autodiff/std-autodiff,alkat-cli/std-autodiff --all-targets -- -D warnings
+cargo run "${args[@]}" -p alkat-cli --features std-autodiff --bin alkat-gradient-check -- all

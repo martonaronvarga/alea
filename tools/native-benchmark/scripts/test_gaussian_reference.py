@@ -12,7 +12,7 @@ class GaussianReferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
             manifest = dict(files={}, cases=['linear'], reps=1, evaluations=10,
-                            engines=['alea','stan_glm','jax'])
+                            engines=['alkat','stan_glm','jax'])
             (out/'manifest.json').write_text(json.dumps(manifest))
             records = []
             for engine in manifest['engines']:

@@ -76,5 +76,5 @@ AGENTS.md
 /.swival/
 
 # Historical profiling executables remain local.
-/crates/alea-*/examples/
-/crates/alea-cli/src/bin/bench.rs
+/crates/alkat-*/examples/
+/crates/alkat-cli/src/bin/bench.rs

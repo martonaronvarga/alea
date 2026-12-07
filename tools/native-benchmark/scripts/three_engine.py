@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source-sealed native Alea / CmdStan / JAX CPU comparison; retain every outcome.
+"""Source-sealed native Alkat / CmdStan / JAX CPU comparison; retain every outcome.
 
 Prepare/build/test first, then measure serially on one CPU. No production engine
 or statistical policy is changed. Report can be reconstructed from raw journals.
@@ -26,23 +26,23 @@ from bench import (ROOT, REPO, CASES, DEFAULT_CASES, DIMENSIONS, command_output,
 THREADS = dict(OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1',
                RAYON_NUM_THREADS='1', STAN_NUM_THREADS='1', JAX_PLATFORMS='cpu', JAX_ENABLE_X64='true',
                XLA_FLAGS='--xla_cpu_multi_thread_eigen=false --xla_cpu_enable_fast_math=false --xla_force_host_platform_device_count=1')
-KERNELS = ['alea', 'stan_vectorized', 'stan_glm', 'jax']
+KERNELS = ['alkat', 'stan_vectorized', 'stan_glm', 'jax']
 
 # Reviewed associations, NOT claims that every function in a module is timed
 # independently. Unmapped modules stay explicit gaps rather than inheriting a
 # package-wide "covered" label. Internal children inherit only a workflow link.
 CARGO_BENCH_SCOPES = {
-    'alea-math': {'storage':['buffer.rs'], 'quasi_newton':['quasi_newton.rs'],
+    'alkat-math': {'storage':['buffer.rs'], 'quasi_newton':['quasi_newton.rs'],
         'primitives':['numeric.rs','random.rs','metric.rs','matrix.rs','affine.rs','exact.rs','interpolation.rs']},
-    'alea-core': {'transforms':['transform'], 'tensor_tape':['model/tensor'],
+    'alkat-core': {'transforms':['transform'], 'tensor_tape':['model/tensor'],
         'model_pipeline':['model/assembly','target.rs','density.rs','model.rs']},
-    'alea-distributions': {'scalar_scores':['scalar','multivariate','directional.rs','mixture.rs'], 'regression_execution':['modeling/regression'],
+    'alkat-distributions': {'scalar_scores':['scalar','multivariate','directional.rs','mixture.rs'], 'regression_execution':['modeling/regression'],
         'model_semantics':['modeling.rs'], 'wiener7':['wiener']},
-    'alea-mcmc': {'hmc':['hmc','nuts','integrator.rs','hamiltonian','ghmc.rs','mams.rs','walnuts.rs','atlas_sampler.rs','atlas.rs','chees.rs','advanced.rs','canonical.rs'],
+    'alkat-mcmc': {'hmc':['hmc','nuts','integrator.rs','hamiltonian','ghmc.rs','mams.rs','walnuts.rs','atlas_sampler.rs','atlas.rs','chees.rs','advanced.rs','canonical.rs'],
         'rwmh':['rwmh.rs'], 'warmup':['adapt']},
-    'alea-runtime': {'workflow':['session','diagnostics','draws.rs','output.rs','optimize.rs','analysis']},
-    'alea-autodiff': {'derivatives':['codegen.rs','gradient_check.rs']},
-    'alea-ffi': {'cubature':['cubature']},
+    'alkat-runtime': {'workflow':['session','diagnostics','draws.rs','output.rs','optimize.rs','analysis']},
+    'alkat-autodiff': {'derivatives':['codegen.rs','gradient_check.rs']},
+    'alkat-ffi': {'cubature':['cubature']},
 }
 
 
@@ -75,7 +75,7 @@ def cargo_bench_inventory(root):
             name=source.relative_to(package/'src').as_posix()
             matches=[bench for bench,paths in scopes.items() if any(
                 name==p or name==p+'.rs' or name.startswith(p+'/') for p in paths)]
-            contracts=member in {'alea','alea-smc'} or name in {'lib.rs','prelude.rs','error.rs','state_space.rs','distribution.rs'} or name.endswith(('/tests.rs','_tests.rs'))
+            contracts=member in {'alkat','alkat-smc'} or name in {'lib.rs','prelude.rs','error.rs','state_space.rs','distribution.rs'} or name.endswith(('/tests.rs','_tests.rs'))
             modules.append(dict(path=str(source.relative_to(root)),benchmarks=matches,
                 status='declaration-or-test' if contracts else ('workflow-associated' if matches else 'gap')))
         packages.append(dict(package=member,targets=targets,modules=modules))
@@ -300,7 +300,7 @@ def cargo_bench_report(root):
             level=number(interval['confidence_level'],True)
             if level>=1: raise ValueError('invalid Criterion confidence level')
             parts=location.relative_to(cell/'criterion').parts
-            namespace='/'.join(parts[:2]) if len(parts)>=4 and (parts[0]=='alea' or parts[0].startswith('alea-')) else ''
+            namespace='/'.join(parts[:2]) if len(parts)>=4 and (parts[0]=='alkat' or parts[0].startswith('alkat-')) else ''
             case=namespace+'/'+identity['full_id'] if namespace else identity['full_id']
             rows.append(dict(cell=cell.name,features=features,case=case,namespace=namespace,benchmark_id=identity['full_id'],
                 nanoseconds_per_iteration=point,median_interval=[lower,upper],confidence_level=level,
@@ -370,18 +370,18 @@ def profile_run(args):
             if case not in variant.get('cases',plan['cases']): continue
             label=f"{case}-{variant['name']}"
             env={**os.environ,**THREADS,**variant.get('env',{})}
-            for key in ['ALEA_BENCH_PROBES','ALEA_BENCH_STATES','ALEA_BENCH_KERNEL','ALEA_BENCH_STAN_CSVS']:env.pop(key,None)
-            env['ALEA_BENCH_EVALUATIONS']=str(args.evaluations)
+            for key in ['ALKAT_BENCH_PROBES','ALKAT_BENCH_STATES','ALKAT_BENCH_KERNEL','ALKAT_BENCH_STAN_CSVS']:env.pop(key,None)
+            env['ALKAT_BENCH_EVALUATIONS']=str(args.evaluations)
             if bank:=plan.get('state_banks',{}).get(case):
-                validate_state_bank(bank,DIMENSIONS[case]);env['ALEA_BENCH_STATES']=bank
+                validate_state_bank(bank,DIMENSIONS[case]);env['ALKAT_BENCH_STATES']=bank
             command=[variant['binary'],CASES[case],str(ROOT/'data'/f'{case}.txt')]
             if variant.get('kind')=='stan_math' or variant['name']=='stan':
                 command += [str(args.evaluations),variant.get('implementation','vectorized')]
             # Keep controlled settings on the target side of an optional sudo
             # perf prefix; sudo otherwise drops the evaluation-mode variable.
             controlled={**THREADS,**variant.get('env',{}),
-                        'ALEA_BENCH_EVALUATIONS':str(args.evaluations)}
-            if 'ALEA_BENCH_STATES' in env: controlled['ALEA_BENCH_STATES']=env['ALEA_BENCH_STATES']
+                        'ALKAT_BENCH_EVALUATIONS':str(args.evaluations)}
+            if 'ALKAT_BENCH_STATES' in env: controlled['ALKAT_BENCH_STATES']=env['ALKAT_BENCH_STATES']
             command=['taskset','-c',str(cpus[0]),'env',*[f'{k}={v}' for k,v in controlled.items()],*command]
             stat=child([*perf,'stat','-x',';','-o',output/f'{label}.stat','-e','cycles:u,instructions:u,branches:u,branch-misses:u','--',*command],output/f'{label}-counters',env)
             record=child([*perf,'record','-q','-m','256','-e','cycles:u','-F','997','--call-graph','dwarf,8192','-o',output/f'{label}.data','--',*command],output/f'{label}-samples',env)
@@ -409,7 +409,7 @@ def slurm_submit(args):
         + 'exec srun --ntasks=1 --cpu-bind=cores ' + shlex.join(list(map(str, command))) + '\n')
     submit = ['sbatch', '--parsable', '--partition='+args.partition, '--nodes=1',
               '--ntasks=1', '--cpus-per-task='+str(args.cpus), '--time='+args.walltime,
-              '--job-name=alea-benchmark', '--chdir='+str(ROOT),
+              '--job-name=alkat-benchmark', '--chdir='+str(ROOT),
               '--output='+str(out/'slurm-%j.log')]
     if not args.shared_node: submit.append('--exclusive')
     excluded=getattr(args,'exclude_nodes',None)
@@ -454,13 +454,13 @@ def matrix_plan(args):
             prefix = builds.resolve().parent.name+'-'+original['name']
             for execution in ['auto', 'scalar']:
                 variant = dict(original, name=prefix+'-native-'+execution,
-                    env={'ALEA_BENCH_BACKEND':'native', 'ALEA_BENCH_REGRESSION':execution},
+                    env={'ALKAT_BENCH_BACKEND':'native', 'ALKAT_BENCH_REGRESSION':execution},
                     execution=dict(ad='native', regression=execution,
                         note='Cargo features describe availability, not kernel selection'))
                 variants.append(variant)
             if 'enzyme' in original['features']:
                 variants.append(dict(original, name=prefix+'-source', cases=['covariance'],
-                    env={'ALEA_BENCH_BACKEND':'enzyme'},
+                    env={'ALKAT_BENCH_BACKEND':'enzyme'},
                     execution=dict(ad='source-enzyme', binding='frozen covariance fixture')))
     for name, implementation in [('stan','vectorized'), ('stan_glm','glm')]:
         variants.append(dict(name=name, binary=str(args.stan_evaluate.resolve()),
@@ -561,8 +561,8 @@ def suite_run(args):
                         label=name+'-'+provider+f'-{threads}cpu'
                         execute([sys.executable,ROOT/'scripts/kernel_compare.py',
                             '--before',kernels,'--after',kernels,'--suite','matrix-providers',
-                            '--before-env','ALEA_MATRIX_KERNEL=compensated',
-                            '--after-env','ALEA_MATRIX_KERNEL='+provider,
+                            '--before-env','ALKAT_MATRIX_KERNEL=compensated',
+                            '--after-env','ALKAT_MATRIX_KERNEL='+provider,
                             '--cpu',str(cpu),'--threads',str(threads),'--reps',str(args.reps),
                             '--build-metadata',Path(variant['build_receipt']).parent/'variants.json',
                             '--output',out/label],label)
@@ -578,11 +578,11 @@ def suite_run(args):
             for workers in sorted({1,min(4,len(os.sched_getaffinity(0)))}):
                 label=name+f'-{workers}cpu-sampling'
                 command=['env',*[k+'='+v for k,v in variant['env'].items()],sys.executable,
-                    ROOT/'scripts/bench.py','--cmdstan',args.cmdstan,'--alea',variant['binary'],
+                    ROOT/'scripts/bench.py','--cmdstan',args.cmdstan,'--alkat',variant['binary'],
                     '--stan-directory',reference.parent,'--results',out/label,
                     '--cases',*cases,'--reps',str(args.reps),'--chains','4',
                     '--chain-workers',str(workers),*(['--cpu',str(cpu)] if workers==1 else []),
-                    '--minimum-ess-per-chain','100','--both-coordinate-spaces','--alea-csv','--timed']
+                    '--minimum-ess-per-chain','100','--both-coordinate-spaces','--alkat-csv','--timed']
                 execute(command,label)
     save(out/'progress.json',steps)
     suite_report(out)
@@ -609,7 +609,7 @@ def suite_report(out):
                        for row in rebuild(directory,'kernel'))
     save(out/'summary.json',dict(evaluation=evaluation,sampling=sampling,kernels=kernels,
          policy='evaluation and qualified inference ranked separately; no universal winner; partial runs retained'))
-    lines=['# Alea configuration comparison','',
+    lines=['# Alkat configuration comparison','',
            'Evaluation: full posterior value + gradient, not ESS/sec. Only complete admitted repetitions enter this ranking.','',
            '| Model | Configuration | Median µs/evaluation | Median paired Stan/config |',
            '|---|---|---:|---:|']
@@ -715,13 +715,13 @@ def matrix_build(args):
             builds.append(dict(variant=label,stage='build',**row))
         binary=out/label
         if row['returncode']==0:
-            shutil.copy2(ROOT/'target/release/alea-stan-bench',binary)
+            shutil.copy2(ROOT/'target/release/alkat-stan-bench',binary)
             shutil.copy2(ROOT/'target/release/kernel_audit',out/(label+'-kernels'))
         variants.append(dict(name=label,binary=str(binary),features=features,compiler=compiler,
             source_sha256=sha(out/'source.json'),
             build_receipt=str(out/'qualification.json'),
             flags={k:cell_env.get(k) for k in ['RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','PKG_CONFIG_PATH','LD_LIBRARY_PATH']},
-            env={'ALEA_BENCH_BACKEND':'enzyme'} if 'enzyme' in features else {},build_returncode=row['returncode']))
+            env={'ALKAT_BENCH_BACKEND':'enzyme'} if 'enzyme' in features else {},build_returncode=row['returncode']))
         save(out/'builds.json',builds);save(out/'variants.json',variants)
         print(label,row['returncode'],flush=True)
     if inputs()!=source:
@@ -931,18 +931,18 @@ def matrix_run(plan_path, output):
     def invoke(variant,case,folder,count,points=None):
         binary=Path(variant['binary']);model=CASES[case];data=ROOT/'data'/f'{case}.txt'
         local={**env,**variant.get('env',{})}
-        for key in ['ALEA_BENCH_STATES','ALEA_BENCH_PROBES','ALEA_BENCH_KERNEL','ALEA_BENCH_STAN_CSVS']:
+        for key in ['ALKAT_BENCH_STATES','ALKAT_BENCH_PROBES','ALKAT_BENCH_KERNEL','ALKAT_BENCH_STAN_CSVS']:
             local.pop(key,None)
         if points is None and case in plan.get('state_banks',{}):
-            local['ALEA_BENCH_STATES']=plan['state_banks'][case]
+            local['ALKAT_BENCH_STATES']=plan['state_banks'][case]
         if variant.get('kind')=='stan_math' or variant['name']=='stan':
             command=[binary,model,data,count,variant.get('implementation','vectorized'),*(points or [])]
         else:
             command=[binary,model,data]
-            local['ALEA_BENCH_EVALUATIONS']=str(count)
+            local['ALKAT_BENCH_EVALUATIONS']=str(count)
             if points is not None:
                 probe=folder.parent/(folder.name+'-points.json');save(probe,points)
-                local['ALEA_BENCH_PROBES']=str(probe)
+                local['ALKAT_BENCH_PROBES']=str(probe)
         row=child(command,folder,local)
         try: row['metrics']=read_metrics('{"payload":'+(folder/'stdout.txt').read_text()+'}')['payload']
         except (ValueError,OSError): row['metrics']=None
@@ -1054,10 +1054,10 @@ def rederive(out, row):
     """Use raw child outputs, not cached success/qualification/metric fields."""
     row=dict(row); folder=out/row['folder']
     try:
-        if row['engine'] in ('alea','jax') or row['phase']=='evaluate':
+        if row['engine'] in ('alkat','jax') or row['phase']=='evaluate':
             metrics=read_metrics((folder/'stdout.txt').read_text().splitlines()[-1])
         else: metrics=parse_stan([Path(p) for p in row['stan_paths']])
-        if row['phase']=='sampling' and row['engine']!='alea':
+        if row['phase']=='sampling' and row['engine']!='alkat':
             metrics.update(read_metrics((folder/'diagnostics/stdout.txt').read_text()))
         row['metrics']=metrics
         row['success']=(row['returncode']==0 and (row['phase']=='evaluate' or metrics.get('completed')==4000 and not metrics.get('failures')))
@@ -1066,16 +1066,16 @@ def rederive(out, row):
                 raise ValueError('invalid evaluation work/time')
         if row['success'] and row['phase']=='sampling':
             dimension=DIMENSIONS[row['case']]
-            if row['engine']=='alea':
+            if row['engine']=='alkat':
                 with (folder/'draws.csv').open() as stream: draws=list(csv.DictReader(stream))
                 if len(draws)!=4000 or {int(r['chain']) for r in draws}!=set(range(4)):
-                    raise ValueError('incomplete retained Alea CSV')
+                    raise ValueError('incomplete retained Alkat CSV')
                 for chain in range(4):
                     indices=[int(r['draw']) for r in draws if int(r['chain'])==chain]
                     if len(indices)!=1000 or indices!=list(range(indices[0],indices[0]+1000)):
-                        raise ValueError('nonconsecutive retained Alea draws')
+                        raise ValueError('nonconsecutive retained Alkat draws')
                 if any(not math.isfinite(float(r[f'q{j}'])) for r in draws for j in range(dimension)):
-                    raise ValueError('nonfinite retained Alea coordinate')
+                    raise ValueError('nonfinite retained Alkat coordinate')
             elif row['engine']=='jax':
                 if len(metrics['csv_paths'])!=4: raise ValueError('incomplete JAX chain plan')
                 for path in metrics['csv_paths']:
@@ -1089,7 +1089,7 @@ def rederive(out, row):
 
 
 def engines(case):
-    return ['alea', 'stan', 'stan_glm', 'jax'] if CASES[case] in ('linear', 'logistic') else ['alea', 'stan', 'jax']
+    return ['alkat', 'stan', 'stan_glm', 'jax'] if CASES[case] in ('linear', 'logistic') else ['alkat', 'stan', 'jax']
 
 
 def compiled_inputs(files):
@@ -1159,7 +1159,7 @@ def prepare(args):
             source=str(reuse),reason='only benchmark Python driver changed; compiled inputs and binary hashes identical'))
     else:
         build(['cargo','build','--release','--locked','--manifest-path',ROOT/'Cargo.toml','--bins'], 'rust-build')
-        shutil.copy2(ROOT/'target/release/alea-stan-bench', out/'bin/alea')
+        shutil.copy2(ROOT/'target/release/alkat-stan-bench', out/'bin/alkat')
     math_root = args.cmdstan/'stan/lib/stan_math'; lib = math_root/'lib'
     flags = stan_math_flags(args.cmdstan)
     if reuse is None:
@@ -1199,7 +1199,7 @@ def prepare(args):
                     files={str(p.relative_to(out)):sha(p) for p in files},
                     flake_lock_sha256=sha(REPO/'flake.lock'),
                     policy='10000 changing-state full-posterior calls, all scores consumed; four-chain native NUTS; no matched-adaptation claim; JAX compile/import costs separate; fresh process includes output asymmetry',
-                    seeds='data20261029; Alea[17;32]/streams0..3; Stan seed17/ids1..4; BlackJAX keys17..20',
+                    seeds='data20261029; Alkat[17;32]/streams0..3; Stan seed17/ids1..4; BlackJAX keys17..20',
                     quality='finite all-coordinate Rhat<=1.01, bulk/tailESS>=100, zero retained divergences; pair mean agreement<=6 combined MCSE; repeats reuse seeds and are timing repeats only')
     save(out/'manifest.json',manifest)
     print(out,flush=True)
@@ -1217,17 +1217,17 @@ def execute(out, manifest, phase, case, engine, rep, parent, env, count=None):
     local=dict(env); command=[]
     if phase=='evaluate':
         count=count or manifest['evaluations']
-        if engine=='alea':
-            local['ALEA_BENCH_EVALUATIONS']=str(count)
-            command=[out/'bin/alea',model,out/'data'/f'{case}.txt']
+        if engine=='alkat':
+            local['ALKAT_BENCH_EVALUATIONS']=str(count)
+            command=[out/'bin/alkat',model,out/'data'/f'{case}.txt']
         elif engine.startswith('stan_'):
             command=[out/'bin/stan-evaluate',model,out/'data'/f'{case}.txt',count,engine.split('_')[1]]
         else:
             command=[manifest['python'],out/'scripts/jax_worker.py',model,out/'data'/f'{case}.json','evaluate',
                      '--evaluations',count,'--output',folder/'jax']
-    elif engine=='alea':
-        local.update(ALEA_BENCH_CHAINS='4',ALEA_BENCH_CSV=str(folder/'draws.csv'))
-        command=[out/'bin/alea',model,out/'data'/f'{case}.txt']
+    elif engine=='alkat':
+        local.update(ALKAT_BENCH_CHAINS='4',ALKAT_BENCH_CSV=str(folder/'draws.csv'))
+        command=[out/'bin/alkat',model,out/'data'/f'{case}.txt']
     elif engine=='jax':
         command=[manifest['python'],out/'scripts/jax_worker.py',model,out/'data'/f'{case}.json','sampling','--output',folder/'jax']
     if command:
@@ -1248,13 +1248,13 @@ def execute(out, manifest, phase, case, engine, rep, parent, env, count=None):
         record['stan_paths']=list(map(str,paths))
     record.update(phase=phase,case=case,engine=engine,rep=rep,folder=str(folder.relative_to(out)))
     try:
-        if engine in ('alea','jax') or phase=='evaluate':
+        if engine in ('alkat','jax') or phase=='evaluate':
             metrics=read_metrics((folder/'stdout.txt').read_text().splitlines()[-1])
         else: metrics=parse_stan([Path(p) for p in record['stan_paths']])
-        if phase=='sampling' and engine!='alea' and record['returncode']==0:
+        if phase=='sampling' and engine!='alkat' and record['returncode']==0:
             paths=metrics['csv_paths'] if engine=='jax' else record['stan_paths']
-            diagnostic=child([out/'bin/alea',model,out/'data'/f'{case}.txt'],folder/'diagnostics',
-                             {**local,'ALEA_BENCH_STAN_CSVS':':'.join(paths)})
+            diagnostic=child([out/'bin/alkat',model,out/'data'/f'{case}.txt'],folder/'diagnostics',
+                             {**local,'ALKAT_BENCH_STAN_CSVS':':'.join(paths)})
             if diagnostic['returncode']: raise ValueError('diagnostic reader failed')
             metrics.update(read_metrics((folder/'diagnostics/stdout.txt').read_text()))
         record['metrics']=metrics
@@ -1270,7 +1270,7 @@ def preflight(out,manifest,env):
     checks=[]
     selected=[case for case in manifest['cases'] if case!='funnel']
     if selected:
-        checked=child([sys.executable,out/'scripts/check_stan.py','--alea',out/'bin/alea',
+        checked=child([sys.executable,out/'scripts/check_stan.py','--alkat',out/'bin/alkat',
                        '--output',out/'cmdstan-check','--cases',*selected],parent/'cmdstan-probes',env)
         if checked['returncode']: raise ValueError('CmdStan shared-coordinate check failed')
         for row in json.loads((out/'cmdstan-check/checks.json').read_text()):
@@ -1283,7 +1283,7 @@ def preflight(out,manifest,env):
             if not row['success']: raise ValueError(f'preflight worker failed: {case}/{engine}')
             values[engine]=row['metrics']
         for engine in KERNELS[1:]:
-            ok=kernel_compatible(values['alea'],values[engine]);checks.append(dict(case=case,engine=engine,passed=ok))
+            ok=kernel_compatible(values['alkat'],values[engine]);checks.append(dict(case=case,engine=engine,passed=ok))
     # Additional off-loop/free-coordinate/extreme probes. CmdStan's full target
     # is checked by check_stan.py separately, including positive chart Jacobians.
     for case in manifest['cases']:
@@ -1292,11 +1292,11 @@ def preflight(out,manifest,env):
         points=[[0.]*dimension,[.3]*dimension,[-1.5]*dimension]
         points+= [[1000.]*dimension,[-1000.]*dimension] if model=='logistic' else [[.2]*(dimension-1)+[-20.]]
         path=parent/f'{case}-points.json';save(path,points)
-        a=child([out/'bin/alea',model,out/'data'/f'{case}.txt'],parent/f'{case}-alea-probes',{**env,'ALEA_BENCH_PROBES':str(path)})
+        a=child([out/'bin/alkat',model,out/'data'/f'{case}.txt'],parent/f'{case}-alkat-probes',{**env,'ALKAT_BENCH_PROBES':str(path)})
         j=child([manifest['python'],out/'scripts/jax_worker.py',model,out/'data'/f'{case}.json','probes','--points',path,
                  '--output',parent/f'{case}-jax-probes'/'jax'],parent/f'{case}-jax-probes',env)
         if a['returncode'] or j['returncode']: raise ValueError('probe process failed')
-        actual=json.loads((parent/f'{case}-alea-probes/stdout.txt').read_text())
+        actual=json.loads((parent/f'{case}-alkat-probes/stdout.txt').read_text())
         reference=read_metrics((parent/f'{case}-jax-probes/stdout.txt').read_text())['probes']
         for i,(a,b) in enumerate(zip(actual,reference,strict=True)):
             ok=(close(a['logp']-actual[0]['logp'],b['logp']-reference[0]['logp'],2e-10)
@@ -1336,7 +1336,7 @@ def report(out):
                 if phase=='evaluate':
                     qualified=[]
                     for r in valid:
-                        reference=next((a for a in rows if (a['phase'],a['case'],a['engine'],a['rep'])==('evaluate',case,'alea',r['rep']) and a['success']),None)
+                        reference=next((a for a in rows if (a['phase'],a['case'],a['engine'],a['rep'])==('evaluate',case,'alkat',r['rep']) and a['success']),None)
                         if reference and kernel_compatible(reference['metrics'],r['metrics']): qualified.append(r)
                     item.update(qualified=len(qualified),ns_per_evaluation=describe([r['metrics']['evaluation_seconds']*1e9/r['metrics']['evaluations'] for r in qualified]))
                 else:
@@ -1348,19 +1348,19 @@ def report(out):
                 summary.append(item)
     pairs=[]
     for case in manifest['cases']:
-        for engine in [e for e in engines(case) if e!='alea']:
+        for engine in [e for e in engines(case) if e!='alkat']:
             eligible=[]; reasons=[]
             for rep in range(manifest['reps']):
                 both={r['engine']:r for r in rows if (r['phase'],r['case'],r['rep'])==('sampling',case,rep)}
-                if not all(e in both and statistical_qualification(both[e],dict(chains=4))[0] for e in ('alea',engine)):
+                if not all(e in both and statistical_qualification(both[e],dict(chains=4))[0] for e in ('alkat',engine)):
                     reasons.append('incomplete or diagnostic-ineligible pair');continue
-                a,b=both['alea'],both[engine]
+                a,b=both['alkat'],both[engine]
                 good=functional_agreement(a['metrics']['diagnostics'],b['metrics']['diagnostics'])
                 if not good: reasons.append('mean agreement exceeds six combined MCSE');continue
                 ess=lambda r:min(d['bulk_ess'] for d in r['metrics']['diagnostics'])/r['wall_seconds']
                 eligible.append((a['wall_seconds']/b['wall_seconds'],ess(a)/ess(b)))
             pairs.append(dict(case=case,reference=engine,qualified=len(eligible),withheld_reasons=reasons,
-                              alea_over_reference_process=describe([x for x,y in eligible]),alea_over_reference_ess_per_process_second=describe([y for x,y in eligible])))
+                              alkat_over_reference_process=describe([x for x,y in eligible]),alkat_over_reference_ess_per_process_second=describe([y for x,y in eligible])))
     return dict(schema_version=1,scope='one-host CPU/f64; full posterior kernel versus full fresh-process workflows; no equivalent adaptation claim',summary=summary,pairs=pairs)
 
 

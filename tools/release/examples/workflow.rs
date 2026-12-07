@@ -1,13 +1,13 @@
 //! Independent consumer: native models, diagnostics, bounded output and restart.
-use alea::{
+use alkat::{
     model::{
         ModelError,
         assembly::{AssemblyError, NativeModel, ModelBuilder},
     },
     target::{EvaluationError, LogDensityGradient},
 };
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::{
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::{
     ensemble::Execution,
     session::{
         Checkpoint, Diagnostics, SamplerConfig, SessionBuilder, Status, Warmup,
@@ -208,7 +208,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .run(
             |_| factory(),
             Execution::Sequential,
-            &Observer(|draw: &alea::session::OwnedDraw| {
+            &Observer(|draw: &alkat::session::OwnedDraw| {
                 if draw.index == 63 {
                     cancel.cancel();
                 }
@@ -224,7 +224,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .write_new(&path, 65536)?;
     let saved = Checkpoint::read(&path, 65536)?;
     let session = spec(256, 1).restart(vec![saved]).collect(false).build()?;
-    let path = output.join("continuation.alea");
+    let path = output.join("continuation.alkat");
     let sink = DurableSink::create_new(&path, session.provenance(), 1_000_000)?;
     let rest = session.run(|_| factory(), Execution::Sequential, &sink)?;
     assert!(
@@ -247,8 +247,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // covariance warmup and 512 draws, four rank bins, chi-square limit 16.27.
     // One-chain diagnostics do not authorize a convergence claim.
     let mut data_rng =
-        alea::ensemble::chain_rng([91; 32], alea::output::ChainId(0));
-    let mut normal = alea::math::random::NormalGenerator::default();
+        alkat::ensemble::chain_rng([91; 32], alkat::output::ChainId(0));
+    let mut normal = alkat::math::random::NormalGenerator::default();
     let mut ranks = Vec::new();
     let mut bins = [[0_usize; 4]; 2];
     for dataset in 0..32 {

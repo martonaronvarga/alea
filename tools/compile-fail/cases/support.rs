@@ -1,4 +1,4 @@
-use alea::target::{DimensionError, LogDensityGradient};
+use alkat::target::{DimensionError, LogDensityGradient};
 
 pub(crate) struct StandardNormalTarget {
     dimension: usize,
@@ -10,7 +10,7 @@ impl StandardNormalTarget {
     }
 }
 
-impl alea::target::TargetSpace for StandardNormalTarget {
+impl alkat::target::TargetSpace for StandardNormalTarget {
     type Error = DimensionError;
     fn dimension(&self) -> usize {
         self.dimension

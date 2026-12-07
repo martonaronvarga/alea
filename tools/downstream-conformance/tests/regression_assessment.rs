@@ -1,4 +1,4 @@
-use alea::distributions::modeling::regression::{
+use alkat::distributions::modeling::regression::{
     RegressionData,
     diagnostics::{ConeSearchOptions, DirectionAssessment, MleExistence, RecessionKind},
 };
@@ -58,7 +58,7 @@ fn full_cone_search_is_public_and_distinguishes_existence_from_identification() 
 #[cfg(feature = "faer")]
 #[test]
 fn gaussian_assessment_is_available_from_the_facade_with_explicit_policies() {
-    use alea::distributions::modeling::regression::diagnostics::GaussianIssue;
+    use alkat::distributions::modeling::regression::diagnostics::GaussianIssue;
     let data = RegressionData::new(2, vec![1., -1., 1., 0., 1., 1.], vec![0., 2., 2.]).unwrap();
     let a = data.gaussian_assessment(1e-12, 1e-12).unwrap();
     assert!(a.issues.is_empty());
@@ -75,7 +75,7 @@ fn gaussian_assessment_is_available_from_the_facade_with_explicit_policies() {
 #[cfg(feature = "faer")]
 #[test]
 fn thin_svd_matches_independent_numpy_lstsq_when_external_checks_are_enabled() {
-    if std::env::var("ALEA_ANALYSIS_EXTERNAL").as_deref() != Ok("1") {
+    if std::env::var("ALKAT_ANALYSIS_EXTERNAL").as_deref() != Ok("1") {
         return;
     }
     use std::{
@@ -88,7 +88,7 @@ fn thin_svd_matches_independent_numpy_lstsq_when_external_checks_are_enabled() {
         (2, 2, vec![1., 0., 0., 1e-12], vec![1., 1e-12], 1e-10),
     ];
     for (rows, columns, x, y, tolerance) in cases {
-        let fit = alea::math::least_squares::solve(rows, columns, &x, &y, tolerance).unwrap();
+        let fit = alkat::math::least_squares::solve(rows, columns, &x, &y, tolerance).unwrap();
         let payload = format!(
             "{{\"rows\":{rows},\"columns\":{columns},\"x\":{x:?},\"y\":{y:?},\"tolerance\":{tolerance},\"coefficients\":{:?},\"singular\":{:?},\"scale\":{},\"rank\":{},\"residual\":{}}}",
             fit.coefficients,
@@ -107,7 +107,7 @@ assert v['rank']==rank
 np.testing.assert_allclose(v['residual'],np.linalg.norm(y-x@beta),rtol=1e-10,atol=1e-12)
 "#;
         let mut child =
-            Command::new(std::env::var("ALEA_PYTHON").unwrap_or_else(|_| "python3".into()))
+            Command::new(std::env::var("ALKAT_PYTHON").unwrap_or_else(|_| "python3".into()))
                 .args(["-c", script])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -131,7 +131,7 @@ np.testing.assert_allclose(v['residual'],np.linalg.norm(y-x@beta),rtol=1e-10,ato
 
 #[test]
 fn small_numerical_scores_do_not_overrule_existence_witnesses() {
-    use alea::{
+    use alkat::{
         distributions::modeling::regression::{bernoulli_logit_regression, poisson_log_regression},
         model::assembly::ModelBuilder,
         optimize::{

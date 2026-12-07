@@ -1,7 +1,7 @@
 # Wiener modeling benchmark
 
 This executable fits complete two-condition reaction-time models through the
-public `alea` API. It measures native model construction, dense covariance
+public `alkat` API. It measures native model construction, dense covariance
 warmup, four-chain NUTS, draw export and posterior diagnostics. It accepts local
 data rather than downloading or distributing an empirical dataset.
 
@@ -9,7 +9,7 @@ data rather than downloading or distributing an empirical dataset.
 nix develop .#stable --command cargo build --release \
   --manifest-path tools/wiener-modeling/Cargo.toml --locked
 # Generate a reproducible recovery dataset, or supply empirical observations.
-tools/wiener-modeling/target/release/alea-wiener-modeling-benchmark \
+tools/wiener-modeling/target/release/alkat-wiener-modeling-benchmark \
   generate /tmp/wiener.csv 7
 ```
 
@@ -40,7 +40,7 @@ A configuration contains:
 Save it as `/tmp/wiener.json`, then run:
 
 ```sh
-tools/wiener-modeling/target/release/alea-wiener-modeling-benchmark \
+tools/wiener-modeling/target/release/alkat-wiener-modeling-benchmark \
   fit /tmp/wiener.json /tmp/wiener-fit
 ```
 
@@ -84,7 +84,7 @@ order is visible in `draws.csv`. These modes support independent target checks,
 precision sensitivity and posterior predictive model assessment.
 
 For reproducible before/after measurements, compile the same executable source
-against both pinned Alea revisions, pin dependency versions and CPU affinity,
+against both pinned Alkat revisions, pin dependency versions and CPU affinity,
 alternate execution order, retain all outcomes, and compare posterior accuracy
 before interpreting ESS per second. Keep raw datasets, run artifacts and research
 reports outside Git and release packages.

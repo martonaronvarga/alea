@@ -1,24 +1,24 @@
 //! Run with cargo run --manifest-path tools/downstream-conformance/Cargo.toml --example modeling.
-use alea::diagnostics::modern;
-use alea::distributions::{
+use alkat::diagnostics::modern;
+use alkat::distributions::{
     modeling::ddm_upper_probability,
     scalar::{Bernoulli, Normal},
     wiener::{Boundary, WienerObservation},
 };
-use alea::math::buffer::OwnedBuffer;
-use alea::sampling::{
+use alkat::math::buffer::OwnedBuffer;
+use alkat::sampling::{
     HmcOptions, Nuts,
     adapt::{HmcWarmup, WarmupOptions},
     config::TreeDepth,
 };
-use alea::{
+use alkat::{
     distribution::Sample,
     model::{
         assembly::NativeModel,
         prediction::{NamedOutput, posterior_predict},
     },
 };
-use alea_downstream_conformance::modeling::{Observation, hierarchy, regression};
+use alkat_downstream_conformance::modeling::{Observation, hierarchy, regression};
 use rand::{SeedableRng, rngs::SmallRng};
 fn run(name: &str, make: impl Fn() -> NativeModel) -> Result<(), Box<dyn std::error::Error>> {
     let model = make();

@@ -45,10 +45,10 @@ jobs:
           persist-credentials: false
       - name: Install declared compiler
         env:
-          ALEA_TOOLCHAIN: ${{ matrix.toolchain }}
+          ALKAT_TOOLCHAIN: ${{ matrix.toolchain }}
         run: |
-          rustup toolchain install "$ALEA_TOOLCHAIN" --profile minimal
-          rustup default "$ALEA_TOOLCHAIN"
+          rustup toolchain install "$ALKAT_TOOLCHAIN" --profile minimal
+          rustup default "$ALKAT_TOOLCHAIN"
           rustc -vV
       - name: Reference contracts and docs
         run: |
@@ -60,14 +60,14 @@ jobs:
       - name: Independent fresh project
         run: python tools/ci/run.py --log "$RUNNER_TEMP/fresh.log" -- python tools/release/fresh.py .
       - name: Independent native-model and recovery workflow
-        run: python tools/ci/run.py --log "$RUNNER_TEMP/workflow.log" -- python tools/release/fresh.py . --workflow --output "$RUNNER_TEMP/alea-workflow"
+        run: python tools/ci/run.py --log "$RUNNER_TEMP/workflow.log" -- python tools/release/fresh.py . --workflow --output "$RUNNER_TEMP/alkat-workflow"
       - name: Retain downstream observations
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: workflow-${{ matrix.runner }}-${{ matrix.toolchain }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/alea-workflow
+            ${{ runner.temp }}/alkat-workflow
           if-no-files-found: warn
   artifacts:
     runs-on: ubuntu-24.04
@@ -88,48 +88,48 @@ jobs:
             python3 tools/ci/public_api.py --validate
             python3 tools/ci/api_compatibility.py
             mkdir -p target/release-preparation
-            python3 tools/release/source.py target/release-preparation/alea-source.tar.gz
-            python3 tools/release/source.py target/release-preparation/alea-source-again.tar.gz
-            cmp target/release-preparation/alea-source.tar.gz target/release-preparation/alea-source-again.tar.gz
-            python3 tools/release/verify.py target/release-preparation/alea-source.tar.gz
-            tar -xzf target/release-preparation/alea-source.tar.gz -C target/release-preparation
-            python3 target/release-preparation/alea/tools/release/source.py target/release-preparation/reproduced.tar.gz
-            cmp target/release-preparation/alea-source.tar.gz target/release-preparation/reproduced.tar.gz
-            python3 target/release-preparation/alea/tools/release/links.py target/release-preparation/alea
-            python3 -m unittest discover -s target/release-preparation/alea/tools/native-benchmark/scripts -p "test_*.py"
-            cargo test --manifest-path target/release-preparation/alea/tools/native-benchmark/Cargo.toml --locked
-            cargo test --manifest-path target/release-preparation/alea/tools/wiener-validation/Cargo.toml --locked
-            cargo test --manifest-path target/release-preparation/alea/tools/wiener-modeling/Cargo.toml --locked
-            python3 -m unittest discover -s target/release-preparation/alea/tools/wiener-validation -p "test_*.py"
+            python3 tools/release/source.py target/release-preparation/alkat-source.tar.gz
+            python3 tools/release/source.py target/release-preparation/alkat-source-again.tar.gz
+            cmp target/release-preparation/alkat-source.tar.gz target/release-preparation/alkat-source-again.tar.gz
+            python3 tools/release/verify.py target/release-preparation/alkat-source.tar.gz
+            tar -xzf target/release-preparation/alkat-source.tar.gz -C target/release-preparation
+            python3 target/release-preparation/alkat/tools/release/source.py target/release-preparation/reproduced.tar.gz
+            cmp target/release-preparation/alkat-source.tar.gz target/release-preparation/reproduced.tar.gz
+            python3 target/release-preparation/alkat/tools/release/links.py target/release-preparation/alkat
+            python3 -m unittest discover -s target/release-preparation/alkat/tools/native-benchmark/scripts -p "test_*.py"
+            cargo test --manifest-path target/release-preparation/alkat/tools/native-benchmark/Cargo.toml --locked
+            cargo test --manifest-path target/release-preparation/alkat/tools/wiener-validation/Cargo.toml --locked
+            cargo test --manifest-path target/release-preparation/alkat/tools/wiener-modeling/Cargo.toml --locked
+            python3 -m unittest discover -s target/release-preparation/alkat/tools/wiener-validation -p "test_*.py"
             cargo fetch --manifest-path crates/Cargo.toml --locked
-            python3 tools/release/fresh.py target/release-preparation/alea
+            python3 tools/release/fresh.py target/release-preparation/alkat
             python3 tools/release/packages.py target/release-preparation/packages
           '
       - name: Candidate semantic compatibility (no self-baseline)
         if: ${{ inputs.candidate || startsWith(github.ref, 'refs/tags/') }}
         env:
-          ALEA_BASELINE_REF: ${{ inputs.baseline_ref || vars.ALEA_RELEASE_BASELINE_REF || (github.ref == 'refs/tags/v0.1.1' && 'v0.1.0') }}
-          ALEA_INITIAL_RELEASE: ${{ inputs.initial_release || github.ref == 'refs/tags/v0.1.0' }}
+          ALKAT_BASELINE_REF: ${{ inputs.baseline_ref || vars.ALKAT_RELEASE_BASELINE_REF }}
+          ALKAT_INITIAL_RELEASE: ${{ inputs.initial_release || github.ref == 'refs/tags/v0.1.1' }}
         run: |
           set -euo pipefail
-          if [[ "$ALEA_INITIAL_RELEASE" == true && -z "$ALEA_BASELINE_REF" ]]; then
-            ALEA_BASELINE_REF=$(python3 -c 'import json; print(json.load(open("tools/ci/api-review.json"))["base_revision"])')
+          if [[ "$ALKAT_INITIAL_RELEASE" == true && -z "$ALKAT_BASELINE_REF" ]]; then
+            ALKAT_BASELINE_REF=$(python3 -c 'import json; print(json.load(open("tools/ci/api-review.json"))["base_revision"])')
           fi
-          test -n "$ALEA_BASELINE_REF"
-          baseline=$(git rev-parse --verify --end-of-options "$ALEA_BASELINE_REF^{commit}")
+          test -n "$ALKAT_BASELINE_REF"
+          baseline=$(git rev-parse --verify --end-of-options "$ALKAT_BASELINE_REF^{commit}")
           test "$baseline" != "$(git rev-parse HEAD)"
-          git worktree add --detach "$RUNNER_TEMP/alea-baseline" "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/alkat-baseline" "$baseline"
           nix develop .#release --command python3 tools/release/metadata.py --candidate
           semver_args=()
-          if [[ "$ALEA_INITIAL_RELEASE" == true ]]; then semver_args+=(--initial); fi
-          nix develop .#release --command bash tools/release/semver.sh "${semver_args[@]}" "$RUNNER_TEMP/alea-baseline"
+          if [[ "$ALKAT_INITIAL_RELEASE" == true ]]; then semver_args+=(--initial); fi
+          nix develop .#release --command bash tools/release/semver.sh "${semver_args[@]}" "$RUNNER_TEMP/alkat-baseline"
       - name: Preserve unsigned preparation artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-preparation-${{ github.run_id }}
           path: |
-            target/release-preparation/alea-source.tar.gz
-            target/release-preparation/alea-source.tar.gz.sha256
+            target/release-preparation/alkat-source.tar.gz
+            target/release-preparation/alkat-source.tar.gz.sha256
             target/release-preparation/packages/*.crate
             target/release-preparation/packages/packages.json
           if-no-files-found: error
@@ -147,7 +147,7 @@ jobs:
       - name: Parser mutations, configuration/layout properties and bounded operational soak
         run: |
           nix develop .#stable --command bash -euo pipefail -c '
-            PROPTEST_CASES=1024 cargo test --manifest-path crates/Cargo.toml --locked -p alea-core --test transforms
-            cargo test --manifest-path crates/Cargo.toml --locked -p alea-runtime --test release_boundaries
-            cargo test --manifest-path crates/Cargo.toml --locked -p alea-runtime --test release_boundaries -- --ignored
+            PROPTEST_CASES=1024 cargo test --manifest-path crates/Cargo.toml --locked -p alkat-core --test transforms
+            cargo test --manifest-path crates/Cargo.toml --locked -p alkat-runtime --test release_boundaries
+            cargo test --manifest-path crates/Cargo.toml --locked -p alkat-runtime --test release_boundaries -- --ignored
           '

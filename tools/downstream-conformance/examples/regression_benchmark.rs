@@ -1,5 +1,5 @@
 //! Deterministic synthetic likelihood benchmark; timings are not statistical qualification.
-use alea::{
+use alkat::{
     distributions::{
         modeling::{bernoulli_logit, normal_observation, observation, regression::*},
         scalar::Poisson,
@@ -11,7 +11,7 @@ use alea::{
     optimize::{LbfgsOptions, ObjectiveDescription, ObjectiveKind, maximize},
     target::LogDensityGradient,
 };
-use alea_downstream_conformance::profiling::EvaluationObserver;
+use alkat_downstream_conformance::profiling::EvaluationObserver;
 use rand::{RngExt, SeedableRng, rngs::SmallRng};
 use std::{hint::black_box, io::Write, time::Instant};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -225,7 +225,7 @@ fn prepare(mut args: Vec<String>) -> Result<Option<Prepared>, Box<dyn std::error
                 < if columns == 2 {
                     0.5 + 0.2 * design[2 * i + 1]
                 } else {
-                    alea::math::numeric::sigmoid(means[i] - 1.)
+                    alkat::math::numeric::sigmoid(means[i] - 1.)
                 }
         })
         .collect();

@@ -3,13 +3,13 @@
 #[allow(dead_code)]
 #[path = "../models.rs"]
 mod models;
-use alea::model::assembly::{DerivativeSource, SourceRequest};
-use alea::{
+use alkat::model::assembly::{DerivativeSource, SourceRequest};
+use alkat::{
     capability::{PotentialHessianDerivative, PotentialHessianVector},
     model::assembly::NativeModel,
     target::{LogDensityGradient, TargetSpace},
 };
-use alea_enzyme_conformance as generated;
+use alkat_enzyme_conformance as generated;
 use criterion::{
     BenchmarkGroup, Criterion, Throughput, criterion_group, criterion_main, measurement::WallTime,
 };
@@ -73,7 +73,7 @@ impl Route {
         let compiler = if tensor { "L" } else { "C" };
         let route = model
             .source_derivatives(SourceRequest::first(
-                alea::model::assembly::SourceMode::Density,
+                alkat::model::assembly::SourceMode::Density,
             ))
             .expect("baseline source planning");
         Self {
@@ -188,7 +188,7 @@ fn compare<T: PotentialHessianDerivative>(
     );
     use benchmark_support::fixed_work::{self, Fixture};
     let primal = native
-        .source_primal(alea::model::assembly::SourceMode::Density)
+        .source_primal(alkat::model::assembly::SourceMode::Density)
         .unwrap();
     assert!(
         flags.3.contains(&primal.source),
@@ -377,7 +377,7 @@ fn native_compiled(c: &mut Criterion) {
     // Do not label native-backed source pullbacks as pure compiler AD.
     macro_rules! route {
         ($($module:ident),* $(,)?) => {$(
-            eprintln!("ALEA_SOURCE_ROUTE {} explicit_first_order={} checkpointed={} tensor_score_validation={}",
+            eprintln!("ALKAT_SOURCE_ROUTE {} explicit_first_order={} checkpointed={} tensor_score_validation={}",
                 stringify!($module), generated::$module::SOURCE_EXPLICIT_FIRST_ORDER,
                 generated::$module::SOURCE_CHECKPOINTED,
                 flags!($module).2);
@@ -472,9 +472,9 @@ fn native_compiled(c: &mut Criterion) {
     group.bench_function("source_generation", |b| {
         b.iter(|| {
             black_box(
-                alea::autodiff::codegen::source(
+                alkat::autodiff::codegen::source(
                     black_box(&*model),
-                    SourceRequest::first(alea::model::assembly::SourceMode::Density),
+                    SourceRequest::first(alkat::model::assembly::SourceMode::Density),
                 )
                 .unwrap(),
             )
@@ -527,7 +527,7 @@ fn native_compiled(c: &mut Criterion) {
 }
 
 fn structural_binding(c: &mut Criterion) {
-    use alea::model::assembly::SourceMode;
+    use alkat::model::assembly::SourceMode;
     use generated::structural_normal as artifact;
     let x = models::STRUCTURAL_DESIGN;
     let y = models::STRUCTURAL_RESPONSE;
@@ -553,13 +553,13 @@ fn structural_binding(c: &mut Criterion) {
     group.bench_function("structural_source", |b| {
         b.iter(|| {
             black_box(
-                alea::autodiff::codegen::structural_source(&model, request, build_identity)
+                alkat::autodiff::codegen::structural_source(&model, request, build_identity)
                     .unwrap(),
             )
         })
     });
     group.bench_function("frozen_source", |b| {
-        b.iter(|| black_box(alea::autodiff::codegen::source(&model, request).unwrap()))
+        b.iter(|| black_box(alkat::autodiff::codegen::source(&model, request).unwrap()))
     });
     group.bench_function("bind", |b| {
         b.iter(|| black_box(artifact::bind(black_box(&bindings)).unwrap()))
@@ -586,7 +586,7 @@ fn structural_binding(c: &mut Criterion) {
     group.finish();
 }
 fn structural_affine_binding(c: &mut Criterion) {
-    use alea::model::assembly::SourceMode;
+    use alkat::model::assembly::SourceMode;
     use generated::structural_logit as artifact;
 
     let rows = models::AFFINE_LOGIT_ROWS;
@@ -617,7 +617,7 @@ fn structural_affine_binding(c: &mut Criterion) {
     group.bench_function("source_generation", |b| {
         b.iter(|| {
             black_box(
-                alea::autodiff::codegen::structural_source(executable, request, build).unwrap(),
+                alkat::autodiff::codegen::structural_source(executable, request, build).unwrap(),
             )
         })
     });

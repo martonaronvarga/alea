@@ -1,5 +1,5 @@
 //! Native public-model MLE outcomes -> JSON -> independent strict Python consumer.
-use alea::{
+use alkat::{
     analysis::{Provenance, write_fit},
     distributions::modeling::regression::{RegressionData, normal_regression},
     model::{assembly::ModelBuilder, prediction::NamedOutput},

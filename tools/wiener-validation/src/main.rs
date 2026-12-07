@@ -1,5 +1,5 @@
-//! Deterministic replay of the Stan Math Wiener support grid through public Alea.
-use alea::distributions::wiener::{
+//! Deterministic replay of the Stan Math Wiener support grid through public Alkat.
+use alkat::distributions::wiener::{
     Boundary, Wiener4, Wiener4Params, Wiener5, Wiener5Params, Wiener7, Wiener7Params,
     WienerObservation, WienerOptions,
 };
@@ -170,7 +170,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return replay(Path::new(&args[2]), Path::new(&args[3]));
     }
     if args.len() != 6 {
-        return Err("usage: alea-wiener-validation smoke|full SHARD SHARDS LIMIT OUTPUT_DIRECTORY (LIMIT=0: all)".into());
+        return Err("usage: alkat-wiener-validation smoke|full SHARD SHARDS LIMIT OUTPUT_DIRECTORY (LIMIT=0: all)".into());
     }
     let full = match args[1].as_str() {
         "full" => true,

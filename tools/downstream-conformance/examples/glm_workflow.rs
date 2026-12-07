@@ -1,5 +1,5 @@
 //! Public native GLM point fits with explicit qualification and non-success cases.
-use alea_downstream_conformance::glm_workflow::{CASES, FAMILIES, write_case};
+use alkat_downstream_conformance::glm_workflow::{CASES, FAMILIES, write_case};
 use std::error::Error;
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();

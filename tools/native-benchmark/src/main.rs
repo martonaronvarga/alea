@@ -1,7 +1,7 @@
-//! End-to-end NUTS benchmark with Alea-native model assembly and likelihoods.
+//! End-to-end NUTS benchmark with Alkat-native model assembly and likelihoods.
 //! The observer forwards the native target; no hand-written density functions.
 //!
-//! Models are assembled using the public Alea main-branch API:
+//! Models are assembled using the public Alkat main-branch API:
 //! - ModelBuilder + distributions::modeling::normal for priors;
 //! - regression::normal_regression for normal location/linear regression;
 //! - regression::bernoulli_logit_regression for binary logistic regression;
@@ -14,17 +14,17 @@ pub mod generated_covariance {
     include!(concat!(env!("OUT_DIR"), "/covariance.rs"));
 }
 
-use alea::distributions::modeling::{
+use alkat::distributions::modeling::{
     normal,
     regression::{BernoulliLogitRegression, NormalRegression, RegressionData, RegressionExecution},
 };
-use alea::model::{
+use alkat::model::{
     ConstrainedModel,
     assembly::{AssemblyError, ModelBuilder, NativeModel},
 };
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::target::{LogDensityGradient, TargetSpace};
-use alea::{
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::target::{LogDensityGradient, TargetSpace};
+use alkat::{
     ensemble::Execution,
     session::{SamplerConfig, SessionBuilder, Warmup},
 };
@@ -38,14 +38,14 @@ use std::{
 };
 
 #[cfg(test)]
-use alea::session::storage::Discard;
+use alkat::session::storage::Discard;
 #[cfg(test)]
 mod correctness;
 
 // Flat whitespace-delimited rows, shared with the Stan evaluator. Loading and
 // validation are construction work; copying the next state is timed on both.
 fn state_bank(dimension: usize) -> Result<Option<Vec<f64>>, Box<dyn Error>> {
-    env::var("ALEA_BENCH_STATES")
+    env::var("ALKAT_BENCH_STATES")
         .ok()
         .map(|path| parse_state_bank(&fs::read_to_string(path)?, dimension))
         .transpose()
@@ -142,27 +142,27 @@ fn parse_input(path: &str) -> Result<Input, Box<dyn Error>> {
 }
 
 fn build_model(name: &str, input: &Input) -> Result<NativeModel, AssemblyError> {
-    if let Ok(route) = env::var("ALEA_BENCH_COVARIANCE_ROUTE") {
+    if let Ok(route) = env::var("ALKAT_BENCH_COVARIANCE_ROUTE") {
         if name != "covariance"
             || input.k != 2
-            || env::var_os("ALEA_BENCH_COVARIANCE_CHOLESKY").is_some()
-            || env::var_os("ALEA_BENCH_REPRESENTATION").is_some()
+            || env::var_os("ALKAT_BENCH_COVARIANCE_CHOLESKY").is_some()
+            || env::var_os("ALKAT_BENCH_REPRESENTATION").is_some()
             || !(route == "typed" || route == "guarded" || route == "reuse")
         {
             return Err(AssemblyError::Shape);
         }
         return conformance::covariance_typed(&input.x, &input.y);
     }
-    let execution = regression_execution(env::var("ALEA_BENCH_REGRESSION").ok().as_deref())?;
+    let execution = regression_execution(env::var("ALKAT_BENCH_REGRESSION").ok().as_deref())?;
     build_model_with_execution(name, input, execution)
 }
 
 fn sampling_target(
     model: NativeModel,
-) -> Result<alea::model::TransformedTarget<NativeModel>, alea::model::ModelError<AssemblyError>> {
-    use alea::distributions::modeling::CholeskyNormalMatch;
+) -> Result<alkat::model::TransformedTarget<NativeModel>, alkat::model::ModelError<AssemblyError>> {
+    use alkat::distributions::modeling::CholeskyNormalMatch;
     let budget = [[1e-8; 2]; 6];
-    match env::var("ALEA_BENCH_COVARIANCE_ROUTE").as_deref() {
+    match env::var("ALKAT_BENCH_COVARIANCE_ROUTE").as_deref() {
         Ok("reuse") => model
             .into_executable()
             .into_target_with_reuse(1024, &budget),
@@ -184,23 +184,23 @@ fn build_model_with_execution(
     input: &Input,
     execution: RegressionExecution,
 ) -> Result<NativeModel, AssemblyError> {
-    if env::var_os("ALEA_BENCH_COVARIANCE_CHOLESKY").is_some() {
+    if env::var_os("ALKAT_BENCH_COVARIANCE_CHOLESKY").is_some() {
         if name != "covariance"
-            || env::var("ALEA_BENCH_COVARIANCE_CHOLESKY").as_deref() != Ok("1")
-            || !composition_blocks(env::var("ALEA_BENCH_REPRESENTATION").ok().as_deref())?
+            || env::var("ALKAT_BENCH_COVARIANCE_CHOLESKY").as_deref() != Ok("1")
+            || !composition_blocks(env::var("ALKAT_BENCH_REPRESENTATION").ok().as_deref())?
         {
             return Err(AssemblyError::Shape);
         }
         return conformance::covariance_cholesky(input.n, input.k, &input.x, &input.y);
     }
     if matches!(name, "schools" | "schools_nc" | "covariance") {
-        return if composition_blocks(env::var("ALEA_BENCH_REPRESENTATION").ok().as_deref())? {
+        return if composition_blocks(env::var("ALKAT_BENCH_REPRESENTATION").ok().as_deref())? {
             conformance::native(name, input.n, input.k, &input.x, &input.y)
         } else {
             conformance::build(name, input.n, input.k, &input.x, &input.y)
         };
     }
-    if env::var_os("ALEA_BENCH_REPRESENTATION").is_some() {
+    if env::var_os("ALKAT_BENCH_REPRESENTATION").is_some() {
         return Err(AssemblyError::Shape);
     }
     let mut b = ModelBuilder::new();
@@ -225,7 +225,7 @@ fn build_model_with_execution(
                 coefficients.push(beta.expr());
             }
             if gaussian {
-                // Alea's native normal_regression is a fused batch with a positive
+                // Alkat's native normal_regression is a fused batch with a positive
                 // residual SD parameter. Stan has precisely the same free parameter.
                 let sigma = b.positive("sigma")?;
                 let sigma_prior = normal(&mut b, sigma.expr(), zero, one)?;
@@ -255,7 +255,7 @@ fn build_model_with_execution(
         }
         "funnel" => {
             // Centered Neal funnel: v ~ N(0,3); z_j | v ~ N(0,exp(v/2)).
-            // Normal scores and chain-rule derivatives are supplied by Alea.
+            // Normal scores and chain-rule derivatives are supplied by Alkat.
             let v = b.real("v")?;
             let three = b.constant(3.0)?;
             let v_prior = normal(&mut b, v.expr(), zero, three)?;
@@ -297,7 +297,7 @@ fn probe_model(model: NativeModel, path: &str) -> Result<(), Box<dyn Error>> {
     let mut records = Vec::new();
     for q in probes {
         let mut g = vec![0.; target.dimension()];
-        match alea::target::evaluate(&target, &q, &mut g) {
+        match alkat::target::evaluate(&target, &q, &mut g) {
             Ok(value) => records.push(serde_json::json!({"q":q,"logp":value,"gradient":g})),
             Err(error) => records.push(serde_json::json!({"q":q,"error":format!("{error:?}")})),
         }
@@ -354,7 +354,7 @@ impl RadonInput {
         })
     }
     fn build(&self) -> Result<NativeModel, AssemblyError> {
-        if composition_blocks(env::var("ALEA_BENCH_REPRESENTATION").ok().as_deref())? {
+        if composition_blocks(env::var("ALKAT_BENCH_REPRESENTATION").ok().as_deref())? {
             conformance::radon(self.j, &self.county, &self.floor, &self.y)
         } else {
             conformance::radon_scalar(self.j, &self.county, &self.floor, &self.y)
@@ -370,27 +370,27 @@ fn main() -> Result<(), Box<dyn Error>> {
     let process_start = Instant::now();
     let args: Vec<String> = env::args().collect();
     if args.len() != 3 {
-        return Err("usage: alea-stan-bench <mean|linear|logistic|funnel|schools|schools_nc|covariance|radon> <input.txt>".into());
+        return Err("usage: alkat-stan-bench <mean|linear|logistic|funnel|schools|schools_nc|covariance|radon> <input.txt>".into());
     }
     let name = args[1].as_str();
     if name == "radon" {
-        if env::var("ALEA_BENCH_BACKEND").as_deref() == Ok("enzyme") {
+        if env::var("ALKAT_BENCH_BACKEND").as_deref() == Ok("enzyme") {
             return Err("Radon block source export is unsupported".into());
         }
         let data = serde_json::from_str(&fs::read_to_string(&args[2])?)?;
         let input = RadonInput::parse(&data)?;
         let admitted = input.build()?;
         let dimension = admitted.dimension();
-        if let Ok(path) = env::var("ALEA_BENCH_PROBES") {
+        if let Ok(path) = env::var("ALKAT_BENCH_PROBES") {
             return probe_model(admitted, &path);
         }
-        if let Ok(paths) = env::var("ALEA_BENCH_STAN_CSVS") {
+        if let Ok(paths) = env::var("ALKAT_BENCH_STAN_CSVS") {
             return stan_diagnostics(name, dimension, &paths);
         }
-        if env::var_os("ALEA_BENCH_EVALUATIONS").is_some() {
+        if env::var_os("ALKAT_BENCH_EVALUATIONS").is_some() {
             return Err("Radon fixed-work evaluation is unsupported by this CLI".into());
         }
-        if env::var_os("ALEA_BENCH_KERNEL").is_some() {
+        if env::var_os("ALKAT_BENCH_KERNEL").is_some() {
             return kernel_profile(name, dimension, || input.build());
         }
         return sample_model(
@@ -434,8 +434,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         "covariance" => 5,
         _ => unreachable!(),
     };
-    if env::var("ALEA_BENCH_BACKEND").as_deref() == Ok("enzyme") {
-        if let Ok(representation) = env::var("ALEA_BENCH_REPRESENTATION")
+    if env::var("ALKAT_BENCH_BACKEND").as_deref() == Ok("enzyme") {
+        if let Ok(representation) = env::var("ALKAT_BENCH_REPRESENTATION")
             && composition_blocks(Some(&representation))?
         {
             return Err(
@@ -454,16 +454,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         #[cfg(not(feature = "enzyme"))]
         return Err("Enzyme backend was not compiled".into());
     }
-    if let Ok(path) = env::var("ALEA_BENCH_PROBES") {
+    if let Ok(path) = env::var("ALKAT_BENCH_PROBES") {
         return probe_model(build_model(name, &input)?, &path);
     }
-    if let Ok(paths) = env::var("ALEA_BENCH_STAN_CSVS") {
+    if let Ok(paths) = env::var("ALKAT_BENCH_STAN_CSVS") {
         return stan_diagnostics(name, dimension, &paths);
     }
-    if env::var_os("ALEA_BENCH_KERNEL").is_some() {
+    if env::var_os("ALKAT_BENCH_KERNEL").is_some() {
         return kernel_profile(name, dimension, || build_model(name, &input));
     }
-    if let Ok(count) = env::var("ALEA_BENCH_EVALUATIONS") {
+    if let Ok(count) = env::var("ALKAT_BENCH_EVALUATIONS") {
         let count: usize = count.parse()?;
         if count == 0 {
             return Err("positive evaluations required".into());
@@ -493,7 +493,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             std::hint::black_box(&g);
         }
         let mut result = serde_json::json!({"evaluations":count,"evaluation_seconds":start.elapsed().as_secs_f64(),"construction_seconds":construction,"checksum":checksum,"gradient_checksum":gradient_checksum,"logp":value,"gradient":g,"q":q});
-        if env::var_os("ALEA_BENCH_COVARIANCE_ROUTE").is_some() {
+        if env::var_os("ALKAT_BENCH_COVARIANCE_ROUTE").is_some() {
             let mut admitted = 0;
             let mut retried = 0;
             // Count route outcomes on the state bank outside the timer.
@@ -512,7 +512,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     sample_model(
         name,
         dimension,
-        format!("alea-stan-native:{name}:{}:{}", input.n, input.k),
+        format!("alkat-stan-native:{name}:{}:{}", input.n, input.k),
         process_start,
         || build_model(name, &input),
     )
@@ -526,16 +526,16 @@ fn sample_model(
     build: impl Fn() -> Result<NativeModel, AssemblyError> + Sync,
 ) -> Result<(), Box<dyn Error>> {
     let output_mode = sampling_output(
-        env::var("ALEA_BENCH_OUTPUT").ok().as_deref(),
-        env::var_os("ALEA_BENCH_CSV").is_some(),
+        env::var("ALKAT_BENCH_OUTPUT").ok().as_deref(),
+        env::var_os("ALKAT_BENCH_CSV").is_some(),
     )?;
-    let chains: usize = env::var("ALEA_BENCH_CHAINS")
+    let chains: usize = env::var("ALKAT_BENCH_CHAINS")
         .ok()
         .map(|s| s.parse())
         .transpose()?
         .unwrap_or(1);
-    let timed = env::var_os("ALEA_BENCH_TIMED").is_some();
-    let chain_threads: usize = env::var("ALEA_BENCH_CHAIN_THREADS")
+    let timed = env::var_os("ALKAT_BENCH_TIMED").is_some();
+    let chain_threads: usize = env::var("ALKAT_BENCH_CHAIN_THREADS")
         .ok()
         .map(|s| s.parse())
         .transpose()?
@@ -551,7 +551,7 @@ fn sample_model(
         })
         .transpose()?;
     let target_acceptance =
-        acceptance_option(env::var("ALEA_BENCH_TARGET_ACCEPT").ok().as_deref())?;
+        acceptance_option(env::var("ALKAT_BENCH_TARGET_ACCEPT").ok().as_deref())?;
     let metrics: Vec<_> = (0..chains)
         .map(|_| Arc::new(Mutex::new(Metrics::default())))
         .collect();
@@ -569,12 +569,12 @@ fn sample_model(
         })
         .build()?;
 
-    // Alea's session factory takes an independent target per chain.
+    // Alkat's session factory takes an independent target per chain.
     // All datasets and factors use the public model API; no custom scores.
     let evidence: Vec<_> = (0..chains)
         .map(|_| Mutex::new(RetainedEvidence::default()))
         .collect();
-    let observer = alea::session::storage::Observer(|draw: &alea::session::OwnedDraw| {
+    let observer = alkat::session::storage::Observer(|draw: &alkat::session::OwnedDraw| {
         evidence[draw.chain.0 as usize]
             .lock()
             .expect("evidence lock")
@@ -618,7 +618,7 @@ fn sample_model(
         .map(|e| format!("{:016x}", e.hash.finish()))
         .collect();
     let serialization = Instant::now();
-    if let Ok(path) = env::var("ALEA_BENCH_CSV") {
+    if let Ok(path) = env::var("ALKAT_BENCH_CSV") {
         use std::io::{BufWriter, Write};
         let file = fs::OpenOptions::new()
             .write(true)
@@ -677,7 +677,7 @@ fn sample_model(
     let summaries: Vec<_> = (0..dimension).map(|j| {
         let values: Vec<Vec<f64>> = outcome.chains.iter().map(|c| c.draws.iter().map(|d| d.position[j]).collect()).collect();
         let refs: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
-        match alea::diagnostics::modern::summarize(&refs) {
+        match alkat::diagnostics::modern::summarize(&refs) {
             Ok(s) => serde_json::json!({"rhat":s.rhat,"bulk_ess":s.bulk_ess,"tail_ess":s.tail_ess,"mean":s.mean,"mcse_mean":s.mcse_mean,"mean_ess":s.mean_ess,"bulk_ess_per_process_second":s.bulk_ess/elapsed}),
             Err(e) => serde_json::json!({"error":format!("{e:?}")}),
         }
@@ -756,7 +756,7 @@ fn constrained_summaries(
         };
         let values:Vec<Vec<f64>> = chains.iter().map(|c|c[j].iter().map(|&x|if positive {x.exp()} else {x}).collect()).collect();
         let refs:Vec<_> = values.iter().map(Vec::as_slice).collect();
-        match alea::diagnostics::modern::summarize(&refs) {
+        match alkat::diagnostics::modern::summarize(&refs) {
             Ok(s) => serde_json::json!({"rhat":s.rhat,"bulk_ess":s.bulk_ess,"tail_ess":s.tail_ess,"mean":s.mean,"mcse_mean":s.mcse_mean}),
             Err(e) => serde_json::json!({"error":format!("{e:?}")}),
         }
@@ -768,14 +768,14 @@ fn evaluation_protocol<T: LogDensityGradient>(
     factory: impl FnOnce() -> T,
     dimension: usize,
 ) -> Result<(), Box<dyn Error>> {
-    if let Ok(path) = env::var("ALEA_BENCH_PROBES") {
+    if let Ok(path) = env::var("ALKAT_BENCH_PROBES") {
         let target = factory();
         let points: Vec<Vec<f64>> = serde_json::from_str(&fs::read_to_string(path)?)?;
         let records: Vec<_> = points
             .into_iter()
             .map(|q| {
                 let mut g = vec![0.; dimension];
-                match alea::target::evaluate(&target, &q, &mut g) {
+                match alkat::target::evaluate(&target, &q, &mut g) {
                     Ok(logp) => serde_json::json!({"q":q,"logp":logp,"gradient":g}),
                     Err(error) => serde_json::json!({"q":q,"error":format!("{error:?}")}),
                 }
@@ -784,7 +784,7 @@ fn evaluation_protocol<T: LogDensityGradient>(
         println!("{}", serde_json::json!(records));
         return Ok(());
     }
-    let calls: usize = env::var("ALEA_BENCH_EVALUATIONS")
+    let calls: usize = env::var("ALKAT_BENCH_EVALUATIONS")
         .map_err(|_| "source backend currently supports evaluation, not this sampling workflow")?
         .parse()?;
     if calls == 0 {
@@ -830,7 +830,7 @@ fn kernel_profile(
     dimension: usize,
     build: impl Fn() -> Result<NativeModel, AssemblyError>,
 ) -> Result<(), Box<dyn Error>> {
-    use alea::{
+    use alkat::{
         math::buffer::OwnedBuffer,
         output::ChainId,
         sampling::adapt::{NutsWarmup, WarmupOptions},
@@ -841,7 +841,7 @@ fn kernel_profile(
         metrics: Arc::clone(&metrics),
         timed: true,
     };
-    let chain_id: u64 = env::var("ALEA_BENCH_CHAIN")
+    let chain_id: u64 = env::var("ALKAT_BENCH_CHAIN")
         .ok()
         .map(|s| s.parse())
         .transpose()?
@@ -849,7 +849,7 @@ fn kernel_profile(
     if chain_id >= 16 {
         return Err("logical chain must be below16".into());
     }
-    let mut rng = alea::ensemble::chain_rng([seed_option()?; 32], ChainId(chain_id));
+    let mut rng = alkat::ensemble::chain_rng([seed_option()?; 32], ChainId(chain_id));
     let start = Instant::now();
     let warmup = NutsWarmup::new(
         &target,
@@ -857,7 +857,7 @@ fn kernel_profile(
         NutsOptions::new(0.2, 10)?,
         WarmupOptions::new(1000)
             .with_target(
-                acceptance_option(env::var("ALEA_BENCH_TARGET_ACCEPT").ok().as_deref())?
+                acceptance_option(env::var("ALKAT_BENCH_TARGET_ACCEPT").ok().as_deref())?
                     .try_into()?,
             )
             .with_search(None),
@@ -876,7 +876,7 @@ fn kernel_profile(
         steps += info.integration_steps;
         divergences += usize::from(matches!(
             info.termination,
-            alea::sampling::nuts::NutsTermination::Divergence(_)
+            alkat::sampling::nuts::NutsTermination::Divergence(_)
         ));
     }
     let sampling_seconds = start.elapsed().as_secs_f64();
@@ -889,7 +889,7 @@ fn kernel_profile(
 }
 
 fn seed_option() -> Result<u8, Box<dyn Error>> {
-    Ok(env::var("ALEA_BENCH_SEED")
+    Ok(env::var("ALKAT_BENCH_SEED")
         .ok()
         .map(|s| s.parse())
         .transpose()?
@@ -917,7 +917,7 @@ struct RetainedEvidence {
     depths: Vec<usize>,
 }
 impl RetainedEvidence {
-    fn record(&mut self, draw: &alea::session::OwnedDraw) {
+    fn record(&mut self, draw: &alkat::session::OwnedDraw) {
         draw.chain.0.hash(&mut self.hash);
         draw.index.hash(&mut self.hash);
         for q in &draw.position {
@@ -943,7 +943,7 @@ impl RetainedEvidence {
         if self.missing_energy {
             return serde_json::json!({"error":"missing transition energy"});
         }
-        match alea::diagnostics::modern::ebfmi(&self.energies) {
+        match alkat::diagnostics::modern::ebfmi(&self.energies) {
             Ok(value) => serde_json::json!({"ebfmi":value,"transitions":self.energies.len()}),
             Err(error) => serde_json::json!({"error":format!("{error:?}")}),
         }
@@ -1054,7 +1054,7 @@ fn scientific_summaries(
     }
     observables.into_iter().map(|(name,kind,coordinate,values)| {
         let refs:Vec<_>=values.iter().map(Vec::as_slice).collect();
-        match alea::diagnostics::modern::summarize(&refs) {
+        match alkat::diagnostics::modern::summarize(&refs) {
             Ok(s)=>serde_json::json!({"name":name,"kind":kind,"coordinate":coordinate,"mean":s.mean,"mcse_mean":s.mcse_mean,"mean_ess":s.mean_ess,"rhat":s.rhat,"rank_rhat":s.rank_rhat,"folded_rhat":s.folded_rhat,"bulk_ess":s.bulk_ess,"tail_ess":s.tail_ess}),
             Err(e)=>serde_json::json!({"name":name,"kind":kind,"coordinate":coordinate,"error":format!("{e:?}")}),
         }
@@ -1145,7 +1145,7 @@ fn stan_diagnostics(name: &str, dimension: usize, paths: &str) -> Result<(), Box
             }
         }
         let refs = energy.as_slice();
-        energies.push(match alea::diagnostics::modern::ebfmi(refs) {
+        energies.push(match alkat::diagnostics::modern::ebfmi(refs) {
             Ok(v) => serde_json::json!({"ebfmi":v,"transitions":energy.len()}),
             Err(err) => serde_json::json!({"error":format!("{err:?}")}),
         });
@@ -1153,7 +1153,7 @@ fn stan_diagnostics(name: &str, dimension: usize, paths: &str) -> Result<(), Box
     }
     let diagnostics:Vec<_>=(0..dimension).map(|j| {
         let refs:Vec<_>=chains.iter().map(|c|c[j].as_slice()).collect();
-        match alea::diagnostics::modern::summarize(&refs) {Ok(s)=>serde_json::json!({"rhat":s.rhat,"bulk_ess":s.bulk_ess,"tail_ess":s.tail_ess,"mean":s.mean,"mcse_mean":s.mcse_mean,"mean_ess":s.mean_ess}),Err(e)=>serde_json::json!({"error":format!("{e:?}")})}
+        match alkat::diagnostics::modern::summarize(&refs) {Ok(s)=>serde_json::json!({"rhat":s.rhat,"bulk_ess":s.bulk_ess,"tail_ess":s.tail_ess,"mean":s.mean,"mcse_mean":s.mcse_mean,"mean_ess":s.mean_ess}),Err(e)=>serde_json::json!({"error":format!("{e:?}")})}
     }).collect();
     println!(
         "{}",

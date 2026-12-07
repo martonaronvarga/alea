@@ -24,8 +24,8 @@ estimating the others. The implementation subtracts the largest concentration
 internally to avoid large positive exponentials.
 
 ```rust
-use alea::distribution::{Distribution, ParameterScore, Sample};
-use alea::distributions::directional::Bingham;
+use alkat::distribution::{Distribution, ParameterScore, Sample};
+use alkat::distributions::directional::Bingham;
 use rand::{SeedableRng, rngs::SmallRng};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -52,7 +52,7 @@ Jacobian; treating unit vectors as unconstrained real vectors is incorrect.
 Bingham normalization is a useful application of the
 [Holonomic Gradient Method](https://arxiv.org/abs/1304.7973). Direct integration
 would require a sphere of dimension `d-1` and separate moment integrals.
-Instead, Alea continues the normalizer and its derivatives along a radial path.
+Instead, Alkat continues the normalizer and its derivatives along a radial path.
 The following reduction avoids eigenvalue-difference denominators, including
 when concentrations are equal.
 

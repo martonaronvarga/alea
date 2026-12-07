@@ -5,18 +5,18 @@ and ten events. Estimating each probability separately ignores what the groups
 have in common. A hierarchical model shares information while allowing their
 probabilities to differ.
 
-The complete [hierarchical logistic example](../crates/alea/examples/hierarchical_logistic.rs)
-uses only the public `alea` API. It builds the model, runs four chains, checks
+The complete [hierarchical logistic example](../crates/alkat/examples/hierarchical_logistic.rs)
+uses only the public `alkat` API. It builds the model, runs four chains, checks
 parameters and predicted probabilities, and generates replicated event counts.
 From a checkout, run:
 
 ```sh
-cargo run --manifest-path crates/Cargo.toml -p alea \
+cargo run --manifest-path crates/Cargo.toml -p alkat \
   --features distributions --example hierarchical_logistic
 ```
 
 To use it in your own project, copy the example into `src/main.rs`. Enable
-`distributions` on `alea` and add `rand = { version = "0.10", features = ["small_rng"] }`.
+`distributions` on `alkat` and add `rand = { version = "0.10", features = ["small_rng"] }`.
 See [Installation](installation.md) for the complete dependency declaration.
 
 ## Write down the model
@@ -63,7 +63,7 @@ example reads these names back from the compiled model when reporting diagnostic
 Group labels describe the model; they do not change its geometry automatically.
 
 Each chain constructs its own compiled model and reusable differentiation scratch.
-Ordinary Rust expressions passed to the builder specify the graph; Alea computes
+Ordinary Rust expressions passed to the builder specify the graph; Alkat computes
 its reverse derivatives. Enzyme is not needed for this example.
 
 ## Check the fit before predicting
@@ -207,7 +207,7 @@ The checkout example
 connects model assembly, session NUTS, four-chain diagnostics, existing/new-group
 simulation and sampling-artifact export. Its
 [shared consumer module](../tools/downstream-conformance/src/gaussian_hierarchy.rs)
-uses existing public Alea APIs, not handwritten distributions, gradients or NUTS.
+uses existing public Alkat APIs, not handwritten distributions, gradients or NUTS.
 Unlike the [fixed-effect ML workflow](modeling.md#run-a-fixed-effect-gaussian-workflow),
 this is Bayesian inference with an estimated between-group scale:
 
@@ -271,7 +271,7 @@ one posterior draw, squared differences between same-new-group observations
 have expectation `2`; differences between different-new-group observations have
 expectation `2*(1+tau²)`. Reusing an existing fitted effect, resampling a separate
 effect for every same-group observation, or reusing observation noise changes
-these reference moments. Simulation uses Alea's native Normal sampler and a
+these reference moments. Simulation uses Alkat's native Normal sampler and a
 prediction RNG stream separate from inference.
 
 ### Independent reference and fixed gates

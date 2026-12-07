@@ -1,8 +1,8 @@
-# Contributing to Alea
+# Contributing to Alkat
 
 Bug reports, examples, documentation improvements, and numerical fixes are
 welcome. For a substantial API or algorithm change, open an
-[issue](https://github.com/martonaronvarga/alea/issues) first so we can discuss the
+[issue](https://github.com/martonaronvarga/alkat/issues) first so we can discuss the
 intended behavior and how to check it.
 
 ## Build and test
@@ -10,8 +10,8 @@ intended behavior and how to check it.
 Install Rust 1.95 or later and a C compiler, then clone with submodules:
 
 ```sh
-git clone --recurse-submodules https://github.com/martonaronvarga/alea.git
-cd alea
+git clone --recurse-submodules https://github.com/martonaronvarga/alkat.git
+cd alkat
 cargo test --manifest-path crates/Cargo.toml --workspace --locked
 ```
 
@@ -22,7 +22,7 @@ the optional native environments.
 Start with tests for the code you changed:
 
 ```sh
-cargo test --manifest-path crates/Cargo.toml -p alea-mcmc --test nuts_contracts
+cargo test --manifest-path crates/Cargo.toml -p alkat-mcmc --test nuts_contracts
 cargo fmt --manifest-path crates/Cargo.toml --all -- --check
 cargo clippy --manifest-path crates/Cargo.toml --workspace --all-targets --locked -- -D warnings
 ```
@@ -66,7 +66,7 @@ original inputs and thresholds; add new evidence rather than rewriting old resul
 
 ## Report problems
 
-Include the Alea revision, Rust version, operating system, enabled features, seed,
+Include the Alkat revision, Rust version, operating system, enabled features, seed,
 and a small runnable example. Keep original errors and diagnostic warnings in the
 report. Remove private data and credentials. Send security-sensitive reports to
 [contact@martonaronvarga.dev](mailto:contact@martonaronvarga.dev).

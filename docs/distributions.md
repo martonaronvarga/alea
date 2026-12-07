@@ -7,8 +7,8 @@ make the capabilities of each law explicit.
 ## Evaluate and sample
 
 ```rust
-use alea::distribution::{ScalarEventScore, Distribution, Sample};
-use alea::distributions::scalar::Normal;
+use alkat::distribution::{ScalarEventScore, Distribution, Sample};
+use alkat::distributions::scalar::Normal;
 use rand::{SeedableRng, rngs::SmallRng};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 `Normal::new` takes a mean and a standard deviation. Its `log_prob` includes the
-normalizing constant. This differs from `alea::distributions::StandardNormalTarget`, which is
+normalizing constant. This differs from `alkat::distributions::StandardNormalTarget`, which is
 an unnormalized multivariate standard-normal target for inference examples.
 
 Sampling uses a random-number generator supplied by you. Record its seed when
@@ -96,8 +96,8 @@ Discrete laws use boolean or integer events. They provide probability masses,
 not continuous densities:
 
 ```rust
-use alea::distribution::Distribution;
-use alea::distributions::scalar::{Bernoulli, Poisson};
+use alkat::distribution::Distribution;
+use alkat::distributions::scalar::{Bernoulli, Poisson};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let success = Bernoulli::new(0.7)?;
@@ -118,8 +118,8 @@ Multivariate normal covariance is supplied as a full row-major lower Cholesky
 matrix. This example uses independent coordinates with standard deviations 1 and 2:
 
 ```rust
-use alea::distribution::Distribution;
-use alea::distributions::multivariate::MultivariateNormal;
+use alkat::distribution::Distribution;
+use alkat::distributions::multivariate::MultivariateNormal;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let law = MultivariateNormal::new(vec![0.0, 0.0], vec![1.0, 0.0, 0.0, 2.0])?;
@@ -190,8 +190,8 @@ values in the same order as the expression slice. Fixed parameters belong in
 that closure rather than in the score slice.
 
 ```rust
-use alea::distributions::modeling::{continuous, observation};
-use alea::prelude::*;
+use alkat::distributions::modeling::{continuous, observation};
+use alkat::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = ModelBuilder::new();
@@ -228,7 +228,7 @@ once and reuse it; this is particularly useful for Bingham's cached normalizer.
 The catalogue was compared with the documented families in
 [rand_distr](https://docs.rs/rand_distr/latest/rand_distr/index.html) and the
 [Stan function reference](https://mc-stan.org/docs/functions-reference/index.html).
-Constructor order and parameterization can differ between libraries. Alea uses
+Constructor order and parameterization can differ between libraries. Alkat uses
 normalized densities and masses with separate score and sampling capabilities;
 it does not re-export rand_distr sampling types as likelihoods. Standardized
 variants are obtained by supplying unit scale and zero location, rather than
@@ -260,7 +260,7 @@ keeps them immutable; evaluating a support zero returns negative infinity, while
 invalid observations and numerical failures remain errors.
 
 ```rust
-use alea::prelude::*;
+use alkat::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let parameters = Wiener4Params {

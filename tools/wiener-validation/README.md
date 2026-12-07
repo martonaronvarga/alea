@@ -2,7 +2,7 @@
 
 This tool replays the parameter grid used by the Stan Math Atlasz support run.
 The full profile contains exactly 42,611,184 valid inputs, in the original order.
-It uses the public `alea` facade and evaluates densities and fused parameter
+It uses the public `alkat` facade and evaluates densities and fused parameter
 scores independently. Finite output is a coverage check, not an accuracy proof.
 Independent Arb/Acb reference tests live in the distributions test suite.
 
@@ -10,10 +10,10 @@ Independent Arb/Acb reference tests live in the distributions test suite.
 nix develop .#stable --command cargo build --release \
   --manifest-path tools/wiener-validation/Cargo.toml --locked
 # Profile, shard index, shard count, per-shard limit (zero means all), new directory.
-tools/wiener-validation/target/release/alea-wiener-validation \
+tools/wiener-validation/target/release/alkat-wiener-validation \
   smoke 0 1 0 /tmp/wiener-smoke
 # One shard of the full grid:
-tools/wiener-validation/target/release/alea-wiener-validation \
+tools/wiener-validation/target/release/alkat-wiener-validation \
   full 0 512 0 /tmp/wiener-full-0
 ```
 
@@ -64,7 +64,7 @@ separate from numerical accuracy validation.
 To evaluate retained failures once each against another implementation revision:
 
 ```sh
-tools/wiener-validation/target/release/alea-wiener-validation \
+tools/wiener-validation/target/release/alkat-wiener-validation \
   replay /path/to/failures.jsonl /tmp/replayed-failures.jsonl
 ```
 

@@ -73,9 +73,9 @@ class ThreeEngineTests(unittest.TestCase):
         manifest = tomllib.loads((bench.REPO / 'tools/enzyme-conformance/Cargo.toml').read_text())
         self.assertEqual(manifest['features'].get('default', []), [])
         for name in ['faer', 'openblas']:
-            self.assertEqual(manifest['features'][name], ['alea/' + name])
+            self.assertEqual(manifest['features'][name], ['alkat/' + name])
             for kind in ['dependencies', 'build-dependencies']:
-                self.assertNotIn(name, manifest[kind]['alea']['features'])
+                self.assertNotIn(name, manifest[kind]['alkat']['features'])
 
     def test_provider_route_receipts_reject_mislabeled_library_or_reference_fallback(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -145,7 +145,7 @@ echo test-ok
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             for i,value in enumerate([20.,10.]):
-                cell=root/f'cell-{i}';path=cell/'criterion/alea-math/primitives/example/new';path.mkdir(parents=True)
+                cell=root/f'cell-{i}';path=cell/'criterion/alkat-math/primitives/example/new';path.mkdir(parents=True)
                 (cell/'features.txt').write_text('' if i==0 else 'simd')
                 (cell/'run.log').write_text('complete')
                 (path/'estimates.json').write_text(json.dumps(dict(median=dict(point_estimate=value,
@@ -157,7 +157,7 @@ echo test-ok
             self.assertEqual(result['comparisons'][0]['reference_over_candidate'],2.)
             self.assertEqual(result['cells'][2]['status'],'build-failed')
             self.assertEqual(result['measurements'][0]['iterations'],30)
-            self.assertEqual(result['measurements'][0]['namespace'],'alea-math/primitives')
+            self.assertEqual(result['measurements'][0]['namespace'],'alkat-math/primitives')
             (path/'benchmark.json').write_text(json.dumps(dict(full_id='same-work',throughput={'Elements':8})))
             with self.assertRaisesRegex(ValueError,'work units'):bench.cargo_bench_report(root)
             (path/'sample.json').write_text(json.dumps(dict(iters=[0],times=[100])))
@@ -208,9 +208,9 @@ echo test-ok
         inventory=bench.cargo_bench_inventory(bench.REPO)
         self.assertEqual(len(inventory['packages']),10)
         packages={p['package']:p for p in inventory['packages']}
-        self.assertIn('workflow',{t['name'] for t in packages['alea-runtime']['targets']})
-        self.assertIn('crates/alea-smc/src/lib.rs',
-            [m['path'] for m in packages['alea-smc']['modules'] if m['status']=='declaration-or-test'])
+        self.assertIn('workflow',{t['name'] for t in packages['alkat-runtime']['targets']})
+        self.assertIn('crates/alkat-smc/src/lib.rs',
+            [m['path'] for m in packages['alkat-smc']['modules'] if m['status']=='declaration-or-test'])
         self.assertTrue(inventory['gaps']) # Never turn package presence into 100% coverage.
         self.assertTrue(all((bench.REPO/t['path']).is_file() for p in packages.values() for t in p['targets']))
 
@@ -297,16 +297,16 @@ echo test-ok
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);builds=root/'variants.json'
             builds.write_text(json.dumps([dict(name='enzyme',features=['enzyme'],binary='/saved/enzyme',
-                                               build_receipt='/saved/qualification.json',env={'ALEA_BENCH_BACKEND':'enzyme'})]))
+                                               build_receipt='/saved/qualification.json',env={'ALKAT_BENCH_BACKEND':'enzyme'})]))
             args=SimpleNamespace(builds=[builds],stan_evaluate=root/'stan',output=root/'plan.json',
                                  cases=['mean','covariance'],reps=7,evaluations=10000,cpu=None)
             bench.matrix_plan(args)
             plan=json.loads(args.output.read_text());variants=plan['variants']
             self.assertEqual(len(variants),5)
-            self.assertEqual(variants[0]['env']['ALEA_BENCH_BACKEND'],'native')
-            self.assertEqual(variants[1]['env']['ALEA_BENCH_REGRESSION'],'scalar')
+            self.assertEqual(variants[0]['env']['ALKAT_BENCH_BACKEND'],'native')
+            self.assertEqual(variants[1]['env']['ALKAT_BENCH_REGRESSION'],'scalar')
             self.assertEqual(variants[2]['cases'],['covariance'])
-            self.assertEqual(variants[2]['env']['ALEA_BENCH_BACKEND'],'enzyme')
+            self.assertEqual(variants[2]['env']['ALKAT_BENCH_BACKEND'],'enzyme')
             self.assertEqual(variants[0]['build_receipt'],'/saved/qualification.json')
 
     def test_pairwise_feature_ratios_use_matched_repetitions_only(self):
@@ -359,7 +359,7 @@ echo test-ok
     def test_profile_forwards_evaluation_mode_after_the_optional_privilege_prefix(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);plan=root/'plan.json'
-            plan.write_text(json.dumps(dict(cases=['funnel'],variants=[dict(name='native',binary='/saved/alea',env={})])))
+            plan.write_text(json.dumps(dict(cases=['funnel'],variants=[dict(name='native',binary='/saved/alkat',env={})])))
             args=SimpleNamespace(local_profile=True,matrix_plan=plan,cpu=None,
                 perf_command='sudo -n perf',evaluations=10,output=root/'profiles',
                 cases=['funnel'],profile_variants=None)
@@ -373,7 +373,7 @@ echo test-ok
             for command in commands[:2]:
                 target=command[command.index('--')+1:]
                 self.assertEqual(target[:4],['taskset','-c','3','env'])
-                self.assertIn('ALEA_BENCH_EVALUATIONS=10',target)
+                self.assertIn('ALKAT_BENCH_EVALUATIONS=10',target)
             self.assertIn('not comparative timing',json.loads((args.output/'profile.json').read_text())['scope'])
             args.output=root/'failed-profiles'
             with patch.object(bench,'child',return_value=dict(returncode=1)),patch.object(bench,'host_metadata',return_value={}),patch.object(bench.os,'sched_getaffinity',return_value={3}):
@@ -430,7 +430,7 @@ echo test-ok
     def test_feature_replay_uses_raw_preflight_and_loop_outputs_not_cached_admission(self):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
-            plan=dict(cases=['mean'],variants=[dict(name='stan'),dict(name='alea')],reps=2,evaluations=100)
+            plan=dict(cases=['mean'],variants=[dict(name='stan'),dict(name='alkat')],reps=2,evaluations=100)
             (out/'manifest.json').write_text(json.dumps(dict(plan=plan,files={})))
             probes=[dict(logp=-3.,gradient=[1.,2.]) for _ in range(8)]
             for i,delta in enumerate([1e-5,-1e-5,2e-5,-2e-5],start=4): probes[i]['logp']+=delta
@@ -439,18 +439,18 @@ echo test-ok
                 (p/'process.json').write_text('{"returncode":0}')
                 (p/'stdout.txt').write_text(json.dumps(value))
             for i,value in enumerate(probes):raw(f'preflight/mean-stan-{i}',value)
-            raw('preflight/mean-alea',probes)
+            raw('preflight/mean-alkat',probes)
             receipt=dict(evaluations=10,logp=-2.,checksum=-20.,gradient_checksum=50.,gradient=[1.,2.])
             raw('preflight/mean-stan-loop',receipt)
             actual=dict(receipt,evaluations=100,evaluation_seconds=.2,checksum=-200.,gradient_checksum=500.)
-            for name in ['stan','alea']:raw(f'mean-0-{name}',actual)
-            rows=[dict(case='mean',variant=name,rep=0,admitted=False,metrics={'evaluation_seconds':1e-30}) for name in ['stan','alea']]
+            for name in ['stan','alkat']:raw(f'mean-0-{name}',actual)
+            rows=[dict(case='mean',variant=name,rep=0,admitted=False,metrics={'evaluation_seconds':1e-30}) for name in ['stan','alkat']]
             (out/'records.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows))
             result=bench.matrix_report(out)
             self.assertEqual(result[1]['admitted'],1)
             self.assertEqual(result[1]['unstarted'],1)
             self.assertEqual(result[1]['seconds']['median'],.002)
-            raw('mean-0-alea',dict(actual,gradient=[1.,3.]))
+            raw('mean-0-alkat',dict(actual,gradient=[1.,3.]))
             self.assertEqual(bench.matrix_report(out)[1]['admitted'],0)
             (out/'records.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in [*rows,rows[0]]))
             with self.assertRaisesRegex(ValueError,'duplicate'):bench.matrix_report(out)
@@ -517,7 +517,7 @@ echo test-ok
     def test_replay_never_trusts_cached_success_or_metrics(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); folder=root/'run';folder.mkdir()
-            row=dict(folder='run',engine='alea',phase='evaluate',case='mean',returncode=0,
+            row=dict(folder='run',engine='alkat',phase='evaluate',case='mean',returncode=0,
                      success=True,metrics={'evaluations':100,'evaluation_seconds':.1})
             (folder/'stdout.txt').write_text('not JSON\n')
             self.assertFalse(bench.rederive(root,row)['success'])
@@ -528,9 +528,9 @@ echo test-ok
             self.assertFalse(bench.rederive(root,row)['success'])
 
     def test_specialized_stan_glm_is_not_silently_substituted_for_original(self):
-        self.assertEqual(bench.engines('mean'),['alea','stan','jax'])
-        self.assertEqual(bench.engines('linear'),['alea','stan','stan_glm','jax'])
-        self.assertEqual(bench.engines('logistic_large'),['alea','stan','stan_glm','jax'])
+        self.assertEqual(bench.engines('mean'),['alkat','stan','jax'])
+        self.assertEqual(bench.engines('linear'),['alkat','stan','stan_glm','jax'])
+        self.assertEqual(bench.engines('logistic_large'),['alkat','stan','stan_glm','jax'])
 
 
 if __name__=='__main__': unittest.main()

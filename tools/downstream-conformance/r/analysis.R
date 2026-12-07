@@ -1,7 +1,7 @@
 # Named constrained draw tables using the same strict, standard-library reader.
-# Optional analysis dependencies: R jsonlite and Python 3; native Alea needs neither.
-read_alea <- function(manifest, csv, reader,
-                      python = Sys.getenv("ALEA_PYTHON", "python3")) {
+# Optional analysis dependencies: R jsonlite and Python 3; native Alkat needs neither.
+read_alkat <- function(manifest, csv, reader,
+                      python = Sys.getenv("ALKAT_PYTHON", "python3")) {
   if (!requireNamespace("jsonlite", quietly = TRUE)) stop("install jsonlite")
   bridge <- tempfile(fileext = ".json")
   on.exit(unlink(bridge), add = TRUE)
@@ -11,7 +11,7 @@ read_alea <- function(manifest, csv, reader,
   status <- attr(output, "status")
   if (!is.null(status) && status != 0L) stop(paste(output, collapse = "\n"))
   data <- jsonlite::fromJSON(bridge, simplifyVector = FALSE, bigint_as_char = TRUE)
-  if (!identical(data$bridge_format, "alea-analysis-r") || data$bridge_version != 1L) {
+  if (!identical(data$bridge_format, "alkat-analysis-r") || data$bridge_version != 1L) {
     stop("unsupported R analysis bridge")
   }
   rows <- data$records
@@ -51,10 +51,10 @@ read_alea <- function(manifest, csv, reader,
                  statistics = group("stat:", FALSE), log_likelihood = group("log_likelihood:"),
                  generated = group("prediction:"),
                  available = as.data.frame(available, check.names = FALSE)),
-            class = "alea_analysis")
+            class = "alkat_analysis")
 }
 
-alea_rectangular <- function(x, chains = NULL, phase = "sampling") {
+alkat_rectangular <- function(x, chains = NULL, phase = "sampling") {
   if (!phase %in% c("warmup", "sampling")) stop("invalid phase")
   plan <- x$manifest$chains
   ids <- vapply(plan, function(c) c$id, character(1))

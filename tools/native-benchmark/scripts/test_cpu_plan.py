@@ -16,7 +16,7 @@ def write(path, value):
 class CampaignTests(unittest.TestCase):
     def test_construction_scope_is_explicit_and_cannot_silently_change(self):
         self.assertIsNone(cpu.construction_scope('historical receipt'))
-        marker = 'ALEA_CPU_PLAN_BUILD_SCOPE shared-prepared-data-v2\n'
+        marker = 'ALKAT_CPU_PLAN_BUILD_SCOPE shared-prepared-data-v2\n'
         self.assertEqual(cpu.construction_scope(marker), 'shared-prepared-data-v2')
         for text in (marker + marker, marker.replace('shared-prepared-data-v2', 'unknown')):
             with self.assertRaises(ValueError):
@@ -46,10 +46,10 @@ class CampaignTests(unittest.TestCase):
         folder.mkdir()
         lines = []
         for family, n, p in cpu.cases('smoke'):
-            lines.append(f'ALEA_CPU_PLAN_BEGIN {family} {n} {p}')
+            lines.append(f'ALKAT_CPU_PLAN_BEGIN {family} {n} {p}')
             for mode in cpu.MODES:
                 score = [1.] * (p + (family == 'normal'))
-                lines.append(f'ALEA_CPU_PLAN_VALUE {family} {n} {p} {mode} -12.0 {json.dumps(score)}')
+                lines.append(f'ALKAT_CPU_PLAN_VALUE {family} {n} {p} {mode} -12.0 {json.dumps(score)}')
                 for phase in cpu.PHASES:
                     directory = folder / 'raw' / f'regression_plan_{phase}_{family}_{n}_{p}' / mode / 'new'
                     full = f'regression_plan/{phase}/{family}/{n}/{p}/{mode}'

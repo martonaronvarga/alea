@@ -89,12 +89,12 @@ class ExactnessGuardTests(unittest.TestCase):
             root = Path(directory)
             snapshot = root / "tools/ci/public-api"
             snapshot.mkdir(parents=True)
-            (snapshot / "alea-mcmc.txt").write_text(
-                "impl<T> alea_mcmc::MarkovChain for alea_mcmc::hmc::Hmc<'_, T>\n"
-                "impl<T> alea_mcmc::MarkovChain for alea_mcmc::hmc::Hmc<'_, T>\n"
+            (snapshot / "alkat-mcmc.txt").write_text(
+                "impl<T> alkat_mcmc::MarkovChain for alkat_mcmc::hmc::Hmc<'_, T>\n"
+                "impl<T> alkat_mcmc::MarkovChain for alkat_mcmc::hmc::Hmc<'_, T>\n"
             )
             self.assertEqual(
-                exactness.discover_transitions(root), {"alea_mcmc::hmc::Hmc"}
+                exactness.discover_transitions(root), {"alkat_mcmc::hmc::Hmc"}
             )
 
 

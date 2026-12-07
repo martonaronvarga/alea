@@ -35,19 +35,19 @@ class CompatibilityTests(unittest.TestCase):
             root = Path(directory)
             snapshots = root / "tools/ci/public-api"
             snapshots.mkdir(parents=True)
-            snapshot = snapshots / "alea-example.txt"
-            content = "pub struct alea_example::A\n"
+            snapshot = snapshots / "alkat-example.txt"
+            content = "pub struct alkat_example::A\n"
             snapshot.write_text(content)
             review = {
                 "schema_version": 1,
                 "base_revision": "historical-provenance-only",
                 "decision": "compatible",
                 "rationale": "reviewed standalone addition",
-                "packages": {"alea-example": api.difference([], content.splitlines())},
+                "packages": {"alkat-example": api.difference([], content.splitlines())},
             }
             (snapshots.parent / "api-review.json").write_text(json.dumps(review))
             api.check(root)
-            snapshot.write_text(content + "pub fn alea_example::unreviewed()\n")
+            snapshot.write_text(content + "pub fn alkat_example::unreviewed()\n")
             with self.assertRaises(ValueError):
                 api.check(root)
 
@@ -56,13 +56,13 @@ class CompatibilityTests(unittest.TestCase):
             root = Path(directory)
             snapshots = root / "tools/ci/public-api"
             snapshots.mkdir(parents=True)
-            (snapshots / "alea-example.txt").write_text("")
+            (snapshots / "alkat-example.txt").write_text("")
             review = {
                 "schema_version": 1,
                 "base_revision": "historical-provenance-only",
                 "decision": "compatible",
                 "rationale": "incorrectly labeled removal",
-                "packages": {"alea-example": api.difference(["pub struct alea_example::A"], [])},
+                "packages": {"alkat-example": api.difference(["pub struct alkat_example::A"], [])},
             }
             (snapshots.parent / "api-review.json").write_text(json.dumps(review))
             with self.assertRaises(ValueError):

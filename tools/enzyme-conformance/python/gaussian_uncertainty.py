@@ -55,7 +55,7 @@ def check(record, scipy=False):
         require(o[i] == offset * ys, "offsets")
         require(y[i] == (1.5 - .75 * predictor + error + offset) * ys, "responses")
     # Exact independent fixture oracle; no floating normal-equation solver is
-    # used by Alea or the QR reference. Only this two-column Fraction calculation.
+    # used by Alkat or the QR reference. Only this two-column Fraction calculation.
     z = list(map(F, x[1::2]))
     adjusted = [F(a) - F(b) for a, b in zip(y, o)]
     sx, sxx = sum(z), sum(v*v for v in z)

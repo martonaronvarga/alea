@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/ci"))
 from api_compatibility import check, digest
 
-PACKAGES = ("alea-core", "alea-math", "alea-mcmc", "alea-runtime", "alea-math+faer", "alea-mcmc+faer")
+PACKAGES = ("alkat-core", "alkat-math", "alkat-mcmc", "alkat-runtime", "alkat-math+faer", "alkat-mcmc+faer")
+FIRST_ALKAT_VERSION = "0.1.1"
 
 
 def validate(root: Path, baseline: Path) -> None:
@@ -20,10 +21,13 @@ def validate(root: Path, baseline: Path) -> None:
     if review["decision"] != "pre_release_break":
         raise ValueError("first publication requires the deliberate unpublished API review")
     with (root / "crates/Cargo.toml").open("rb") as stream:
-        if tomllib.load(stream)["workspace"]["package"]["version"] != "0.1.0":
-            raise ValueError("initial-publication exception is only for 0.1.0")
+        if tomllib.load(stream)["workspace"]["package"]["version"] != FIRST_ALKAT_VERSION:
+            raise ValueError(f"initial-publication exception is only for Alkat {FIRST_ALKAT_VERSION}")
     for name in PACKAGES:
-        path = baseline / "tools/ci/public-api" / f"{name}.txt"
+        # The independently captured pre-rename API retains its original
+        # package name and declaration bytes, including the old digest.
+        original_name = "alea" + name.removeprefix("alkat")
+        path = baseline / "tools/ci/public-api" / f"{original_name}.txt"
         if digest(set(path.read_text().splitlines())) != review["packages"][name]["before"]:
             raise ValueError(f"{name}: baseline is not the reviewed unpublished API")
     print("first-publication API endpoints verified; no semver compatibility claim")

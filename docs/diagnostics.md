@@ -18,7 +18,7 @@ draws. The main outcomes are:
 | `BackendFailure` | Inspect the original error and any undelivered output |
 
 A single chain cannot provide between-chain R-hat. A short or constant series may
-have undefined diagnostics. Alea reports these cases rather than replacing them
+have undefined diagnostics. Alkat reports these cases rather than replacing them
 with reassuring numbers.
 
 ## Summarize one observable
@@ -27,9 +27,9 @@ with reassuring numbers.
 independent normal draws, so they illustrate the API rather than a fitted model:
 
 ```rust
-use alea::diagnostics::modern::summarize;
-use alea::distribution::Sample;
-use alea::distributions::scalar::Normal;
+use alkat::diagnostics::modern::summarize;
+use alkat::distribution::Sample;
+use alkat::distributions::scalar::Normal;
 use rand::{SeedableRng, rngs::SmallRng};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -61,7 +61,7 @@ drop NaNs.
 
 ## Read the numbers together
 
-**R-hat** compares variation within and between chains. Alea reports the larger
+**R-hat** compares variation within and between chains. Alkat reports the larger
 of rank-normalized split R-hat and folded R-hat. Values near 1 are desirable;
 1.01 is the session's default warning threshold. A good R-hat alone does not
 rule out a shared failure to explore another mode.

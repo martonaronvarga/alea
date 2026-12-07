@@ -11,209 +11,209 @@
     "parameter_names": true
   },
   "packages": {
-    "alea": {
-      "file": "alea.txt",
+    "alkat": {
+      "file": "alkat.txt",
       "items": 53,
-      "sha256": "ada0aeb28a0e3c34e0f095f43e9e7784f340b0ddd081ec6fb46859f51acf5f86"
+      "sha256": "e63984b7c740dd903123d897a9c5ec4358cd82cccfa3f08c7ee90b8fd7874ade"
     },
-    "alea-autodiff": {
-      "file": "alea-autodiff.txt",
+    "alkat-autodiff": {
+      "file": "alkat-autodiff.txt",
       "items": 83,
-      "sha256": "bd9a4bf9e608602befb72fe00a3685c9cfe8b61af343c45a6d5b9ca379fc1dff"
+      "sha256": "ec8297e00846b96ff73ebc294ae845ed9311745a809785d90e4b9204560a9d1f"
     },
-    "alea-core": {
-      "file": "alea-core.txt",
+    "alkat-core": {
+      "file": "alkat-core.txt",
       "items": 2036,
-      "sha256": "d44ed8ad32aabf94863a7ad975a6455cd510e2358990f61f4dbd3d5e55c39472"
+      "sha256": "16095c6888a9d0f98c7bbff49a9bf3f7b33f8680ca23595dba92a0f5decca006"
     },
-    "alea-distributions": {
-      "file": "alea-distributions.txt",
+    "alkat-distributions": {
+      "file": "alkat-distributions.txt",
       "items": 5126,
-      "sha256": "d0529c6d5f7bdd9aebe0161fac120b6dbb5d77d1550d350cebe282667cd9149e"
+      "sha256": "6bb617267df671c70fe4d44549406cf5fb657ec9c7473db5b26e5a3a5abc8fdb"
     },
-    "alea-ffi": {
-      "file": "alea-ffi.txt",
+    "alkat-ffi": {
+      "file": "alkat-ffi.txt",
       "items": 74,
-      "sha256": "39a5f1a0bcdf39d5cba9bd5f0c595863e529c6196561d40f2693eb1412b04129"
+      "sha256": "7c9de840fb84e643f4facc3776d811ee624a0872a79b8d1171640486885f7943"
     },
-    "alea-math": {
-      "file": "alea-math.txt",
+    "alkat-math": {
+      "file": "alkat-math.txt",
       "items": 888,
-      "sha256": "8ca8f8ea9802813988b4ad97bf3505f8a0db84af318e74dceee13e6e98aec981"
+      "sha256": "096259bc8e038b4114ac9556283af7118fe46fcb53f7026db8706a80d93da305"
     },
-    "alea-mcmc": {
-      "file": "alea-mcmc.txt",
+    "alkat-mcmc": {
+      "file": "alkat-mcmc.txt",
       "items": 3764,
-      "sha256": "16ce15b01716bd7ddf01e2f0fee144de2bee101a4959c2bfd396678d789a93fe"
+      "sha256": "81f5d0b79b47daf708aca0429fe6c487380e8eb5f77df9c8f3b62343410a3554"
     },
-    "alea-runtime": {
-      "file": "alea-runtime.txt",
+    "alkat-runtime": {
+      "file": "alkat-runtime.txt",
       "items": 1010,
-      "sha256": "26960d6b9b72932da7650e2c1f0f8884c2586ded755d92579f0367958a8ccac3"
+      "sha256": "bad48870c447ef7465dcd957336ff9622eedc2f00bf98423c6965ff8e7f4c1f5"
     },
-    "alea-smc": {
-      "file": "alea-smc.txt",
+    "alkat-smc": {
+      "file": "alkat-smc.txt",
       "items": 10,
-      "sha256": "70888e7d8cca5a4dea7e7cdd11c393f4eacdcf3b55413976d70985b11b291ff9"
+      "sha256": "a7c7ca2de4c9fdcd418ee1cb6594b88718ea58d28e11800a2372d189a1b39b46"
     }
   },
   "variants": {
-    "alea-core+faer": {
-      "package": "alea-core",
+    "alkat-core+faer": {
+      "package": "alkat-core",
       "features": [
-        "alea-core/faer"
+        "alkat-core/faer"
       ],
-      "same_as": "alea-core"
+      "same_as": "alkat-core"
     },
-    "alea-core+tracing": {
-      "package": "alea-core",
+    "alkat-core+tracing": {
+      "package": "alkat-core",
       "features": [
-        "alea-core/tracing"
+        "alkat-core/tracing"
       ],
-      "same_as": "alea-core"
+      "same_as": "alkat-core"
     },
-    "alea-math+tracing": {
-      "package": "alea-math",
+    "alkat-math+tracing": {
+      "package": "alkat-math",
       "features": [
-        "alea-math/tracing"
+        "alkat-math/tracing"
       ],
-      "same_as": "alea-math"
+      "same_as": "alkat-math"
     },
-    "alea-mcmc+tracing": {
-      "package": "alea-mcmc",
+    "alkat-mcmc+tracing": {
+      "package": "alkat-mcmc",
       "features": [
-        "alea-mcmc/tracing"
+        "alkat-mcmc/tracing"
       ],
-      "same_as": "alea-mcmc"
+      "same_as": "alkat-mcmc"
     },
-    "alea-distributions+tracing": {
-      "package": "alea-distributions",
+    "alkat-distributions+tracing": {
+      "package": "alkat-distributions",
       "features": [
-        "alea-distributions/tracing"
+        "alkat-distributions/tracing"
       ],
-      "same_as": "alea-distributions"
+      "same_as": "alkat-distributions"
     },
-    "alea-autodiff+tracing": {
-      "package": "alea-autodiff",
+    "alkat-autodiff+tracing": {
+      "package": "alkat-autodiff",
       "features": [
-        "alea-autodiff/tracing"
+        "alkat-autodiff/tracing"
       ],
-      "same_as": "alea-autodiff"
+      "same_as": "alkat-autodiff"
     },
-    "alea-ffi+tracing": {
-      "package": "alea-ffi",
+    "alkat-ffi+tracing": {
+      "package": "alkat-ffi",
       "features": [
-        "alea-ffi/tracing"
+        "alkat-ffi/tracing"
       ],
-      "same_as": "alea-ffi"
+      "same_as": "alkat-ffi"
     },
-    "alea+tracing": {
-      "package": "alea",
+    "alkat+tracing": {
+      "package": "alkat",
       "features": [
-        "alea/tracing"
+        "alkat/tracing"
       ],
-      "same_as": "alea"
+      "same_as": "alkat"
     },
-    "alea-runtime+tracing": {
-      "package": "alea-runtime",
+    "alkat-runtime+tracing": {
+      "package": "alkat-runtime",
       "features": [
-        "alea-runtime/tracing"
+        "alkat-runtime/tracing"
       ],
-      "same_as": "alea-runtime"
+      "same_as": "alkat-runtime"
     },
-    "alea+simd": {
-      "package": "alea",
+    "alkat+simd": {
+      "package": "alkat",
       "features": [
-        "alea/simd"
+        "alkat/simd"
       ],
-      "same_as": "alea"
+      "same_as": "alkat"
     },
-    "alea-distributions+branch-hints": {
-      "package": "alea-distributions",
+    "alkat-distributions+branch-hints": {
+      "package": "alkat-distributions",
       "features": [
-        "alea-distributions/branch-hints"
+        "alkat-distributions/branch-hints"
       ],
-      "same_as": "alea-distributions"
+      "same_as": "alkat-distributions"
     },
-    "alea-autodiff+std-autodiff": {
-      "package": "alea-autodiff",
+    "alkat-autodiff+std-autodiff": {
+      "package": "alkat-autodiff",
       "features": [
-        "alea-autodiff/std-autodiff"
+        "alkat-autodiff/std-autodiff"
       ],
-      "same_as": "alea-autodiff"
+      "same_as": "alkat-autodiff"
     },
-    "alea-distributions+simd": {
-      "package": "alea-distributions",
+    "alkat-distributions+simd": {
+      "package": "alkat-distributions",
       "features": [
-        "alea-distributions/simd"
+        "alkat-distributions/simd"
       ],
-      "same_as": "alea-distributions"
+      "same_as": "alkat-distributions"
     },
-    "alea-math+simd": {
-      "package": "alea-math",
+    "alkat-math+simd": {
+      "package": "alkat-math",
       "features": [
-        "alea-math/simd"
+        "alkat-math/simd"
       ],
-      "same_as": "alea-math"
+      "same_as": "alkat-math"
     },
-    "alea-mcmc+simd": {
-      "package": "alea-mcmc",
+    "alkat-mcmc+simd": {
+      "package": "alkat-mcmc",
       "features": [
-        "alea-mcmc/simd"
+        "alkat-mcmc/simd"
       ],
-      "same_as": "alea-mcmc"
+      "same_as": "alkat-mcmc"
     }
   },
   "feature_packages": {
-    "alea+analysis": {
-      "file": "alea+analysis.txt",
+    "alkat+analysis": {
+      "file": "alkat+analysis.txt",
       "items": 54,
-      "sha256": "0a7dcca95dfbe1e898b295652eac6bb005d946c3f4e5da685ab9a9e4a486231f"
+      "sha256": "598c4f7e3be97defd4995992aa12427139820c5d05e9bfda51f9eb051407218c"
     },
-    "alea-runtime+analysis": {
-      "file": "alea-runtime+analysis.txt",
+    "alkat-runtime+analysis": {
+      "file": "alkat-runtime+analysis.txt",
       "items": 1140,
-      "sha256": "edbe09e3c42d285bef557b42f2c0efd6de70f050b0d3bba27f8b8f0db89bf915"
+      "sha256": "a6414d9d2bc2a05df5c77b821015090ff64efaabc588721145b049b292ab00fd"
     },
-    "alea-runtime+faer": {
-      "file": "alea-runtime+faer.txt",
+    "alkat-runtime+faer": {
+      "file": "alkat-runtime+faer.txt",
       "items": 1044,
-      "sha256": "3d82108e2291ee3e2afdfb629766188cc3fd2e84075434b23e730fa9d7773dd8"
+      "sha256": "9a2ad93ffa2fb93e402cb5f3ed72fc39a138d1c9e618c00724c713e86a47cfd4"
     },
-    "alea+distributions": {
-      "file": "alea+distributions.txt",
+    "alkat+distributions": {
+      "file": "alkat+distributions.txt",
       "items": 56,
-      "sha256": "454f51c7035dd91b3e5293753fbcf00c213cb6f240691795b45453d13e475cc6"
+      "sha256": "0cd639fb96fa10069a2724b3b77a1f5c48143a419f8fe43f9c472fa3923e4e7d"
     },
-    "alea+autodiff": {
-      "file": "alea+autodiff.txt",
+    "alkat+autodiff": {
+      "file": "alkat+autodiff.txt",
       "items": 54,
-      "sha256": "3474e3fb8d24059b7bd6b63c50eaec12276287465b4e3c1e7548c21415a69381"
+      "sha256": "a34768b4bb5eca9ca810777594541756ed8a671c6aa857221f6551c296a61fcb"
     },
-    "alea+faer": {
-      "file": "alea+faer.txt",
+    "alkat+faer": {
+      "file": "alkat+faer.txt",
       "items": 53,
-      "sha256": "ada0aeb28a0e3c34e0f095f43e9e7784f340b0ddd081ec6fb46859f51acf5f86"
+      "sha256": "e63984b7c740dd903123d897a9c5ec4358cd82cccfa3f08c7ee90b8fd7874ade"
     },
-    "alea+distributions+autodiff+faer": {
-      "file": "alea+distributions+autodiff+faer.txt",
+    "alkat+distributions+autodiff+faer": {
+      "file": "alkat+distributions+autodiff+faer.txt",
       "items": 57,
-      "sha256": "99a8fc0e92259e5e51c906d58c77e480c9099ebaecba82065d4ee3feedcf60b8"
+      "sha256": "f117b604137c3d0ef6d2b6ffe0349b46f5018c9cda9aebc948a8e29653d0c5cb"
     },
-    "alea-distributions+faer": {
-      "file": "alea-distributions+faer.txt",
+    "alkat-distributions+faer": {
+      "file": "alkat-distributions+faer.txt",
       "items": 5201,
-      "sha256": "7471ef28a3b7a5da144d7add8990563ade097ba4bd9ff1af6a789c0a944843cc"
+      "sha256": "bb603ebf87c5658b94e15a9fbdb66ce5663810bacc9ba617d4d1443907dc2520"
     },
-    "alea-math+faer": {
-      "file": "alea-math+faer.txt",
+    "alkat-math+faer": {
+      "file": "alkat-math+faer.txt",
       "items": 995,
-      "sha256": "d79f891d41652c52bc4e9f16231d11dc439c64602364c169b71fa45b08cc53b8"
+      "sha256": "348212ef8d0031e8efbe9503bd383ce172728ecf68684674a9265a3e30ad0a51"
     },
-    "alea-mcmc+faer": {
-      "file": "alea-mcmc+faer.txt",
+    "alkat-mcmc+faer": {
+      "file": "alkat-mcmc+faer.txt",
       "items": 3769,
-      "sha256": "3b4a240aad3863bb4b2f1d57d5b63d293dd2fa09ade723e1ea854e6d82625e13"
+      "sha256": "786cd544aeba847028896fc83b328cc9fb5c2bfce37226fe5f45fb2014201467"
     }
   }
 }

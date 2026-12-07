@@ -10,9 +10,9 @@ Add `rayon = "1.12"` to your dependencies. This example samples a two-dimensiona
 standard normal target on two worker threads:
 
 ```rust
-use alea::distributions::StandardNormalTarget;
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::{
+use alkat::distributions::StandardNormalTarget;
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::{
     ensemble::Execution,
     session::{SamplerConfig, SessionBuilder, Warmup, storage::Discard},
 };
@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The factory creates a separate target inside each chain worker. This supports
 models with local reusable scratch that cannot be shared across threads. Keep the
-pool alive until the run finishes. Alea does not install or resize a global pool.
+pool alive until the run finishes. Alkat does not install or resize a global pool.
 
 Logical chain IDs come from the input order. A parallel run may interleave output
 differently, while the per-chain random streams remain tied to those IDs.
@@ -55,8 +55,8 @@ session starts its draw count at the completed checkpoint indices. Redirected
 stderr receives plain start and stop messages. A terminal redraws in place
 and respects `NO_COLOR`. The existing sink receives the same draw records.
 
-For lower-level runs, use `alea::ensemble::run_with_progress` or
-`alea::output::run_chain_with_progress`. The session example also accepts
+For lower-level runs, use `alkat::ensemble::run_with_progress` or
+`alkat::output::run_chain_with_progress`. The session example also accepts
 `--progress` after its new output-directory argument.
 
 ## Choose where draws go
@@ -85,9 +85,9 @@ token. The following program stops after 32 retained draws, saves a checkpoint,
 and writes the remaining 96 draws to a new file:
 
 ```rust
-use alea::distributions::StandardNormalTarget;
-use alea::sampling::{NutsOptions, adapt::MetricKind};
-use alea::{
+use alkat::distributions::StandardNormalTarget;
+use alkat::sampling::{NutsOptions, adapt::MetricKind};
+use alkat::{
     ensemble::Execution,
     session::{
         Checkpoint, SamplerConfig, OwnedDraw, SessionBuilder, Warmup,
@@ -108,7 +108,7 @@ fn settings() -> Result<SessionBuilder, Box<dyn std::error::Error>> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output = std::env::temp_dir().join(format!(
-        "alea-guide-{}-{}",
+        "alkat-guide-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
@@ -147,14 +147,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect(false)
         .build()?;
     let sink = DurableSink::create_new(
-        output.join("continuation.alea"),
+        output.join("continuation.alkat"),
         resumed.provenance(),
         1_000_000,
     )?;
     let result = resumed.run(|_| Ok(StandardNormalTarget::new(1)), Execution::Sequential, &sink)?;
     assert_eq!(result.chains[0].completed, 128);
 
-    let mut reader = DrawReader::new(File::open(output.join("continuation.alea"))?, 65_536)?;
+    let mut reader = DrawReader::new(File::open(output.join("continuation.alkat"))?, 65_536)?;
     let mut count = 0;
     while reader.next_draw()?.is_some() {
         count += 1;
@@ -203,7 +203,7 @@ parent directory according to their platform's rules.
 
 ## Export a named sampling table
 
-Enable Alea's `analysis` feature to write a CSV table and a JSON manifest. This
+Enable Alkat's `analysis` feature to write a CSV table and a JSON manifest. This
 format carries named physical parameters, optional free coordinates, transition
 statistics, scalar predictions and pointwise likelihoods. It is separate from a
 checkpoint: use checkpoints to resume a computation.
@@ -212,12 +212,12 @@ The following example writes to memory. Pass files or other `std::io::Write`
 streams instead to save a fit without keeping all rows in memory.
 
 ```rust
-use alea::analysis::{AnalysisSpec, AnalysisWriter, ChainStatus, Provenance};
-use alea::distributions::modeling::normal;
-use alea::math::buffer::OwnedBuffer;
-use alea::model::{assembly::ModelBuilder, prediction::NamedOutput};
-use alea::output::{ChainId, DiagnosticTransition, Draw, Phase, SCHEMA_VERSION};
-use alea::sampling::{HmcOptions, Nuts, adapt::{HmcWarmup, WarmupOptions}, config::TreeDepth};
+use alkat::analysis::{AnalysisSpec, AnalysisWriter, ChainStatus, Provenance};
+use alkat::distributions::modeling::normal;
+use alkat::math::buffer::OwnedBuffer;
+use alkat::model::{assembly::ModelBuilder, prediction::NamedOutput};
+use alkat::output::{ChainId, DiagnosticTransition, Draw, Phase, SCHEMA_VERSION};
+use alkat::sampling::{HmcOptions, Nuts, adapt::{HmcWarmup, WarmupOptions}, config::TreeDepth};
 use rand::{SeedableRng, rngs::SmallRng};
 use std::collections::BTreeMap;
 
@@ -291,7 +291,7 @@ writing. An I/O error or a callback panic poisons the stream; discard it.
 
 ### CSV and manifest contract
 
-Whole-factor manifests identify `alea-analysis`, schema version `2`, kind
+Whole-factor manifests identify `alkat-analysis`, schema version `2`, kind
 `sampling`. Explicit native batch-row partitions use version `3`: every
 predictive unit additionally records `batch_rows` with original factor names,
 local row indices and complete factor row counts. The strict reader validates
@@ -356,8 +356,8 @@ text values. Contents use row-major order, with the last axis varying fastest;
 a scalar has no axes and exactly one value.
 
 ```rust
-use alea::analysis::{ArrayValues, DataArray, DataAxis, ObservedData, PosteriorPredictive};
-# use alea::analysis::AnalysisSpec;
+use alkat::analysis::{ArrayValues, DataArray, DataAxis, ObservedData, PosteriorPredictive};
+# use alkat::analysis::AnalysisSpec;
 fn attach_data(spec: &mut AnalysisSpec) {
     let trials = DataAxis {
         name: "trial".into(),
@@ -411,8 +411,8 @@ python3 tools/downstream-conformance/python/conversion.py fit.json draws.csv fit
 Output paths must be new. The converter validates the original artifact before
 creating an Xarray DataTree. It exports `posterior`, `sample_stats`,
 `log_likelihood`, `observed_data`, `constant_data` and `posterior_predictive`
-when available. Unbound predictions use `generated_quantities`; raw free
-coordinates use `alea_unconstrained`. Parameter names and absolute chain/draw
+when available. Unbound predictions use `generated_quantities`. Raw free
+coordinates are stored separately. Parameter names and absolute chain/draw
 identities are preserved. Keep the CSV and manifest as the original record.
 
 ```python
@@ -424,7 +424,7 @@ print(loo["pareto_k"])
 print(loo.attrs["warning_messages_json"])
 ```
 
-Alea's stored Hamiltonian is reported as `initial_energy`, since ArviZ's `energy`
+Alkat's stored Hamiltonian is reported as `initial_energy`, since ArviZ's `energy`
 means the accepted proposal's energy. `integration_steps` counts integrator
 macrosteps and is not renamed to leapfrog steps. Absent optional statistics remain
 absent, with availability in `sample_stats_available`; mixed availability within
@@ -449,13 +449,13 @@ The exact tested Python versions are in
 ### Read in R
 
 The R reader calls the same strict Python standard-library validator, then reads
-a typed JSON bridge with jsonlite. Set `ALEA_PYTHON` if Python is not on PATH.
+a typed JSON bridge with jsonlite. Set `ALKAT_PYTHON` if Python is not on PATH.
 
 ```r
 source("tools/downstream-conformance/r/analysis.R")
-fit <- read_alea("fit.json", "draws.csv",
+fit <- read_alkat("fit.json", "draws.csv",
                  reader = "tools/downstream-conformance/python/analysis.py")
-grid <- alea_rectangular(fit)
+grid <- alkat_rectangular(fit)
 print(fit$posterior)
 print(fit$manifest$observed_data)
 ```
@@ -463,5 +463,5 @@ print(fit$manifest$observed_data)
 Chain and draw identifiers and integer statistic counts are decimal strings to
 preserve all 64 bits. Unavailable values are `NA`; supported false and zero retain
 their values. To select chains explicitly, pass character identifiers, for example
-`alea_rectangular(fit, chains = c("0", "2"))`. Failed rows remain in the complete
+`alkat_rectangular(fit, chains = c("0", "2"))`. Failed rows remain in the complete
 record even when a valid subset is selected for analysis.

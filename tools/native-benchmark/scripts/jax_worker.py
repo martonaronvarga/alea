@@ -172,7 +172,7 @@ def main():
             path = args.output / f'chain-{chain}.csv'
             with path.open('x') as stream:
                 writer = csv.writer(stream, lineterminator='\n')
-                # Free-coordinate names allow the existing same-engine Alea
+                # Free-coordinate names allow the existing same-engine Alkat
                 # diagnostic reader to consume these without another transform.
                 writer.writerow([f'q{j}' for j in range(dimension)])
                 writer.writerows(positions.tolist())

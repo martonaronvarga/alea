@@ -1,28 +1,28 @@
 [workspace]
 resolver = "3"
-members = ["alea", "alea-math", "alea-core", "alea-distributions", "alea-autodiff", "alea-mcmc", "alea-runtime", "alea-smc", "alea-ffi", "alea-cli"]
+members = ["alkat", "alkat-math", "alkat-core", "alkat-distributions", "alkat-autodiff", "alkat-mcmc", "alkat-runtime", "alkat-smc", "alkat-ffi", "alkat-cli"]
 
 [workspace.package]
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Marton Aron Varga <contact@martonaronvarga.dev>"]
-repository = "https://github.com/martonaronvarga/alea"
-homepage = "https://github.com/martonaronvarga/alea"
+repository = "https://github.com/martonaronvarga/alkat"
+homepage = "https://github.com/martonaronvarga/alkat"
 license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-alea = { version = "0.1.1", path = "alea" }
-alea-math = { version = "0.1.1", path = "alea-math" }
-alea-core = { version = "0.1.1", path = "alea-core" }
-alea-distributions = { version = "0.1.1", path = "alea-distributions" }
-alea-autodiff = { version = "0.1.1", path = "alea-autodiff" }
-alea-mcmc = { version = "0.1.1", path = "alea-mcmc" }
-alea-runtime = { version = "0.1.1", path = "alea-runtime" }
-alea-smc = { version = "0.1.1", path = "alea-smc" }
-alea-ffi = { version = "0.1.1", path = "alea-ffi" }
-alea-cli = { version = "0.1.1", path = "alea-cli" }
+alkat = { version = "0.1.1", path = "alkat" }
+alkat-math = { version = "0.1.1", path = "alkat-math" }
+alkat-core = { version = "0.1.1", path = "alkat-core" }
+alkat-distributions = { version = "0.1.1", path = "alkat-distributions" }
+alkat-autodiff = { version = "0.1.1", path = "alkat-autodiff" }
+alkat-mcmc = { version = "0.1.1", path = "alkat-mcmc" }
+alkat-runtime = { version = "0.1.1", path = "alkat-runtime" }
+alkat-smc = { version = "0.1.1", path = "alkat-smc" }
+alkat-ffi = { version = "0.1.1", path = "alkat-ffi" }
+alkat-cli = { version = "0.1.1", path = "alkat-cli" }
 rand = "0.10.1"
 chacha20 = { version = "0.10", default-features = false, features = ["rng"] }
 rayon = "1.12"
@@ -55,7 +55,7 @@ pprof = { version = "0.15", features = ["flamegraph", "criterion"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(miri)', 'cfg(alea_l42_joint)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(miri)', 'cfg(alkat_l42_joint)'] }
 
 [workspace.lints.clippy]
 correctness = { level = "deny", priority = -1 }

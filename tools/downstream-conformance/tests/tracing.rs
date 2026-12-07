@@ -32,7 +32,7 @@ fn facade_soft_forwarding_traces_directional_normalization_with_its_error_label(
     let observed = Arc::new(AtomicBool::new(false));
     let subscriber = Registry::default().with(Estimated(observed.clone()));
     tracing::subscriber::with_default(subscriber, || {
-        let b = alea::distributions::directional::Bingham::new(vec![-3., -1., 0.]).unwrap();
+        let b = alkat::distributions::directional::Bingham::new(vec![-3., -1., 0.]).unwrap();
         assert!(b.log_normalizer().is_finite());
     });
     assert!(observed.load(Ordering::Relaxed));

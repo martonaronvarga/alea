@@ -20,14 +20,14 @@ class MiriSelectionTests(unittest.TestCase):
             cargo.write_text(
                 f"#!{sys.executable}\n"
                 "import json, os, sys\n"
-                "with open(os.environ['ALEA_TEST_CARGO_CALLS'], 'a') as output:\n"
+                "with open(os.environ['ALKAT_TEST_CARGO_CALLS'], 'a') as output:\n"
                 "    output.write(json.dumps({'args':sys.argv[1:], 'flags':os.environ['MIRIFLAGS']})+'\\n')\n"
             )
             cargo.chmod(0o755)
             result = subprocess.run(
                 ["bash", str(ROOT / "tools/ci/miri.sh"), scope],
                 env={**os.environ, "PATH":str(directory) + os.pathsep + os.environ["PATH"],
-                     "ALEA_TEST_CARGO_CALLS":str(log)},
+                     "ALKAT_TEST_CARGO_CALLS":str(log)},
                 text=True, capture_output=True, check=False,
             )
             calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -39,8 +39,8 @@ class MiriSelectionTests(unittest.TestCase):
             "targets":"rejects_precision_collapse_with_deterministic_transcendentals",
         }
         sources = {
-            "storage":ROOT / "crates/alea-math/src/numeric.rs",
-            "targets":ROOT / "crates/alea-core/tests/transforms.rs",
+            "storage":ROOT / "crates/alkat-math/src/numeric.rs",
+            "targets":ROOT / "crates/alkat-core/tests/transforms.rs",
         }
         for scope, name in exact.items():
             with self.subTest(scope=scope):

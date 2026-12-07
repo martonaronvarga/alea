@@ -3,32 +3,32 @@
 version = 4
 
 [[package]]
-name = "alea"
+name = "alkat"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-distributions",
- "alea-math",
- "alea-mcmc",
- "alea-runtime",
+ "alkat-core",
+ "alkat-distributions",
+ "alkat-math",
+ "alkat-mcmc",
+ "alkat-runtime",
 ]
 
 [[package]]
-name = "alea-core"
+name = "alkat-core"
 version = "0.1.1"
 dependencies = [
- "alea-math",
+ "alkat-math",
  "rand",
  "thiserror",
 ]
 
 [[package]]
-name = "alea-distributions"
+name = "alkat-distributions"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-ffi",
- "alea-math",
+ "alkat-core",
+ "alkat-ffi",
+ "alkat-math",
  "libm",
  "once_cell",
  "pulp",
@@ -40,7 +40,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-ffi"
+name = "alkat-ffi"
 version = "0.1.1"
 dependencies = [
  "cc",
@@ -48,7 +48,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-math"
+name = "alkat-math"
 version = "0.1.1"
 dependencies = [
  "aligned-vec",
@@ -59,11 +59,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-mcmc"
+name = "alkat-mcmc"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-math",
+ "alkat-core",
+ "alkat-math",
  "pulp",
  "rand",
  "rand_distr",
@@ -71,12 +71,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-runtime"
+name = "alkat-runtime"
 version = "0.1.1"
 dependencies = [
- "alea-core",
- "alea-math",
- "alea-mcmc",
+ "alkat-core",
+ "alkat-math",
+ "alkat-mcmc",
  "arc-swap",
  "chacha20",
  "rand",
@@ -89,10 +89,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "alea-wiener-modeling-benchmark"
+name = "alkat-wiener-modeling-benchmark"
 version = "0.0.0"
 dependencies = [
- "alea",
+ "alkat",
  "rand",
  "rayon",
  "serde",

@@ -1,9 +1,9 @@
 # Installation
 
-Alea requires Rust 1.95 or later and Cargo. The default build compiles
+Alkat requires Rust 1.95 or later and Cargo. The default build compiles
 with stable Rust and does not require a C compiler, BLAS, Enzyme, or Nix.
 
-## Add Alea to a project
+## Add Alkat to a project
 
 Create an application:
 
@@ -16,13 +16,13 @@ Add these entries to its `Cargo.toml`:
 
 ```toml
 [dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", branch = "main" }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main" }
 ```
 
 Cargo records the resolved Git revision in `Cargo.lock`. Keep that file with your
 application and use `cargo build --locked` for saved analyses. For an explicit
 source pin, use the revision recorded in the lockfile as the dependency’s `rev`.
-Alea is installed from Git or a source checkout, rather than crates.io.
+Alkat is installed from Git or a source checkout, rather than crates.io.
 
 Copy the program in [Your first model](getting-started.md) into `src/main.rs`, then
 run it:
@@ -39,7 +39,7 @@ for debugging, but its execution time does not represent sampling performance.
 Enable distribution laws and typed likelihood factors on the same dependency:
 
 ```toml
-alea = { git = "https://github.com/martonaronvarga/alea", branch = "main", features = ["distributions"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["distributions"] }
 rand = "0.10.1"
 ```
 
@@ -47,12 +47,12 @@ The `distributions` feature builds native cubature, so install a C compiler. On
 Windows, use the MSVC Rust target and Visual Studio C++ build tools. Add `rand`
 when your code supplies its own random-number generator.
 
-Import the public API through `alea`:
+Import the public API through `alkat`:
 
 ```rust
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use alea::distributions::scalar::Normal;
-    use alea::prelude::*;
+    use alkat::distributions::scalar::Normal;
+    use alkat::prelude::*;
     let law = Normal::new(0.0, 1.0)?;
     let _ = law;
     Ok::<(), Box<dyn std::error::Error>>(())
@@ -60,14 +60,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 The internal workspace crates do not need to appear in your application's
-manifest. Alea uses GPL-3.0-or-later; see [Licensing](../LICENSING.md) for the terms
+manifest. Alkat uses GPL-3.0-or-later; see [Licensing](../LICENSING.md) for the terms
 of the included components.
 
 ## Build from a checkout
 
 ```sh
-git clone --recurse-submodules https://github.com/martonaronvarga/alea.git
-cd alea
+git clone --recurse-submodules https://github.com/martonaronvarga/alkat.git
+cd alkat
 cargo test --manifest-path crates/Cargo.toml --workspace --locked
 ```
 
@@ -80,7 +80,7 @@ git submodule update --init --recursive
 When using an unpacked source archive, add path dependencies instead:
 
 ```toml
-alea = { path = "../alea/crates/alea", features = ["distributions"] }
+alkat = { path = "../alkat/crates/alkat", features = ["distributions"] }
 ```
 
 ## Optional backends
@@ -103,7 +103,7 @@ Wiener kernels already mark rare recovery paths as cold on stable Rust. The
 For example, enable Faer:
 
 ```toml
-alea = { git = "https://github.com/martonaronvarga/alea", branch = "main", features = ["faer"] }
+alkat = { git = "https://github.com/martonaronvarga/alkat", branch = "main", features = ["faer"] }
 ```
 
 The checkout includes pinned Nix environments for optional compilers and native

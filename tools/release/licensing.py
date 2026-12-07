@@ -1,9 +1,9 @@
-"""Alea's package-license boundary and required redistributed notices."""
+"""Alkat's package-license boundary and required redistributed notices."""
 from pathlib import Path
 
 PERMISSIVE = "MIT OR Apache-2.0"
 NATIVE = "GPL-3.0-or-later"
-NATIVE_PACKAGES = frozenset({"alea", "alea-ffi", "alea-distributions", "alea-cli"})
+NATIVE_PACKAGES = frozenset({"alkat", "alkat-ffi", "alkat-distributions", "alkat-cli"})
 
 
 def expected_license(name: str) -> str:
@@ -24,7 +24,7 @@ def check_graph(packages: list[dict]) -> None:
     """Reject a permissive declaration hiding a production native dependency."""
     by_name = {p["name"]: p for p in packages}
     def uses_native(name, seen):
-        if name == "alea-ffi":
+        if name == "alkat-ffi":
             return True
         if name in seen:
             return False
