@@ -147,6 +147,10 @@ fn covariance_block_orientation_full_density_and_all_scores_match_independent_ch
         ["mu0", "mu1", "s0", "s1", "loading"]
     );
     let target = model.into_target().unwrap();
+    let typed = conformance::covariance_typed(&x, &y)
+        .unwrap()
+        .into_target()
+        .unwrap();
     let reference = conformance::build("covariance", 32, 2, &x, &y)
         .unwrap()
         .into_target()
@@ -180,11 +184,15 @@ fn covariance_block_orientation_full_density_and_all_scores_match_independent_ch
         let mut actual = [0.; 5];
         let got = target.logp_grad(&q, &mut actual).unwrap();
         assert!((got - value).abs() < 2e-10 * (1. + value.abs()));
+        let mut typed_score = [0.; 5];
+        let typed_value = typed.logp_grad(&q, &mut typed_score).unwrap();
+        assert!((typed_value - value).abs() < 2e-10 * (1. + value.abs()));
         assert!(
             (reference.logp_grad(&q, &mut [0.; 5]).unwrap() - value).abs()
                 < 2e-10 * (1. + value.abs())
         );
         for (k, (&a, &g)) in actual.iter().zip(&gradient).enumerate() {
+            assert!((typed_score[k] - g).abs() < 2e-10 * (1. + g.abs()));
             assert!(
                 (a - g).abs() < 2e-10 * (1. + g.abs()),
                 "covariance coordinate {k}: {a} != {g}"

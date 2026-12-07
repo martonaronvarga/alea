@@ -49,7 +49,8 @@ class SourceTests(unittest.TestCase):
                     "crates/alea-cli/src/bin/bench.rs", "crates/alea-mcmc/examples/hard_nuts.rs",
                     "tools/native-benchmark/stan/linear", "tools/native-benchmark/results/raw.json",
                     "tools/native-benchmark/scripts/private.json", "tools/wiener-validation/failures.jsonl",
-                    "tools/wiener-modeling/data/empirical.csv"]
+                    "tools/wiener-modeling/data/empirical.csv",
+                    "tools/lpa-gpu/generated-server", "tools/lpa-gpu/timings.json"]
         for name in excluded:
             p = self.root / name
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -58,6 +59,8 @@ class SourceTests(unittest.TestCase):
 
     def test_verification_source_and_locks_ship_without_generated_artifacts(self):
         included = ['docs/native-model-performance.md','docs/kernel-optimization.md',
+                    'docs/lpa-optimization.md','tools/lpa-gpu/README.md',
+                    'tools/lpa-gpu/lpa_diagonal.fut','tools/lpa-gpu/build.sh',
                     'tools/bench-features.sh',
                     'tools/native-benchmark/PINNED.json','tools/native-benchmark/REPORT.md',
                     'tools/native-benchmark/stan/linear.stan','tools/native-benchmark/scripts/replay.py',

@@ -33,6 +33,7 @@ DOCS = {
     "wiener.md", "wiener-numerics.md", "troubleshooting.md", "releases.md",
     "enzyme-native-models.md", "metric-contract.md",
     "native-model-performance.md", "kernel-optimization.md", "tensor-ir.md",
+    "lpa-optimization.md",
 }
 TOOLS = {"ci", "release", "documentation", "downstream-conformance", "compile-fail", "enzyme-conformance"}
 VERIFICATION_TOOLS = {"native-benchmark", "wiener-validation", "wiener-modeling"}
@@ -57,6 +58,9 @@ def allowed_source_path(relative: PurePosixPath) -> bool:
     if parts[0] == "tools":
         if str(relative) == "tools/bench-features.sh":
             return True
+        if parts[1] == "lpa-gpu":
+            # Ship sources and instructions, never locally generated binaries or timing data.
+            return len(parts) == 3 and relative.suffix in {".fut", ".md", ".py", ".sh"}
         if parts[1] in VERIFICATION_TOOLS:
             # Do not admit arbitrary generated outputs or extensionless Stan binaries.
             tail = parts[2:]

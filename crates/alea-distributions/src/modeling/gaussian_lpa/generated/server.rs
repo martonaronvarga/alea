@@ -3,7 +3,7 @@
 //! The server keeps source variables in the backend across calls. Binary
 //! arrays cross the local process boundary via private, short-lived files.
 //!
-//! https://futhark.readthedocs.io/en/latest/server-protocol.html
+//! <https://futhark.readthedocs.io/en/latest/server-protocol.html>
 
 use super::{
     D, GaussianLpaData, GaussianLpaSpec, LpaGeneratedError as E, LpaGeneratedFit,

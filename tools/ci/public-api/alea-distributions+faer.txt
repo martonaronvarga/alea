@@ -240,17 +240,89 @@ impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaCovaria
 pub fn alea_distributions::modeling::gaussian_lpa::LpaCovariance::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaCovariance
 impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaCovariance
+#[non_exhaustive] pub enum alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub alea_distributions::modeling::gaussian_lpa::LpaEmMap::Conditional
+pub alea_distributions::modeling::gaussian_lpa::LpaEmMap::ObservedDiagonal
+pub alea_distributions::modeling::gaussian_lpa::LpaEmMap::SharedFullPooled
+pub alea_distributions::modeling::gaussian_lpa::LpaEmMap::SharedFullPooledAffine
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEmMap::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaEmMap
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEmMap::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaEmMap) -> bool
+impl core::default::Default for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEmMap::default() -> alea_distributions::modeling::gaussian_lpa::LpaEmMap
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub fn alea_distributions::modeling::gaussian_lpa::LpaEmMap::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaEmMap
+pub enum alea_distributions::modeling::gaussian_lpa::LpaGeneratedError
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::Backend(alloc::string::String)
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::InvalidBatch
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::Io(std::io::error::Error)
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::Response
+impl core::convert::From<std::io::error::Error> for alea_distributions::modeling::gaussian_lpa::LpaGeneratedError
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::from(source: std::io::error::Error) -> Self
+impl core::error::Error for alea_distributions::modeling::gaussian_lpa::LpaGeneratedError
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaGeneratedError
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for alea_distributions::modeling::gaussian_lpa::LpaGeneratedError
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedError::fmt(&self, __formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::CpuRejected
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::InvalidStart
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::IterationLimit
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::NumericalRejection
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::Roundoff
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop) -> bool
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+pub enum alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::Scalar
+pub alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::VvvMoments
+pub alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::VvvSimd
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub fn alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub fn alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaScoreKernel) -> bool
+impl core::default::Default for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub fn alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::default() -> alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub fn alea_distributions::modeling::gaussian_lpa::LpaScoreKernel::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaScoreKernel
+pub struct alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa
+impl alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa
+pub fn alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa::classify(&self, data: &alea_distributions::modeling::gaussian_lpa::GaussianLpaData) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaClassification, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa::log_density_rows(&self, rows: &[[core::option::Option<f64>; 4]], emit: impl core::ops::function::FnMut(f64)) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa::log_likelihood(&self, data: &alea_distributions::modeling::gaussian_lpa::GaussianLpaData) -> core::result::Result<f64, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa::new(spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, constrained: &[f64]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa::predict_rows(&self, rows: &[[core::option::Option<f64>; 4]], emit: impl core::ops::function::FnMut(alea_distributions::modeling::gaussian_lpa::LpaPrediction)) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaData
 impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::compile(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::compile_with_ordered_score_reuse(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, byte_limit: usize) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::compile_with_score_kernel(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, kernel: alea_distributions::modeling::gaussian_lpa::LpaScoreKernel) -> core::result::Result<alea_core::model::assembly::Executable, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::indicator_summaries(&self) -> core::result::Result<[alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary; 4], alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::new(rows: &[[core::option::Option<f64>; 4]]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observation_count(&self) -> u64
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::pattern_count(&self) -> usize
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::standardized(&self) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaStandardizedData, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::supports_covariance(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec) -> bool
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::with_frequencies(&self, frequencies: &[u64]) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
 impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::em_with_map(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64], map: alea_distributions::modeling::gaussian_lpa::LpaEmMap) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
+impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::generated_sample(&self) -> alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'_>
 impl alea_distributions::modeling::gaussian_lpa::GaussianLpaData
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::observed_information(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, point: &[f64], clusters: &[usize]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaInformation, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::sample_sd_cluster_influences(&self, clusters: &[usize]) -> core::result::Result<alloc::collections::btree::map::BTreeMap<usize, [f64; 4]>, alea_core::model::assembly::AssemblyError>
@@ -258,6 +330,7 @@ impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::Gaussian
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaData::clone(&self) -> alea_distributions::modeling::gaussian_lpa::GaussianLpaData
 pub struct alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
 impl alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::covariance(self) -> alea_distributions::modeling::gaussian_lpa::LpaCovariance
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::new(profiles: usize, covariance: alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::parameter_count(self) -> usize
 impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
@@ -269,6 +342,11 @@ impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::GaussianLp
 pub fn alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
 impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec
+pub struct alea_distributions::modeling::gaussian_lpa::LpaClassification
+impl alea_distributions::modeling::gaussian_lpa::LpaClassification
+pub fn alea_distributions::modeling::gaussian_lpa::LpaClassification::expected_sizes(&self) -> &[f64]
+pub fn alea_distributions::modeling::gaussian_lpa::LpaClassification::modal_log_posterior_sum(&self) -> f64
+pub fn alea_distributions::modeling::gaussian_lpa::LpaClassification::modal_sizes(&self) -> &[u64]
 pub struct alea_distributions::modeling::gaussian_lpa::LpaEm<'a>
 impl alea_distributions::modeling::gaussian_lpa::LpaEm<'_>
 pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::evaluations(&self) -> usize
@@ -277,6 +355,21 @@ pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::point(&self) -> &[
 pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::rejected_extrapolations(&self) -> usize
 pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::squarem_step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::gaussian_lpa::LpaEm<'_>::step(&mut self) -> core::result::Result<bool, alea_core::model::assembly::AssemblyError>
+pub struct alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit::iterations: usize
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit::log_likelihood: core::option::Option<f64>
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit::point: core::option::Option<alloc::vec::Vec<f64>>
+pub alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit::stop: alea_distributions::modeling::gaussian_lpa::LpaGeneratedStop
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'a>
+impl<'a> alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'a>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'a>::fit(&self, executable: &std::path::Path, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, starts: &[&[f64]], cap: usize) -> core::result::Result<alloc::vec::Vec<alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit>, alea_distributions::modeling::gaussian_lpa::LpaGeneratedError>
+pub struct alea_distributions::modeling::gaussian_lpa::LpaGeneratedServer
+impl alea_distributions::modeling::gaussian_lpa::LpaGeneratedServer
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedServer::fit(&mut self, sample: &alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'_>, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, starts: &[&[f64]], cap: usize) -> core::result::Result<alloc::vec::Vec<alea_distributions::modeling::gaussian_lpa::LpaGeneratedFit>, alea_distributions::modeling::gaussian_lpa::LpaGeneratedError>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedServer::start(executable: &std::path::Path, covariance: alea_distributions::modeling::gaussian_lpa::LpaCovariance) -> core::result::Result<Self, alea_distributions::modeling::gaussian_lpa::LpaGeneratedError>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaGeneratedServer::work(&self) -> core::option::Option<alea_distributions::modeling::gaussian_lpa::LpaServerWork>
 pub struct alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary
 pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::count: u64
 pub alea_distributions::modeling::gaussian_lpa::LpaIndicatorSummary::mean: f64
@@ -294,6 +387,26 @@ pub alea_distributions::modeling::gaussian_lpa::LpaInformation::cluster_scores: 
 pub alea_distributions::modeling::gaussian_lpa::LpaInformation::information: alloc::vec::Vec<f64>
 pub alea_distributions::modeling::gaussian_lpa::LpaInformation::log_likelihood: f64
 pub alea_distributions::modeling::gaussian_lpa::LpaInformation::score: alloc::vec::Vec<f64>
+pub struct alea_distributions::modeling::gaussian_lpa::LpaPrediction
+impl alea_distributions::modeling::gaussian_lpa::LpaPrediction
+pub fn alea_distributions::modeling::gaussian_lpa::LpaPrediction::log_density(&self) -> f64
+pub fn alea_distributions::modeling::gaussian_lpa::LpaPrediction::probabilities(&self) -> &[f64]
+pub struct alea_distributions::modeling::gaussian_lpa::LpaServerWork
+pub alea_distributions::modeling::gaussian_lpa::LpaServerWork::batches: usize
+pub alea_distributions::modeling::gaussian_lpa::LpaServerWork::bindings: usize
+pub alea_distributions::modeling::gaussian_lpa::LpaServerWork::sources: usize
+pub alea_distributions::modeling::gaussian_lpa::LpaServerWork::standardizations: usize
+impl core::clone::Clone for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+pub fn alea_distributions::modeling::gaussian_lpa::LpaServerWork::clone(&self) -> alea_distributions::modeling::gaussian_lpa::LpaServerWork
+impl core::cmp::Eq for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+impl core::cmp::PartialEq for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+pub fn alea_distributions::modeling::gaussian_lpa::LpaServerWork::eq(&self, other: &alea_distributions::modeling::gaussian_lpa::LpaServerWork) -> bool
+impl core::default::Default for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+pub fn alea_distributions::modeling::gaussian_lpa::LpaServerWork::default() -> alea_distributions::modeling::gaussian_lpa::LpaServerWork
+impl core::fmt::Debug for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+pub fn alea_distributions::modeling::gaussian_lpa::LpaServerWork::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::gaussian_lpa::LpaServerWork
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::gaussian_lpa::LpaServerWork
 pub struct alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
 impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
 pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::centers(&self) -> &[f64; 4]
@@ -302,6 +415,9 @@ pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::scales(&
 pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::training_log_jacobian(&self) -> f64
 impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
 pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::em(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64]) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::em_with_map(&self, spec: alea_distributions::modeling::gaussian_lpa::GaussianLpaSpec, initial: &[f64], map: alea_distributions::modeling::gaussian_lpa::LpaEmMap) -> core::result::Result<alea_distributions::modeling::gaussian_lpa::LpaEm<'_>, alea_core::model::assembly::AssemblyError>
+impl alea_distributions::modeling::gaussian_lpa::LpaStandardizedData
+pub fn alea_distributions::modeling::gaussian_lpa::LpaStandardizedData::generated_sample(&self) -> alea_distributions::modeling::gaussian_lpa::LpaGeneratedSample<'_>
 pub mod alea_distributions::modeling::regression
 pub mod alea_distributions::modeling::regression::diagnostics
 pub use alea_distributions::modeling::regression::diagnostics::ConeSearchOptions
@@ -461,6 +577,18 @@ impl core::clone::Clone for alea_distributions::modeling::regression::diagnostic
 pub fn alea_distributions::modeling::regression::diagnostics::RegressionAssessment::clone(&self) -> alea_distributions::modeling::regression::diagnostics::RegressionAssessment
 impl core::fmt::Debug for alea_distributions::modeling::regression::diagnostics::RegressionAssessment
 pub fn alea_distributions::modeling::regression::diagnostics::RegressionAssessment::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum alea_distributions::modeling::regression::GroupedNormalObjective
+pub alea_distributions::modeling::regression::GroupedNormalObjective::JointMap
+pub alea_distributions::modeling::regression::GroupedNormalObjective::Posterior
+impl core::clone::Clone for alea_distributions::modeling::regression::GroupedNormalObjective
+pub fn alea_distributions::modeling::regression::GroupedNormalObjective::clone(&self) -> alea_distributions::modeling::regression::GroupedNormalObjective
+impl core::cmp::Eq for alea_distributions::modeling::regression::GroupedNormalObjective
+impl core::cmp::PartialEq for alea_distributions::modeling::regression::GroupedNormalObjective
+pub fn alea_distributions::modeling::regression::GroupedNormalObjective::eq(&self, other: &alea_distributions::modeling::regression::GroupedNormalObjective) -> bool
+impl core::fmt::Debug for alea_distributions::modeling::regression::GroupedNormalObjective
+pub fn alea_distributions::modeling::regression::GroupedNormalObjective::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for alea_distributions::modeling::regression::GroupedNormalObjective
+impl core::marker::StructuralPartialEq for alea_distributions::modeling::regression::GroupedNormalObjective
 pub enum alea_distributions::modeling::regression::MarginalScale
 pub alea_distributions::modeling::regression::MarginalScale::Fixed(f64)
 pub alea_distributions::modeling::regression::MarginalScale::Parameter(usize)
@@ -574,6 +702,16 @@ pub fn alea_distributions::modeling::regression::GlmLikelihood::logp_grad(&self,
 impl alea_core::target::TargetSpace for alea_distributions::modeling::regression::GlmLikelihood
 pub type alea_distributions::modeling::regression::GlmLikelihood::Error = alea_core::model::assembly::AssemblyError
 pub fn alea_distributions::modeling::regression::GlmLikelihood::dimension(&self) -> usize
+pub struct alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>
+pub alea_distributions::modeling::regression::GroupedNormalEliminationRequest::max_preparation_work: usize
+pub alea_distributions::modeling::regression::GroupedNormalEliminationRequest::max_scratch_bytes: usize
+pub alea_distributions::modeling::regression::GroupedNormalEliminationRequest::objective: alea_distributions::modeling::regression::GroupedNormalObjective
+pub alea_distributions::modeling::regression::GroupedNormalEliminationRequest::protected_outputs: &'a [alea_core::model::assembly::Value]
+impl<'a> core::clone::Clone for alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>
+pub fn alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>::clone(&self) -> alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>
+impl<'a> core::fmt::Debug for alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>
+pub fn alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'a>
 pub struct alea_distributions::modeling::regression::GroupedNormalReconstruction
 impl alea_distributions::modeling::regression::GroupedNormalReconstruction
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::authored_binding(&self) -> &alea_core::model::assembly::DataBinding
@@ -586,6 +724,7 @@ pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::gr
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::observations(&self) -> &[f64]
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::residual_scale(&self) -> alea_distributions::modeling::regression::MarginalScale
 impl alea_distributions::modeling::regression::GroupedNormalReconstruction
+pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::conditional_pointwise_likelihood(&self, model: alea_core::model::assembly::NativeModel, observations: &[alloc::string::String]) -> core::result::Result<alea_core::model::assembly::pointwise::PointwiseLikelihood, alea_core::model::assembly::pointwise::PointwiseError>
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::named_effects<T>(&self, values: T) -> core::result::Result<alea_core::model::prediction::NamedOutput<T>, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::pointwise_likelihood(&self, model: alea_core::model::assembly::NativeModel, observations: &[alloc::string::String]) -> core::result::Result<alea_core::model::assembly::pointwise::PointwiseLikelihood, alea_core::model::assembly::pointwise::PointwiseError>
 pub fn alea_distributions::modeling::regression::GroupedNormalReconstruction::recovery<'a>(&'a self, model: &'a alea_core::model::assembly::Executable) -> core::result::Result<alea_distributions::modeling::regression::GroupedNormalRecovery<'a>, alea_core::model::assembly::AssemblyError>
@@ -704,7 +843,18 @@ pub fn alea_distributions::modeling::regression::StandardizedRegressionData<Y>::
 pub fn alea_distributions::modeling::regression::bernoulli_logit_regression(builder: &mut alea_core::model::assembly::ModelBuilder, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<bool>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::regression::eliminate_grouped_normal(executable: &alea_core::model::assembly::Executable, likelihood: alea_core::model::assembly::Value, effect_priors: &[alea_core::model::assembly::Value]) -> core::result::Result<(alea_core::model::assembly::NativeModel, alea_distributions::modeling::regression::GroupedNormalReconstruction), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::regression::normal_regression(builder: &mut alea_core::model::assembly::ModelBuilder, beta: &[alea_core::model::assembly::Value], sigma: &alea_core::model::assembly::Parameter<alea_core::model::assembly::Positive>, data: alea_distributions::modeling::regression::RegressionData<f64>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::regression::plan_grouped_normal_elimination(executable: &alea_core::model::assembly::Executable, request: alea_distributions::modeling::regression::GroupedNormalEliminationRequest<'_>) -> core::result::Result<(alea_core::model::assembly::NativeModel, alea_distributions::modeling::regression::GroupedNormalReconstruction), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::regression::poisson_log_regression(builder: &mut alea_core::model::assembly::ModelBuilder, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<u64>) -> core::result::Result<alea_core::model::assembly::Value, alea_core::model::assembly::AssemblyError>
+pub struct alea_distributions::modeling::CholeskyNormalBatch
+impl alea_distributions::modeling::CholeskyNormalBatch
+pub fn alea_distributions::modeling::CholeskyNormalBatch::observed(dimension: usize, observations: alloc::vec::Vec<f64>) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::CholeskyNormalBatch::with_observations(&self, observations: alloc::vec::Vec<f64>) -> core::result::Result<Self, alea_core::model::assembly::AssemblyError>
+impl alea_core::model::assembly::primitives::OperationDescriptor for alea_distributions::modeling::CholeskyNormalBatch
+pub type alea_distributions::modeling::CholeskyNormalBatch::Workspace = alea_distributions::modeling::CholeskyNormalBatchWorkspace
+pub fn alea_distributions::modeling::CholeskyNormalBatch::rules(&self) -> alea_core::model::assembly::primitives::NativeRules<Self>
+impl core::fmt::Debug for alea_distributions::modeling::CholeskyNormalBatch
+pub fn alea_distributions::modeling::CholeskyNormalBatch::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct alea_distributions::modeling::CholeskyNormalBatchWorkspace
 pub struct alea_distributions::modeling::NormalBatch
 impl alea_distributions::modeling::NormalBatch
 pub fn alea_distributions::modeling::NormalBatch::batch_workspace(&self) -> alea_distributions::modeling::NormalBatchWorkspace
@@ -738,6 +888,7 @@ pub fn alea_distributions::modeling::NormalFactor::fmt(&self, f: &mut core::fmt:
 pub trait alea_distributions::modeling::ModelBuilderExt
 pub fn alea_distributions::modeling::ModelBuilderExt::bernoulli_logit_likelihood(&mut self, name: &str, event: bool, logit: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::ModelBuilderExt::bernoulli_logit_regression_likelihood(&mut self, name: &str, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<bool>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::modeling::ModelBuilderExt::multivariate_normal_cholesky_likelihood(&mut self, name: &str, observations: &[f64], mean: &[alea_core::model::assembly::Value], lower: &[alea_core::model::assembly::Value]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::ModelBuilderExt::normal_likelihood(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::ModelBuilderExt::normal_observations(&mut self, name: &str, observations: &[f64], location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: &alea_core::model::assembly::Parameter<alea_core::model::assembly::Positive>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::modeling::ModelBuilderExt::normal_prior(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
@@ -747,6 +898,7 @@ pub fn alea_distributions::modeling::ModelBuilderExt::poisson_log_regression_lik
 impl alea_distributions::modeling::ModelBuilderExt for alea_core::model::assembly::ModelBuilder
 pub fn alea_core::model::assembly::ModelBuilder::bernoulli_logit_likelihood(&mut self, name: &str, event: bool, logit: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::bernoulli_logit_regression_likelihood(&mut self, name: &str, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<bool>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::assembly::ModelBuilder::multivariate_normal_cholesky_likelihood(&mut self, name: &str, observations: &[f64], mean: &[alea_core::model::assembly::Value], lower: &[alea_core::model::assembly::Value]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_likelihood(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_observations(&mut self, name: &str, observations: &[f64], location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: &alea_core::model::assembly::Parameter<alea_core::model::assembly::Positive>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_prior(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
@@ -3058,6 +3210,7 @@ impl core::marker::StructuralPartialEq for alea_distributions::scalar::Zipf
 pub trait alea_distributions::prelude::ModelBuilderExt
 pub fn alea_distributions::prelude::ModelBuilderExt::bernoulli_logit_likelihood(&mut self, name: &str, event: bool, logit: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::prelude::ModelBuilderExt::bernoulli_logit_regression_likelihood(&mut self, name: &str, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<bool>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_distributions::prelude::ModelBuilderExt::multivariate_normal_cholesky_likelihood(&mut self, name: &str, observations: &[f64], mean: &[alea_core::model::assembly::Value], lower: &[alea_core::model::assembly::Value]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::prelude::ModelBuilderExt::normal_likelihood(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::prelude::ModelBuilderExt::normal_observations(&mut self, name: &str, observations: &[f64], location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: &alea_core::model::assembly::Parameter<alea_core::model::assembly::Positive>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_distributions::prelude::ModelBuilderExt::normal_prior(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
@@ -3067,6 +3220,7 @@ pub fn alea_distributions::prelude::ModelBuilderExt::poisson_log_regression_like
 impl alea_distributions::modeling::ModelBuilderExt for alea_core::model::assembly::ModelBuilder
 pub fn alea_core::model::assembly::ModelBuilder::bernoulli_logit_likelihood(&mut self, name: &str, event: bool, logit: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::bernoulli_logit_regression_likelihood(&mut self, name: &str, beta: &[alea_core::model::assembly::Value], data: alea_distributions::modeling::regression::RegressionData<bool>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
+pub fn alea_core::model::assembly::ModelBuilder::multivariate_normal_cholesky_likelihood(&mut self, name: &str, observations: &[f64], mean: &[alea_core::model::assembly::Value], lower: &[alea_core::model::assembly::Value]) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_likelihood(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_observations(&mut self, name: &str, observations: &[f64], location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: &alea_core::model::assembly::Parameter<alea_core::model::assembly::Positive>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>
 pub fn alea_core::model::assembly::ModelBuilder::normal_prior(&mut self, name: &str, event: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, location: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>, scale: impl core::convert::Into<alea_core::model::assembly::inputs::ScalarInput>) -> core::result::Result<(), alea_core::model::assembly::AssemblyError>

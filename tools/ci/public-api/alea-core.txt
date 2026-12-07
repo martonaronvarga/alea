@@ -308,6 +308,10 @@ impl core::marker::Copy for alea_core::model::assembly::ArgumentShape
 impl core::marker::StructuralPartialEq for alea_core::model::assembly::ArgumentShape
 #[non_exhaustive] pub enum alea_core::model::assembly::AssemblyError
 pub alea_core::model::assembly::AssemblyError::ContextMismatch
+pub alea_core::model::assembly::AssemblyError::EliminationBudget
+pub alea_core::model::assembly::AssemblyError::EliminationBudget::max_bytes: usize
+pub alea_core::model::assembly::AssemblyError::EliminationBudget::max_work: usize
+pub alea_core::model::assembly::AssemblyError::EliminationObjective
 pub alea_core::model::assembly::AssemblyError::Empty
 pub alea_core::model::assembly::AssemblyError::Factor(alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>)
 pub alea_core::model::assembly::AssemblyError::ForeignHandle
