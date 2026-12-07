@@ -31,6 +31,7 @@ fits a normal mean to four observations and explains each part of the program.
 | Understand a failed or suspicious fit | [Troubleshooting](troubleshooting.md) |
 | Understand native-model performance and its validation | [Native-kernel case study](native-model-performance.md) |
 | Review kernel optimizations and their numerical contracts | [Kernel optimization](kernel-optimization.md) |
+| Fit weighted Gaussian profiles with missing indicators | [Native LPA](lpa-optimization.md) |
 
 ## How the pieces fit together
 

@@ -45,6 +45,7 @@ tools/stan-reference/stantest
 !/docs/modeling.md
 !/docs/native-model-performance.md
 !/docs/kernel-optimization.md
+!/docs/lpa-optimization.md
 !/docs/tensor-ir.md
 !/docs/releases.md
 !/docs/sampling.md

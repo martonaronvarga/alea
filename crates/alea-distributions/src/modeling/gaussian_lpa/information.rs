@@ -1,6 +1,6 @@
 use super::{
     E, GaussianLpaData, GaussianLpaSpec, INDICATORS as D, MAX_PROFILES, ObservedCovariance,
-    Pattern, normalize, validate_weights,
+    Pattern, center_tail, normalize, validate_weights,
 };
 use alea_math::numeric::CompensatedSum;
 use std::collections::BTreeMap;
@@ -45,7 +45,6 @@ pub struct LpaInformation {
 
 #[derive(Clone, Copy)]
 enum Coordinate {
-    Weight(f64),
     Mean(usize),
     Covariance(usize, usize),
 }
@@ -55,6 +54,11 @@ struct Feature {
     coordinate: Coordinate,
 }
 
+fn lower_index(i: usize, j: usize) -> usize {
+    let (row, column) = (i.max(j), i.min(j));
+    row * (row + 1) / 2 + column
+}
+
 fn covariance_entries(i: usize, j: usize) -> impl Iterator<Item = (usize, usize)> {
     [(i, j), (j, i)].into_iter().take(1 + usize::from(i != j))
 }
@@ -62,17 +66,6 @@ fn covariance_entries(i: usize, j: usize) -> impl Iterator<Item = (usize, usize)
 fn features(spec: GaussianLpaSpec, profile: usize, columns: &[usize]) -> Vec<Feature> {
     let weights = spec.profiles - 1;
     let mut features = Vec::new();
-    if profile == weights {
-        features.extend((0..weights).map(|index| Feature {
-            index,
-            coordinate: Coordinate::Weight(-1.),
-        }));
-    } else {
-        features.push(Feature {
-            index: profile,
-            coordinate: Coordinate::Weight(1.),
-        });
-    }
     for (i, &column) in columns.iter().enumerate() {
         features.push(Feature {
             index: weights + profile * D + column,
@@ -100,7 +93,6 @@ fn features(spec: GaussianLpaSpec, profile: usize, columns: &[usize]) -> Vec<Fea
 }
 
 struct Component<'a> {
-    weight: f64,
     precision: &'a [[f64; D]; D],
     residual: [f64; D],
 }
@@ -108,7 +100,6 @@ struct Component<'a> {
 impl Component<'_> {
     fn score(&self, coordinate: Coordinate) -> f64 {
         match coordinate {
-            Coordinate::Weight(sign) => sign / self.weight,
             Coordinate::Mean(i) => self.residual[i],
             Coordinate::Covariance(i, j) => {
                 let factor = if i == j { 0.5 } else { 1. };
@@ -118,12 +109,10 @@ impl Component<'_> {
     }
 
     fn curvature(&self, left: Coordinate, right: Coordinate) -> f64 {
-        use Coordinate::{Covariance, Mean, Weight};
+        use Coordinate::{Covariance, Mean};
         let p = self.precision;
         let r = self.residual;
         match (left, right) {
-            (Weight(a), Weight(b)) => -(a / self.weight) * (b / self.weight),
-            (Weight(_), _) | (_, Weight(_)) => 0.,
             (Mean(i), Mean(j)) => -p[i][j],
             (Mean(i), Covariance(a, b)) | (Covariance(a, b), Mean(i)) => -covariance_entries(a, b)
                 .map(|(a, b)| p[i][a] * r[b])
@@ -178,10 +167,11 @@ impl GaussianLpaData {
         let n = spec.parameter_count();
         let mut log_likelihood = CompensatedSum::default();
         let mut score = vec![CompensatedSum::default(); n];
-        let mut information = vec![CompensatedSum::default(); n * n];
+        let mut information = vec![CompensatedSum::default(); n * (n + 1) / 2];
         let mut cluster_scores = BTreeMap::new();
         let mut row_score = vec![0.; n];
         let mut component_scores = vec![vec![0.; n]; spec.profiles];
+        let mut centered = vec![0.; n];
         let log_weights = std::array::from_fn(|i| weights.get(i).map_or(0., |w| w.ln()));
 
         for (pattern, active) in self.patterns() {
@@ -205,6 +195,20 @@ impl GaussianLpaData {
                     )
                 })
                 .collect::<Vec<_>>();
+            // Missing coordinates add exactly zero to the centered score
+            // outer products at this mask. Keep the original addition
+            // order for every retained matrix element.
+            let mut observed_coordinates = vec![false; n];
+            for (_, features) in &profiles {
+                for feature in features {
+                    observed_coordinates[feature.index] = true;
+                }
+            }
+            let active_indices: Vec<_> = observed_coordinates
+                .into_iter()
+                .enumerate()
+                .filter_map(|(index, observed)| observed.then_some(index))
+                .collect();
             for (source, row, frequency) in pattern.indexed_observations(active) {
                 let frequency = frequency as f64;
                 let mut densities = [0.; MAX_PROFILES];
@@ -218,14 +222,16 @@ impl GaussianLpaData {
                         return Err(E::Numerical);
                     }
                 }
-                let (value, responsibilities, _) =
-                    normalize::<false>(&densities, &log_weights, spec.profiles);
-                log_likelihood.add_product(frequency, value);
+                let base = center_tail(&mut densities, spec.profiles, row, |k| {
+                    (&covariances[spec.covariance_slot(k)], &profiles[k].0)
+                })?;
+                let (value, responsibilities, ratios) =
+                    normalize::<true>(&densities, &log_weights, spec.profiles);
+                log_likelihood.add_product(frequency, base + value);
                 row_score.fill(0.);
                 for (profile, (_, features)) in profiles.iter().enumerate() {
                     let responsibility = responsibilities[profile];
                     let component = Component {
-                        weight: weights[profile],
                         precision: &covariances[spec.covariance_slot(profile)].precision,
                         residual: residuals[profile],
                     };
@@ -235,8 +241,7 @@ impl GaussianLpaData {
                         entries[left.index] = value;
                         row_score[left.index] += responsibility * value;
                         for right in &features[..=i] {
-                            let (a, b) = (left.index.max(right.index), left.index.min(right.index));
-                            information[a * n + b].add_product(
+                            information[lower_index(left.index, right.index)].add_product(
                                 -(frequency * responsibility),
                                 component.curvature(left.coordinate, right.coordinate),
                             );
@@ -247,12 +252,43 @@ impl GaussianLpaData {
                 // covariance of the component scores.
                 for (entries, responsibility) in component_scores.iter().zip(responsibilities) {
                     let weight = -(frequency * responsibility);
-                    for i in 0..n {
-                        let left = entries[i] - row_score[i];
-                        for j in 0..=i {
-                            information[i * n + j]
-                                .add_product(weight * left, entries[j] - row_score[j]);
+                    let centered = &mut centered[..active_indices.len()];
+                    for (&i, value) in active_indices.iter().zip(&mut *centered) {
+                        *value = entries[i] - row_score[i];
+                    }
+                    for (offset, (&i, &left)) in active_indices.iter().zip(&*centered).enumerate() {
+                        let start = lower_index(i, 0);
+                        let row = &mut information[start..start + i + 1];
+                        let scaled = weight * left;
+                        for (&j, &right) in
+                            active_indices[..=offset].iter().zip(&centered[..=offset])
+                        {
+                            row[j].add_product(scaled, right);
                         }
+                    }
+                }
+                // The density is affine in the first K-1 weights. Its pure
+                // weight information is exactly s sᵀ. This avoids subtracting
+                // two terms of order 1/pi when components nearly coincide.
+                let last = spec.profiles - 1;
+                for a in 0..last {
+                    let diff = densities[a] - densities[last];
+                    row_score[a] = if diff >= 0. {
+                        -ratios[a] * (-diff).exp_m1()
+                    } else {
+                        ratios[last] * diff.exp_m1()
+                    };
+                    for b in 0..=a {
+                        information[lower_index(a, b)]
+                            .add_product(frequency * row_score[a], row_score[b]);
+                    }
+                    // -∂_v s_a = s_a(s_v - s_Kv) - (f_a/p)(s_av - s_Kv).
+                    for &v in &active_indices {
+                        let last_local = component_scores[last][v];
+                        let mut mixed = CompensatedSum::default();
+                        mixed.add_product(row_score[a], row_score[v] - last_local);
+                        mixed.add_product(-ratios[a], component_scores[a][v] - last_local);
+                        information[lower_index(v, a)].add_product(frequency, mixed.total());
                     }
                 }
                 let cluster = cluster_scores
@@ -262,11 +298,6 @@ impl GaussianLpaData {
                     total.add_product(frequency, *value);
                     group.add_product(frequency, *value);
                 }
-            }
-        }
-        for i in 0..n {
-            for j in 0..i {
-                information[j * n + i] = information[i * n + j];
             }
         }
         let values = |sums: Vec<CompensatedSum>| {
@@ -285,10 +316,15 @@ impl GaussianLpaData {
         if !log_likelihood.is_finite() {
             return Err(E::Numerical);
         }
+        let lower = values(information)?;
+        let mut symmetric = Vec::with_capacity(n * n);
+        for i in 0..n {
+            symmetric.extend((0..n).map(|j| lower[lower_index(i, j)]));
+        }
         Ok(LpaInformation {
             log_likelihood,
             score: values(score)?,
-            information: values(information)?,
+            information: symmetric,
             cluster_scores: cluster_scores
                 .into_iter()
                 .map(|(id, sums)| Ok((id, values(sums)?)))
@@ -317,12 +353,17 @@ impl GaussianLpaData {
         }
         let summaries = self.indicator_summaries_with_centers()?;
         let mut scales = [0.; D];
+        let mut fractions = [0.; D];
+        let mut means = [0.; D];
         for (j, summary) in summaries.iter().enumerate() {
             scales[j] = summary
                 .summary
                 .sample_sd
                 .filter(|&sd| sd > 0.)
                 .ok_or(E::Numerical)?;
+            let count = summary.summary.count as f64;
+            fractions[j] = 1. / (count - 1.);
+            means[j] = scales[j] / count;
         }
         let mut result = BTreeMap::<_, [CompensatedSum; D]>::new();
         for (pattern, active) in self.patterns() {
@@ -330,12 +371,10 @@ impl GaussianLpaData {
                 let sum = result.entry(clusters[source]).or_default();
                 for (&j, &value) in pattern.columns.iter().zip(row) {
                     let summary = &summaries[j];
-                    let count = summary.summary.count as f64;
                     let scale = scales[j];
                     let residual = (value - summary.origin) - summary.offset;
-                    let fraction = 1. / (count - 1.);
                     let contribution =
-                        0.5 * (fraction * residual * (residual / scale) - scale / count);
+                        0.5 * (fractions[j] * residual * (residual / scale) - means[j]);
                     sum[j].add_product(frequency as f64, contribution);
                 }
             }

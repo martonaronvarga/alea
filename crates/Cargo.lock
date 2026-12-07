@@ -113,6 +113,7 @@ dependencies = [
  "rand 0.10.1",
  "spec_math",
  "statrs",
+ "tempfile",
  "thiserror 2.0.18",
  "tracing",
 ]

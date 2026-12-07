@@ -1,4 +1,6 @@
-use alea_core::{distribution::Distribution, target::LogDensityGradient};
+use alea_core::{
+    distribution::Distribution, model::assembly::Executable, target::LogDensityGradient,
+};
 use alea_distributions::{
     mixture::FiniteMixture,
     modeling::gaussian_lpa::{GaussianLpaData, GaussianLpaSpec, LpaCovariance},
@@ -12,6 +14,40 @@ const FAMILIES: [LpaCovariance; 4] = [
     LpaCovariance::EqualFull,
     LpaCovariance::VaryingFull,
 ];
+
+#[test]
+fn compiled_ordered_reuse_matches_expanded_chart_scores() {
+    let rows = [
+        [Some(0.), Some(-0.), None, Some(0.5)],
+        [Some(1.), Some(2.), Some(1.5), None],
+        [Some(0.), Some(0.), None, Some(0.5)],
+        [Some(0.), Some(-0.), None, Some(0.5)],
+        [Some(1.), Some(2.), Some(1.5), None],
+    ];
+    let data = GaussianLpaData::new(&rows).unwrap();
+    for family in FAMILIES {
+        for profiles in 1..=8 {
+            let spec = GaussianLpaSpec::new(profiles, family).unwrap();
+            let objective = |model: Executable| model.into_native_model().into_objective().unwrap();
+            let expanded = objective(data.compile(spec).unwrap());
+            let ordered = objective(data.compile_with_ordered_score_reuse(spec, 4096).unwrap());
+            let n = spec.parameter_count();
+            let mut expected = vec![0.; n];
+            let mut observed = vec![0.; n];
+            for x in [vec![0.; n], (0..n).map(|i| (i % 7) as f64 / 32.).collect()] {
+                let expected_value = expanded.logp_grad(&x, &mut expected).unwrap();
+                let observed_value = ordered.logp_grad(&x, &mut observed).unwrap();
+                assert_eq!(expected_value.to_bits(), observed_value.to_bits());
+                assert!(
+                    expected
+                        .iter()
+                        .zip(&observed)
+                        .all(|(a, b)| a.to_bits() == b.to_bits())
+                );
+            }
+        }
+    }
+}
 
 fn reference(
     rows: &[[Option<f64>; 4]],
@@ -360,6 +396,103 @@ fn frequency_binding_matches_duplicated_partial_rows() {
     assert!(prepared.with_frequencies(&[u64::MAX; 5]).is_err());
 }
 
+fn assert_draw_grid_parity(weighted: &GaussianLpaData, expanded: &GaussianLpaData) {
+    let assert_close = |actual: f64, expected: f64, field: &str| {
+        let tolerance = 2e-12 * expected.abs().max(1.);
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "{field}: {actual} vs {expected} (tolerance {tolerance})"
+        );
+    };
+    assert_eq!(weighted.observation_count(), expanded.observation_count());
+    assert_eq!(weighted.pattern_count(), expanded.pattern_count());
+    let compact = weighted.standardized().unwrap();
+    let dense = expanded.standardized().unwrap();
+    for j in 0..4 {
+        assert_close(compact.centers()[j], dense.centers()[j], "center");
+        assert_close(compact.scales()[j], dense.scales()[j], "scale");
+    }
+    assert_close(
+        compact.training_log_jacobian(),
+        dense.training_log_jacobian(),
+        "training log Jacobian",
+    );
+
+    let objective = |model: Executable| model.into_native_model().into_objective().unwrap();
+    let mut cells = 0;
+    for profiles in 1..=8 {
+        for family in FAMILIES {
+            if profiles == 1
+                && matches!(
+                    family,
+                    LpaCovariance::VaryingDiagonal | LpaCovariance::VaryingFull
+                )
+            {
+                continue;
+            }
+            cells += 1;
+            let spec = GaussianLpaSpec::new(profiles, family).unwrap();
+            for (route, compact, dense) in [
+                ("raw", weighted.compile(spec), expanded.compile(spec)),
+                ("standardized", compact.compile(spec), dense.compile(spec)),
+            ] {
+                let compact = objective(compact.unwrap());
+                let dense = objective(dense.unwrap());
+                let mut actual_score = vec![0.; spec.parameter_count()];
+                let mut expected_score = actual_score.clone();
+                for direction in [-1., 1.] {
+                    let point: Vec<_> = (0..spec.parameter_count())
+                        .map(|i| direction * ((i % 19) as f64 - 9.) / 40.)
+                        .collect();
+                    let actual = compact.logp_grad(&point, &mut actual_score).unwrap();
+                    let expected = dense.logp_grad(&point, &mut expected_score).unwrap();
+                    let cell = format!("{route} {family:?} K={profiles} direction={direction}");
+                    assert_close(actual, expected, &format!("{cell} value"));
+                    for (i, (&actual, &expected)) in
+                        actual_score.iter().zip(&expected_score).enumerate()
+                    {
+                        assert_close(actual, expected, &format!("{cell} score[{i}]"));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(cells, 30);
+}
+
+#[test]
+fn expanded_and_compact_draw_bindings_agree_across_the_lpa_grid() {
+    let rows: Vec<_> = (1_u32..16)
+        .map(|mask| {
+            std::array::from_fn(|j| {
+                (mask & (1 << j) != 0).then_some((f64::from(mask) - j as f64) / 7.)
+            })
+        })
+        .collect();
+    let packed = GaussianLpaData::new(&rows).unwrap();
+    let [first, second] = [
+        [0, 3, 5, 0, 1, 2, 0, 3, 1, 1, 4, 0, 1, 2, 4],
+        [2, 0, 1, 2, 0, 2, 4, 0, 3, 1, 0, 4, 1, 1, 3],
+    ];
+    let expanded = |frequencies: [u64; 15]| {
+        let rows: Vec<_> = rows
+            .iter()
+            .zip(frequencies)
+            .rev()
+            .flat_map(|(&row, count)| std::iter::repeat_n(row, count as usize))
+            .collect();
+        GaussianLpaData::new(&rows).unwrap()
+    };
+    let first_bound = packed.with_frequencies(&first).unwrap();
+    let second_bound = first_bound.with_frequencies(&second).unwrap();
+    assert_draw_grid_parity(&second_bound, &expanded(second));
+    // A replacement draw must neither inherit the first draw's mask support
+    // nor mutate the first draw's frequencies or the original packed rows.
+    assert_draw_grid_parity(&first_bound, &expanded(first));
+    assert_eq!(packed.observation_count(), 15);
+    assert_eq!(packed.pattern_count(), 15);
+}
+
 #[test]
 fn observed_information_and_cluster_scores_match_differentiated_marginal_densities() {
     // All nonempty masks, original row order, sparse cluster IDs, and a
@@ -581,5 +714,106 @@ fn eight_identical_profiles_have_unidentified_mixing_weights() {
                 .iter()
                 .all(|value| value.abs() < 1e-12)
         );
+    }
+}
+
+#[test]
+fn common_far_tail_retains_class_odds_in_density_scores_and_information() {
+    use alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa;
+    let rows = [
+        [Some(1e8), Some(0.), None, None],
+        [None, None, Some(0.), Some(0.)],
+    ];
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let expected = 1. / (1. + (-0.5_f64).exp());
+    for family in FAMILIES {
+        let spec = GaussianLpaSpec::new(2, family).unwrap();
+        let mut point = vec![0.5, 0.5, 0., 0., 0., 0., 0., 1., 0., 0.];
+        let count = if matches!(
+            family,
+            LpaCovariance::VaryingFull | LpaCovariance::VaryingDiagonal
+        ) {
+            2
+        } else {
+            1
+        };
+        for _ in 0..count {
+            if matches!(
+                family,
+                LpaCovariance::VaryingFull | LpaCovariance::EqualFull
+            ) {
+                point.extend((0..16).map(|i| f64::from(i % 5 == 0)));
+            } else {
+                point.extend([1.; 4]);
+            }
+        }
+        let fitted = FittedGaussianLpa::new(spec, &point).unwrap();
+        fitted
+            .predict_rows(&rows[..1], |row| {
+                assert!((row.probabilities()[0] - expected).abs() < 3e-15);
+            })
+            .unwrap();
+        let summary = fitted.classify(&data).unwrap();
+        assert!((summary.expected_sizes()[0] - (expected + 0.5)).abs() < 3e-15);
+        assert!((summary.modal_log_posterior_sum() - expected.ln() - 0.5_f64.ln()).abs() < 3e-15);
+        let information = data.observed_information(spec, &point, &[0, 1]).unwrap();
+        assert!((information.score[0] - (4. * expected - 2.)).abs() < 3e-15);
+        let model = data.compile(spec).unwrap();
+        let mut gradient = vec![0.; point.len()];
+        model
+            .evaluate(&mut model.context(), &point, &mut gradient)
+            .unwrap();
+        assert!((gradient[0] - gradient[1] - information.score[0]).abs() < 3e-15);
+    }
+}
+
+#[test]
+fn far_tail_log_odds_include_unequal_covariance_normalizers() {
+    use alea_distributions::modeling::gaussian_lpa::FittedGaussianLpa;
+
+    // The first coordinate cancels exactly. In the second, the density ratio
+    // at zero is N(0,1)/N(1,4) = 2 exp(1/8), regardless of the shared tail.
+    let rows = [[Some(1e12), Some(0.), None, None]];
+    let ratio = 2. * (0.125_f64).exp();
+    for family in [LpaCovariance::VaryingDiagonal, LpaCovariance::VaryingFull] {
+        let spec = GaussianLpaSpec::new(2, family).unwrap();
+        for swapped in [false, true] {
+            let mut point = vec![0.5, 0.5];
+            for class in 0..2 {
+                let shifted = (class == 1) != swapped;
+                point.extend([0., f64::from(shifted), 0., 0.]);
+            }
+            for class in 0..2 {
+                let variances = [1., if (class == 1) != swapped { 4. } else { 1. }, 1., 1.];
+                if family == LpaCovariance::VaryingDiagonal {
+                    point.extend(variances);
+                } else {
+                    point.extend((0..16).map(|i| if i % 5 == 0 { variances[i / 4] } else { 0. }));
+                }
+            }
+            FittedGaussianLpa::new(spec, &point)
+                .unwrap()
+                .predict_rows(&rows, |p| {
+                    assert!(
+                        (p.probabilities()[usize::from(swapped)] - ratio / (1. + ratio)).abs()
+                            < 3e-15
+                    );
+                })
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn coincident_unequal_components_have_exactly_flat_weight_information() {
+    let data = GaussianLpaData::new(&[[Some(0.); 4]]).unwrap();
+    let spec = GaussianLpaSpec::new(2, LpaCovariance::EqualDiagonal).unwrap();
+    for weight in [0.1, 1e-12, 1e-16, 1e-155] {
+        let mut point = vec![weight, 1. - weight];
+        point.extend([0.; 8]);
+        point.extend([1.; 4]);
+        let result = data.observed_information(spec, &point, &[0]).unwrap();
+        assert_eq!(result.score[0], 0.);
+        assert_eq!(result.information[0], 0.);
     }
 }

@@ -14,12 +14,23 @@ use alea_math::{
 use std::sync::Arc;
 
 mod em;
+mod fitted;
+mod generated;
 mod information;
-pub use em::LpaEm;
+mod relative;
+mod scoring;
+pub use em::{LpaEm, LpaEmMap};
+pub use fitted::{FittedGaussianLpa, LpaClassification, LpaPrediction};
+pub use generated::{
+    LpaGeneratedError, LpaGeneratedFit, LpaGeneratedSample, LpaGeneratedServer, LpaGeneratedStop,
+    LpaServerWork,
+};
 pub use information::LpaInformation;
+use relative::center_tail;
 
 const INDICATORS: usize = 4;
 const MAX_PROFILES: usize = 8;
+const MAX_POINT: usize = MAX_PROFILES * (1 + INDICATORS + INDICATORS * INDICATORS);
 const ALL_COLUMNS: [usize; INDICATORS] = [0, 1, 2, 3];
 const INDICATOR_LABELS: [&str; INDICATORS] = ["1", "2", "3", "4"];
 
@@ -34,6 +45,25 @@ pub enum LpaCovariance {
     EqualFull,
     /// Separate full covariance per profile.
     VaryingFull,
+}
+
+/// Explicit score-kernel experiments. Ordinary compilation remains scalar.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LpaScoreKernel {
+    /// Ordered, compensated reference score.
+    #[default]
+    Scalar,
+    /// SIMD row-local scores for high-profile varying-full covariance.
+    ///
+    /// Normalization, admission and accumulation keep their scalar order.
+    /// Unsupported hardware and shapes use the reference.
+    VvvSimd,
+    /// Grouped whitened score moments for varying-full covariance.
+    ///
+    /// The observed likelihood is unchanged. The algebraically equivalent
+    /// mean and covariance scores are rounded differently, so solver
+    /// trajectories are not promised to match the reference.
+    VvvMoments,
 }
 
 impl LpaCovariance {
@@ -76,6 +106,11 @@ impl GaussianLpaSpec {
                 } else {
                     INDICATORS
                 }
+    }
+
+    /// Storage and sharing contract for the candidate covariance.
+    pub fn covariance(self) -> LpaCovariance {
+        self.covariance
     }
 
     fn covariance_count(self) -> usize {
@@ -159,11 +194,24 @@ pub struct GaussianLpaData {
     source_count: usize,
     observation_count: u64,
     active: Option<Arc<[ActiveRows]>>,
+    // Data-only moments are computed only when a pooled EM state needs them.
+    // Reweighting and standardization create independent bindings.
+    shared_em: once_cell::sync::OnceCell<em::SharedFullPrepared>,
+    // At most one byte budget can retain an immutable visit plan on a
+    // binding. The worker uses one budget for an entire candidate grid.
+    ordered_scores: once_cell::sync::OnceCell<OrderedScorePreparation>,
+}
+
+#[derive(Clone)]
+struct OrderedScorePreparation {
+    byte_limit: usize,
+    plan: Option<Arc<scoring::OrderedReuse>>,
 }
 
 /// A prepared sample transformed using its own frequency-weighted statistics.
 pub struct LpaStandardizedData {
     data: GaussianLpaData,
+    source: GaussianLpaData,
     centers: [f64; INDICATORS],
     scales: [f64; INDICATORS],
     training_log_jacobian: f64,
@@ -237,6 +285,8 @@ impl GaussianLpaData {
                 .filter(|&count| count <= MAX_FREQUENCY_TOTAL)
                 .ok_or(E::Shape)?,
             active: None,
+            shared_em: once_cell::sync::OnceCell::new(),
+            ordered_scores: once_cell::sync::OnceCell::new(),
         })
     }
 
@@ -287,7 +337,27 @@ impl GaussianLpaData {
             source_count: self.source_count,
             observation_count,
             active: Some(active),
+            shared_em: once_cell::sync::OnceCell::new(),
+            ordered_scores: once_cell::sync::OnceCell::new(),
         })
+    }
+
+    /// Whether all covariance entries can affect the observed likelihood.
+    /// Full covariance estimation requires positive-frequency joint support
+    /// for each pair. A fit may still be unidentified for other reasons.
+    pub fn supports_covariance(&self, spec: GaussianLpaSpec) -> bool {
+        if !spec.covariance.full() {
+            return true;
+        }
+        let mut pairs = [[false; INDICATORS]; INDICATORS];
+        for (pattern, _) in self.patterns() {
+            for &i in &pattern.columns {
+                for &j in &pattern.columns {
+                    pairs[i][j] = true;
+                }
+            }
+        }
+        pairs.iter().flatten().all(|&observed| observed)
     }
 
     /// The number of observations including repeated occurrences.
@@ -425,7 +495,10 @@ impl GaussianLpaData {
                 source_count: self.source_count,
                 observation_count: self.observation_count,
                 active: active_rows.map(Arc::from),
+                shared_em: once_cell::sync::OnceCell::new(),
+                ordered_scores: once_cell::sync::OnceCell::new(),
             },
+            source: self.clone(),
             centers,
             scales,
             training_log_jacobian,
@@ -452,6 +525,69 @@ impl GaussianLpaData {
     /// Propagates model construction errors. Evaluation rejects nonrepresentable
     /// points, scores and factorizations.
     pub fn compile(&self, spec: GaussianLpaSpec) -> Result<Executable, E> {
+        self.compile_scored(spec, None, LpaScoreKernel::Scalar)
+    }
+
+    /// Compiles a likelihood that can reuse identical row scores on expanded data.
+    ///
+    /// Keeps the ordinary observation order and applies one contribution per
+    /// occurrence. `byte_limit` bounds the retained visit schedule and row
+    /// scratch per evaluation context, excluding the ordinary model storage.
+    /// Weighted bindings, inputs without repeated rows and a plan that does
+    /// not fit the byte limit use the ordinary scorer.
+    ///
+    /// # Errors
+    /// Propagates model construction errors.
+    pub fn compile_with_ordered_score_reuse(
+        &self,
+        spec: GaussianLpaSpec,
+        byte_limit: usize,
+    ) -> Result<Executable, E> {
+        self.compile_scored(
+            spec,
+            self.prepare_ordered_scores(byte_limit),
+            LpaScoreKernel::Scalar,
+        )
+    }
+
+    fn prepare_ordered_scores(&self, byte_limit: usize) -> Option<Arc<scoring::OrderedReuse>> {
+        let prepare = || scoring::OrderedReuse::prepare(self, byte_limit).map(Arc::new);
+        let cached = self.ordered_scores.get_or_init(|| OrderedScorePreparation {
+            byte_limit,
+            plan: prepare(),
+        });
+        if cached.byte_limit == byte_limit {
+            cached.plan.clone()
+        } else {
+            // A different budget must be honored independently. Do not retain
+            // unbounded plan variants or substitute a plan from another cap.
+            prepare()
+        }
+    }
+
+    /// Compiles a likelihood with an explicitly chosen score kernel.
+    ///
+    /// The candidate, parameter chart and likelihood normalizer remain
+    /// unchanged. The alternatives do not compose with the ordered cache.
+    /// Unprofitable or numerically extreme mask groups may use the reference.
+    ///
+    /// # Errors
+    /// Propagates model construction errors. Evaluation still rejects
+    /// nonrepresentable points, scores and factorizations.
+    pub fn compile_with_score_kernel(
+        &self,
+        spec: GaussianLpaSpec,
+        kernel: LpaScoreKernel,
+    ) -> Result<Executable, E> {
+        self.compile_scored(spec, None, kernel)
+    }
+
+    fn compile_scored(
+        &self,
+        spec: GaussianLpaSpec,
+        ordered: Option<Arc<scoring::OrderedReuse>>,
+        kernel: LpaScoreKernel,
+    ) -> Result<Executable, E> {
         let mut model = ModelBuilder::new();
         let k = spec.profiles;
         let mut inputs = if k == 1 {
@@ -512,11 +648,35 @@ impl GaussianLpaData {
         }
         let input_count = inputs.len();
         let data = self.clone();
-        let likelihood = model.custom_with_scratch(
-            &inputs,
-            move || vec![CompensatedSum::default(); input_count],
-            move |point, gradient, sums| data.evaluate(spec, point, gradient, sums),
-        )?;
+        let likelihood = if let Some(plan) = ordered {
+            let cache_len = plan.scratch_len();
+            model.custom_with_scratch(
+                &inputs,
+                move || {
+                    (
+                        vec![CompensatedSum::default(); input_count],
+                        vec![scoring::RowScore::default(); cache_len],
+                    )
+                },
+                move |point, gradient, (sums, cache)| {
+                    scoring::evaluate(&data, spec, point, gradient, sums, Some((&plan, cache)))
+                },
+            )?
+        } else {
+            model.custom_with_scratch(
+                &inputs,
+                move || vec![CompensatedSum::default(); input_count],
+                move |point, gradient, sums| match kernel {
+                    LpaScoreKernel::Scalar => data.evaluate(spec, point, gradient, sums),
+                    LpaScoreKernel::VvvSimd => {
+                        scoring::evaluate_vvv_simd(&data, spec, point, gradient, sums)
+                    }
+                    LpaScoreKernel::VvvMoments => {
+                        scoring::evaluate_vvv_moments(&data, spec, point, gradient, sums)
+                    }
+                },
+            )?
+        };
         model.likelihood("observed Gaussian mixture", likelihood)?;
         let definition = model.finish()?;
         definition.bind().compile()
@@ -559,88 +719,14 @@ impl GaussianLpaData {
         gradient: &mut [f64],
         scores: &mut [CompensatedSum],
     ) -> Result<f64, E> {
-        let (weights, means_and_covariances) = point.split_at(spec.profiles);
-        validate_weights(weights)?;
-        self.validate_covariances::<true>(spec, point)?;
-        let log_weights = std::array::from_fn(|i| weights.get(i).map_or(0., |w| w.ln()));
-        scores.fill(CompensatedSum::default());
-        let mut likelihood = CompensatedSum::default();
-        for (pattern, active) in self.patterns() {
-            let d = pattern.columns.len();
-            let mut covariances = [ObservedCovariance::default(); MAX_PROFILES];
-            for (slot, covariance) in covariances
-                .iter_mut()
-                .take(spec.covariance_count())
-                .enumerate()
-            {
-                *covariance = ObservedCovariance::new(spec, point, slot, &pattern.columns)?;
-            }
-            for (row, frequency) in pattern.observations(active) {
-                let frequency = frequency as f64;
-                let mut densities = [0.; MAX_PROFILES];
-                let mut mean_scores = [[0.; INDICATORS]; MAX_PROFILES];
-                for (profile, mean) in means_and_covariances
-                    .chunks_exact(INDICATORS)
-                    .take(spec.profiles)
-                    .enumerate()
-                {
-                    let covariance = &covariances[spec.covariance_slot(profile)];
-                    let mut location = [0.; INDICATORS];
-                    for (i, &column) in pattern.columns.iter().enumerate() {
-                        location[i] = mean[column];
-                    }
-                    let (density, score) = covariance.evaluate(row, &location[..d]);
-                    if !density.is_finite() || score[..d].iter().any(|x| !x.is_finite()) {
-                        return Err(E::Numerical);
-                    }
-                    densities[profile] = density;
-                    mean_scores[profile] = score;
-                }
-                let (value, responsibilities, weight_scores) =
-                    normalize::<true>(&densities, &log_weights, spec.profiles);
-                likelihood.add_product(frequency, value);
-                for (profile, &responsibility) in
-                    responsibilities[..spec.profiles].iter().enumerate()
-                {
-                    scores[profile].add_product(frequency, weight_scores[profile]);
-                    let responsibility = frequency * responsibility;
-                    let slot = spec.covariance_slot(profile);
-                    let covariance = &covariances[slot];
-                    let local = mean_scores[profile];
-                    let offset = spec.covariance_start(slot);
-                    for (i, &column) in pattern.columns.iter().enumerate() {
-                        scores[spec.profiles + profile * INDICATORS + column]
-                            .add_product(responsibility, local[i]);
-                        if spec.covariance.full() {
-                            for (j, &other) in pattern.columns.iter().enumerate() {
-                                scores[offset + column * INDICATORS + other].add(
-                                    (0.5 * responsibility)
-                                        * (local[i] * local[j] - covariance.precision[i][j]),
-                                );
-                            }
-                        } else {
-                            scores[offset + column].add(
-                                (0.5 * responsibility)
-                                    * (local[i] * local[i] - covariance.precision[i][i]),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        let likelihood = likelihood.total();
-        if !likelihood.is_finite() || scores.iter().any(|sum| !sum.total().is_finite()) {
-            return Err(E::Numerical);
-        }
-        for (out, sum) in gradient.iter_mut().zip(scores) {
-            *out = sum.total();
-        }
-        Ok(likelihood)
+        scoring::evaluate(self, spec, point, gradient, scores, None)
     }
 }
 
 fn validate_weights(weights: &[f64]) -> Result<(), E> {
-    if weights.iter().any(|&weight| weight <= 0.)
+    if weights
+        .iter()
+        .any(|&weight| !weight.is_finite() || weight <= 0.)
         || (weights.iter().sum::<f64>() - 1.).abs() > 1e-12
     {
         return Err(E::Numerical);
@@ -697,6 +783,17 @@ impl ObservedCovariance {
     ) -> Result<Self, E> {
         let d = columns.len();
         let mut covariance = Self::factor(spec, point, slot, columns)?;
+        if !spec.covariance.full() {
+            for i in 0..d {
+                let inverse = 1. / covariance.lower[i * d + i];
+                let precision = inverse * inverse;
+                if !precision.is_finite() {
+                    return Err(E::Numerical);
+                }
+                covariance.precision[i][i] = precision;
+            }
+            return Ok(covariance);
+        }
         let mut inverse_columns = [[0.; INDICATORS]; INDICATORS];
         let zero = [0.; INDICATORS];
         for (i, column) in inverse_columns.iter_mut().take(d).enumerate() {
@@ -705,8 +802,10 @@ impl ObservedCovariance {
             cholesky_whiten(&unit[..d], &zero[..d], &covariance.lower, &mut column[..d]);
         }
         for (i, left) in inverse_columns[..d].iter().enumerate() {
-            for (j, right) in inverse_columns[..d].iter().enumerate() {
-                covariance.precision[i][j] = left[..d].iter().zip(right).map(|(a, b)| a * b).sum();
+            for (j, right) in inverse_columns[..=i].iter().enumerate() {
+                let value = left[..d].iter().zip(right).map(|(a, b)| a * b).sum();
+                covariance.precision[i][j] = value;
+                covariance.precision[j][i] = value;
             }
         }
         if covariance
@@ -735,32 +834,66 @@ impl ObservedCovariance {
         cholesky_transpose_solve(&self.lower, &whitened[..d], &mut score[..d]);
         (value, score)
     }
+
+    #[inline]
+    fn whitened_density_width<const D: usize, const FULL: bool>(
+        &self,
+        row: &[f64; D],
+        mean: &[f64; D],
+    ) -> (f64, [f64; D]) {
+        let whitened = if FULL {
+            let mut z = [0.; D];
+            cholesky_whiten(row, mean, &self.lower, &mut z);
+            z
+        } else {
+            let mut z = std::array::from_fn(|i| (row[i] - mean[i]) / self.lower[i * D + i]);
+            // Subtracting off-diagonal zero products can change signed zero.
+            // Preserve that behavior when the direct path produces a -0.
+            if z.iter().any(|x| x.to_bits() == (-0_f64).to_bits()) {
+                cholesky_whiten(row, mean, &self.lower, &mut z);
+            }
+            z
+        };
+        let square = whitened.iter().map(|x| x * x).sum::<f64>();
+        (self.log_normalizer - 0.5 * square, whitened)
+    }
+
+    #[inline]
+    fn evaluate_width<const D: usize, const FULL: bool>(
+        &self,
+        row: &[f64; D],
+        mean: &[f64; D],
+    ) -> (f64, [f64; D]) {
+        let (value, z) = self.whitened_density_width::<D, FULL>(row, mean);
+        let mut score = [0.; D];
+        if FULL || z.iter().any(|x| x.to_bits() == (-0_f64).to_bits()) {
+            cholesky_transpose_solve(&self.lower, &z, &mut score);
+        } else {
+            score = std::array::from_fn(|i| z[i] / self.lower[i * D + i]);
+        }
+        (value, score)
+    }
 }
 
+#[inline]
 fn normalize<const SCORES: bool>(
     densities: &[f64; MAX_PROFILES],
     log_weights: &[f64; MAX_PROFILES],
     profiles: usize,
 ) -> (f64, [f64; MAX_PROFILES], [f64; MAX_PROFILES]) {
     let mut responsibilities = [0.; MAX_PROFILES];
-    // Center before adding log weights, which could otherwise round away
-    // when the component densities have very large negative magnitudes.
-    let center = densities[..profiles]
-        .iter()
-        .copied()
-        .fold(f64::NEG_INFINITY, f64::max);
-    for i in 0..profiles {
-        responsibilities[i] = (densities[i] - center) + log_weights[i];
+    if profiles == 1 && log_weights[0] == 0. && densities[0].is_finite() {
+        // The layout fixes the single profile's weight to one. Preserve
+        // the general path's final +0 operation for signed-zero densities.
+        responsibilities[0] = 1.;
+        let mut weight_scores = [0.; MAX_PROFILES];
+        if SCORES {
+            weight_scores[0] = 1.;
+        }
+        return (densities[0] + 0., responsibilities, weight_scores);
     }
-    let max = responsibilities[..profiles]
-        .iter()
-        .copied()
-        .fold(f64::NEG_INFINITY, f64::max);
-    let mut sum = 0.;
-    for term in &mut responsibilities[..profiles] {
-        *term = (*term - max).exp();
-        sum += *term;
-    }
+    let (center, max, sum) =
+        scaled_mixture_sum(densities, log_weights, profiles, &mut responsibilities);
     let log_sum = sum.ln();
     let mut weight_scores = [0.; MAX_PROFILES];
     for i in 0..profiles {
@@ -770,4 +903,32 @@ fn normalize<const SCORES: bool>(
         }
     }
     (center + (max + log_sum), responsibilities, weight_scores)
+}
+
+#[inline]
+fn scaled_mixture_sum(
+    densities: &[f64; MAX_PROFILES],
+    log_weights: &[f64; MAX_PROFILES],
+    profiles: usize,
+    terms: &mut [f64; MAX_PROFILES],
+) -> (f64, f64, f64) {
+    // Center before adding log weights, which could otherwise round away
+    // when the component densities have very large negative magnitudes.
+    let center = densities[..profiles]
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    for i in 0..profiles {
+        terms[i] = (densities[i] - center) + log_weights[i];
+    }
+    let max = terms[..profiles]
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let mut sum = 0.;
+    for term in &mut terms[..profiles] {
+        *term = (*term - max).exp();
+        sum += *term;
+    }
+    (center, max, sum)
 }

@@ -1,4 +1,6 @@
-use alea_distributions::modeling::gaussian_lpa::{GaussianLpaData, GaussianLpaSpec, LpaCovariance};
+use alea_distributions::modeling::gaussian_lpa::{
+    FittedGaussianLpa, GaussianLpaData, GaussianLpaSpec, LpaCovariance, LpaEmMap,
+};
 
 const D: usize = 4;
 type Row = [Option<f64>; D];
@@ -245,6 +247,11 @@ fn aggregated_em_matches_row_by_row_conditional_moments_and_expanded_frequencies
         let spec = GaussianLpaSpec::new(2, family).unwrap();
         let mut em = weighted.em(spec, &initial).unwrap();
         let mut expanded_em = expanded.em(spec, &initial).unwrap();
+        let mut pooled = [LpaEmMap::SharedFullPooled, LpaEmMap::SharedFullPooledAffine]
+            .into_iter()
+            .filter(|_| family == LpaCovariance::EqualFull)
+            .map(|map| weighted.em_with_map(spec, &initial, map).unwrap())
+            .collect::<Vec<_>>();
         let model = weighted.compile(spec).unwrap();
         let mut context = model.context();
         let mut score = vec![0.; initial.len()];
@@ -255,6 +262,24 @@ fn aggregated_em_matches_row_by_row_conditional_moments_and_expanded_frequencies
             assert_eq!(allocations.count_total, 0);
             assert!(expanded_em.step().unwrap());
             assert!(em.log_likelihood() > prior);
+            for pooled in &mut pooled {
+                let old = pooled.log_likelihood();
+                let old_observed = model
+                    .evaluate(&mut context, pooled.point(), &mut score)
+                    .unwrap();
+                let allocations = allocation_counter::measure(|| assert!(pooled.step().unwrap()));
+                assert_eq!(allocations.count_total, 0);
+                assert!(pooled.log_likelihood() > old);
+                assert!((pooled.log_likelihood() - em.log_likelihood()).abs() < 1e-10);
+                let observed = model
+                    .evaluate(&mut context, pooled.point(), &mut score)
+                    .unwrap();
+                assert!(observed > old_observed);
+                assert!((pooled.log_likelihood() - observed).abs() < 1e-10);
+                for (&pooled, &conditional) in pooled.point().iter().zip(em.point()) {
+                    assert!((pooled - conditional).abs() < 2e-12);
+                }
+            }
             let observed = model
                 .evaluate(&mut context, em.point(), &mut score)
                 .unwrap();
@@ -324,6 +349,101 @@ fn one_profile_em_matches_the_closed_form_for_complete_diagonal_rows() {
 }
 
 #[test]
+fn conditional_em_keeps_small_scatter_at_large_absolute_locations() {
+    let origin = 1e16;
+    let data = GaussianLpaData::new(&[origin, origin + 2., origin + 4.].map(|x| [Some(x); D]))
+        .unwrap()
+        .with_frequencies(&[20; 3])
+        .unwrap();
+    let spec = GaussianLpaSpec::new(1, LpaCovariance::EqualDiagonal).unwrap();
+    let start = [
+        origin + 2.,
+        origin + 2.,
+        origin + 2.,
+        origin + 2.,
+        10.,
+        10.,
+        10.,
+        10.,
+    ];
+    let mut conditional = data.em(spec, &start).unwrap();
+    let mut observed = data
+        .em_with_map(spec, &start, LpaEmMap::ObservedDiagonal)
+        .unwrap();
+    assert!(conditional.step().unwrap());
+    assert!(observed.step().unwrap());
+    assert_eq!(conditional.point()[..D], [origin + 2.; D]);
+    assert!(
+        conditional.point()[D..]
+            .iter()
+            .all(|x| (x - 8. / 3.).abs() < 2e-15)
+    );
+    assert!((conditional.log_likelihood() - observed.log_likelihood()).abs() < 2e-13);
+    assert!(!conditional.step().unwrap());
+}
+
+#[test]
+fn full_em_initializes_when_a_positive_schur_complement_loses_its_sign() {
+    let mut rows = (0..64)
+        .map(|row| std::array::from_fn(|j| Some(if row & (1 << j) == 0 { -1. } else { 1. })))
+        .collect::<Vec<_>>();
+    rows.push([None, Some(1.), None, None]);
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let spec = GaussianLpaSpec::new(1, LpaCovariance::EqualFull).unwrap();
+    // The exact Schur complement of c for these binary64 inputs is positive
+    // (about 1.49e-6), but the compensated subtraction of the rounded solve
+    // square gives -5.54e-8. Canonical full Cholesky admits the input.
+    let (a, b, c) = (11051588363.856043, 17310636092.033012, 27114484546.92909);
+    let start = [
+        0., 0., 0., 0., a, b, 0., 0., b, c, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+    ];
+    let likelihood = FittedGaussianLpa::new(spec, &start)
+        .unwrap()
+        .log_likelihood(&data)
+        .unwrap();
+    for map in [LpaEmMap::Conditional, LpaEmMap::SharedFullPooled] {
+        let mut state = data.em_with_map(spec, &start, map).unwrap();
+        assert_eq!(state.log_likelihood(), likelihood);
+        assert!(state.step().unwrap());
+        assert!(state.log_likelihood() > likelihood);
+    }
+}
+
+#[test]
+fn pooled_full_em_falls_back_when_total_but_not_within_profile_scatter_overflows() {
+    let rows = (0..32)
+        .map(|row| {
+            std::array::from_fn(|j| {
+                let sign = if row & (1 << j) == 0 { -1. } else { 1. };
+                Some(if j == 0 {
+                    let center = if row < 16 { -1e154 } else { 1e154 };
+                    center + sign * 2e138
+                } else {
+                    sign
+                })
+            })
+        })
+        .collect::<Vec<_>>();
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let spec = GaussianLpaSpec::new(2, LpaCovariance::EqualFull).unwrap();
+    let mut start = vec![0.5, 0.5, -1e154, 0., 0., 0., 1e154, 0., 0., 0.];
+    start.extend([
+        1e280, 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+    ]);
+    let mut reference = data.em(spec, &start).unwrap();
+    let mut pooled = data
+        .em_with_map(spec, &start, LpaEmMap::SharedFullPooled)
+        .unwrap();
+    assert_eq!(pooled.log_likelihood(), reference.log_likelihood());
+    assert_eq!(pooled.evaluations(), 1);
+    assert!(pooled.step().unwrap());
+    assert!(reference.step().unwrap());
+    assert_eq!(pooled.point(), reference.point());
+    assert_eq!(pooled.log_likelihood(), reference.log_likelihood());
+    assert_eq!(pooled.evaluations(), 2);
+}
+
+#[test]
 fn rejects_empty_profiles_singular_covariance_and_unobserved_pairs() {
     let data = GaussianLpaData::new(&[[Some(0.); D], [Some(1.); D]]).unwrap();
     let spec = GaussianLpaSpec::new(2, LpaCovariance::EqualDiagonal).unwrap();
@@ -386,5 +506,81 @@ fn eight_full_profiles_work_in_standardized_units_without_complete_rows() {
             .unwrap();
         assert!((value - em.log_likelihood()).abs() < 1e-10);
         assert!(score.iter().all(|x| x.is_finite()));
+    }
+}
+
+#[test]
+fn shared_full_affine_fallback_retains_small_odds_in_a_common_gaussian_tail() {
+    let rows = (0..16)
+        .map(|bits| {
+            [
+                Some(if bits & 1 == 0 {
+                    -2_f64.powi(30)
+                } else {
+                    2_f64.powi(30)
+                }),
+                Some(if bits & 2 == 0 { -0.5 } else { 1.25 }),
+                Some(if bits & 4 == 0 { -1. } else { 1. }),
+                Some(if bits & 8 == 0 { -1. } else { 1. }),
+            ]
+        })
+        .collect::<Vec<_>>();
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let family = LpaCovariance::EqualFull;
+    let spec = GaussianLpaSpec::new(2, family).unwrap();
+    let identity = std::array::from_fn(|i| std::array::from_fn(|j| f64::from(i == j)));
+    let initial = encode(
+        family,
+        [0.4, 0.6],
+        &[[0., -1., 0., 0.], [0., 1., 0., 0.]],
+        &[identity],
+    );
+    let mut direct = data
+        .em_with_map(spec, &initial, LpaEmMap::SharedFullPooled)
+        .unwrap();
+    let mut affine = data
+        .em_with_map(spec, &initial, LpaEmMap::SharedFullPooledAffine)
+        .unwrap();
+    let prior = affine.log_likelihood();
+    assert_eq!(prior, direct.log_likelihood());
+    assert!(affine.step().unwrap());
+    assert!(direct.step().unwrap());
+    assert!(affine.log_likelihood() > prior);
+    assert_eq!(affine.point(), direct.point());
+    // The common 2^59 term would wipe out the label odds in each rounded
+    // absolute log density. The exact odds depend only on indicator two.
+    let probability = |y: f64| 1. / (1. + (0.4 / 0.6) * (-2. * y).exp());
+    let expected = 0.5 * (probability(-0.5) + probability(1.25));
+    assert!((affine.point()[1] - expected).abs() < 3e-15);
+}
+
+#[test]
+fn shared_full_pooling_recovers_small_scatter_between_well_separated_profiles() {
+    let location =
+        |class: usize, j: usize| 1e9 + j as f64 * 8. + if class == 0 { -4096. } else { 4096. };
+    let rows = (0..32)
+        .map(|row| {
+            std::array::from_fn(|j| {
+                Some(location(row / 16, j) + if row & (1 << j) == 0 { -0.125 } else { 0.125 })
+            })
+        })
+        .collect::<Vec<_>>();
+    let data = GaussianLpaData::new(&rows).unwrap();
+    let family = LpaCovariance::EqualFull;
+    let spec = GaussianLpaSpec::new(2, family).unwrap();
+    let means = std::array::from_fn(|class| std::array::from_fn(|j| location(class, j) + 0.25));
+    let identity = std::array::from_fn(|i| std::array::from_fn(|j| f64::from(i == j)));
+    let initial = encode(family, [0.5; 2], &means, &[identity]);
+    let mut em = data
+        .em_with_map(spec, &initial, LpaEmMap::SharedFullPooled)
+        .unwrap();
+    let prior = em.log_likelihood();
+    assert!(em.step().unwrap());
+    assert!(em.log_likelihood() > prior);
+    let expected_means = std::array::from_fn(|class| std::array::from_fn(|j| location(class, j)));
+    let expected_cov = identity.map(|r| r.map(|x| x * 0.125 * 0.125));
+    let expected = encode(family, [0.5; 2], &expected_means, &[expected_cov]);
+    for (&actual, expected) in em.point().iter().zip(expected) {
+        assert!((actual - expected).abs() <= 2e-12);
     }
 }
