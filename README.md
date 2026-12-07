@@ -1,24 +1,38 @@
 # Alea
 
+[![Rust CI](https://github.com/martonaronvarga/alea/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/martonaronvarga/alea/actions/workflows/ci.yml)
+
 **Statistical modeling and fitting in Rust.**
 
-Use Alea when you want to build a statistical model and fit it from the same
-Rust program. Estimate parameters by maximum likelihood, or add priors to find
-a posterior mode (MAP) or draw posterior samples with NUTS. Alea aims to make
-models straightforward to express, efficient to fit on a CPU, and easy to
-check with diagnostics. You can also bring your own log density and gradient.
+**Who it’s for.** Choose Alea if you’re building a research pipeline, simulation,
+or application in Rust and want to fit statistical models in the same program.
+Use maximum likelihood for point estimates, add priors for posterior modes (MAP)
+or posterior samples with NUTS, or plug in your own log density and gradient.
 
-Alea is under active development. The example below runs on stable Rust.
+**Status.** Alea is experimental. The native CPU path and the example below
+support stable Rust 1.95 and later. There is no general GPU backend, and
+compiler-based automatic differentiation is opt-in and limited to supported
+models. APIs on `main` may change between commits. See the
+[supported builds and compatibility policy](docs/releases.md).
 
-## Fit your first model
+## Installation
 
 Create a project with `cargo new my-fit` and add this to `Cargo.toml`.
-You’ll need Rust 1.95 or later and a C compiler for the `distributions` feature.
+Alea’s workspace crates are not published to crates.io, so install the
+`alea` facade from Git. The `distributions` feature used below also needs a C
+compiler.
 
 ```toml
 [dependencies]
-alea = { git = "https://github.com/martonaronvarga/alea", branch = "main", features = ["distributions"] }
+alea = { git = "https://github.com/martonaronvarga/alea", rev = "41ff5fb5d6aaeff8b2834971e5ba8411e268f8a5", features = ["distributions"] }
 ```
+
+Use `rev` to pin an exact commit, or replace it with `tag` to pin a
+specific release once one is published. Commit your application’s
+`Cargo.lock` and use `cargo build --locked` to reproduce the dependency
+resolution.
+
+## Fit your first model
 
 Four measurements share an unknown mean. Give the mean a normal prior
 centered at 0 with a standard deviation of 2, and assume measurement noise
@@ -70,8 +84,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The posterior mean should be close to 1.08. Check the run status and
-[diagnostics](docs/diagnostics.md) before interpreting a fit.
+A representative run prints the following.
+
+```text
+NUTS status is Success
+Posterior mean is 1.06
+```
+
+The analytic posterior mean for this model is about 1.08. In a real fit,
+`Success` is a starting point. Check for divergences and tree-depth saturation,
+then check rank-normalized R-hat (aim for below 1.01), bulk and tail effective
+sample sizes, and whether Monte Carlo error is small enough for the quantities
+you plan to report. See the [diagnostics guide](docs/diagnostics.md).
 
 ## More examples
 
